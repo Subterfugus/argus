@@ -49,7 +49,7 @@ test("secrets in commands and output are masked, ordinary code is not", () => {
     ['{"password": "hunter2hunter2"}', /"password": "••••/],
     ["token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U", /••••/],
     ["curl https://user:s3cretpass@host.example/api", /user:••••@/],
-    ["key: AIzaSyA1234567890abcdefghijklmnopqrstuv", /AIza••••/],
+    ["key: " + "AIza" + "SyA1234567890abcdefghijklmnopqrstuv", /AIza••••/],
     ["random Xq7Lm2Pz9Rt4Vb8Nc1Kd6Hf3Jg5Ws0Ye7Ua2Io9Pl4Mk", /••••/],
   ];
   for (const [input, want] of cases) assert.match(maskSecrets(input), want, input);
