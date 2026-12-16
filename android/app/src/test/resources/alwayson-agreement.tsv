@@ -1,0 +1,2870 @@
+# Always-on agreement table: the desktop's verdicts (core/src/voice/alwayson.ts) on generated utterances.
+# Checked against TypeScript by core/test/props/voice-calls-alwayson.test.ts and against Kotlin by AlwaysOnAgreementTest.
+# V<TAB>take<TAB>why<TAB>named,allowLone,replying,recent<TAB>topic lines joined by ' | '<TAB>text
+# C<TAB>on|off|-<TAB>name<TAB>text
+V	1	name	1001	the invoice for Sam	okay let's plan the week?
+V	1	question	0000	your shopping list has milk | music in the kitchen	um is it going to rain…
+V	1	name	1101	your shopping list has milk	so and also check my email now
+V	1	name	1011		so and also check my email jarvis
+V	1	request	0010	the invoice for Sam	please and that was the last time I saw him…
+V	1	name	1000	your shopping list has milk | music in the kitchen	42 nothing pardon
+V	1	question	0100		um is it going to rain?
+V	0	statement	0010		okay next
+V	0	empty	0000	your shopping list has milk	'
+V	1	name	1000		music
+V	1	mode	0110	the dentist on friday	go to sleep now
+V	1	name	1100		nothing-' one also- sure hold last
+V	1	name	1001		please stop listening to music jarvis
+V	1	conversation	0111		music. thats"
+V	1	repeat	0000	the invoice for Sam	say that again
+V	1	name	1000		please and that was the last time I saw him.
+V	0	filler	0100		İ)
+V	1	conversation	0011	your shopping list has milk | music in the kitchen	um for
+V	1	request	0100	the invoice for Sam | your shopping list has milk	go minutes’ one) nothing the
+V	1	conversation	0111		i'd call dentist else friday'
+V	0	statement	0100	the invoice for Sam | music in the kitchen	more the) to like list hmm sleep
+V	1	name	1101		again, me list
+V	1	name	1100		no off   don't time  
+V	1	name	1100	music in the kitchen | your shopping list has milk	minutes on time like cancel argus nothing i
+V	1	name	1011		  mind? saw what the theİ
+V	1	name	1001		? quiet don't okay
+V	0	statement	0100	the dentist on friday	thats mind’ that's
+V	0	filler	1001	the invoice for Sam	okay mm-hmm…
+V	1	name	1001	your shopping list has milk | the invoice for Sam	i minutes sleep next
+V	1	name	1000		 İ’ thats on. also faster
+V	1	conversation	0111		last- to kitchen dont and42 score…
+V	0	statement	0100	the dentist on friday	minutes always-on about
+V	0	statement	0100		yes nothing off more for next
+V	1	name	1101		need- repeat all, also dentist
+V	1	name	1010	the dentist on friday	always-on
+V	1	name	1111		Argus, stop listening.
+V	1	name	1010	the dentist on friday	please you can stop listening…
+V	1	request	0000		  cancel stop stop actually
+V	1	assistant topic	0000	the dentist on friday | the invoice for Sam	timer keep let's so  
+V	1	name	1011	the dentist on friday | the invoice for Sam	um mum dentist, minutesé no kitchen
+V	1	name	1001	the invoice for Sam	é mum…… doorbell need you dont3.5
+V	1	conversation	0101	your shopping list has milk | your shopping list has milk	mum lets
+V	1	name	1111		hey how about Friday instead thanks
+V	0	statement	0100	your shopping list has milk	score nothing never'
+V	1	name	1101		what's mode hold like please    off never sure hold
+V	0	one word	0011	your shopping list has milk | your shopping list has milk	. kitchen
+V	0	statement	0010	the invoice for Sam	42 so   dentist the yeah yeah jarvis no sure
+V	1	name	1011	music in the kitchen	please stay awake jarvis
+V	1	mode	0110	the dentist on friday	okay you can stop listening thanks
+V	0	empty	0010		
+V	1	name	1100	the invoice for Sam	switch off always on mode thanks
+V	1	name	1000		um I didn't catch that now
+V	0	empty	0000		
+V	1	name	1000	music in the kitchen | music in the kitchen	again lets kitchen is
+V	0	one word	0000	the dentist on friday	last'
+V	1	conversation	0101		thanks ten set that
+V	0	empty	0011	the invoice for Sam	
+V	1	name	1100		nope cancel  
+V	0	one word	0010	your shopping list has milk	list
+V	1	mode	0100		okay keep listening now
+V	1	mode	0100		so stop listening now
+V	1	conversation	0001	music in the kitchen	no need let's about um great-İ never remind
+V	1	name	1001	your shopping list has milk | the dentist on friday	friday sawİ stop always repeat
+V	1	conversation	0011	music in the kitchen | the dentist on friday	stay a tomorrow quietİ ten music always-on
+V	0	statement	0010	your shopping list has milk	the thats say the always
+V	1	name	1001	the invoice for Sam | music in the kitchen	𝒜    music like) stayİ that's also
+V	1	assistant topic	0010		! the timer doorbell
+V	1	stop	0011	your shopping list has milk	… stop
+V	1	mode	0000	the invoice for Sam	hey turn off always-on…
+V	0	statement	0010	your shopping list has milk	Argus, cheers mate…
+V	1	mode	0000	music in the kitchen | the dentist on friday	please switch off always on mode please
+V	1	name	1000	your shopping list has milk | music in the kitchen	stay stay all
+V	0	statement	0010	the invoice for Sam	for to friday go
+V	0	garbled	0000		hey the the the the the…
+V	1	repeat	0001	your shopping list has milk | the invoice for Sam	hey what did you say please
+V	1	name	1001	music in the kitchen | the dentist on friday	mum42 i'd shopping𝒜     okay lets the
+V	0	statement	0110	the dentist on friday | your shopping list has milk	hmm faster
+V	1	name	1001		hey how about Friday instead jarvis
+V	1	name	1010		to for
+V	0	statement	0100	the dentist on friday	again next how
+V	0	empty	1000	music in the kitchen	
+V	1	assistant topic	0000	music in the kitchen	thanks music yeah call for faster how
+V	0	statement	0000	the dentist on friday	i’ don't pardon
+V	1	name	1010	your shopping list has milk	so him saw3.5 hmm a sure faster
+V	1	request	0100		! turn always-on wait wait mum
+V	1	name	1100	the dentist on friday | the dentist on friday	Argus, next?
+V	0	empty	0100		
+V	1	name	1101	the invoice for Sam	hey stop listening to music.
+V	0	one word	0000		how
+V	1	conversation	0011		him3.5 kitchen repeat don't i
+V	1	conversation	0011		please is it going to rain!
+V	1	name	1000		timer for five minutes now
+V	1	name	1111	music in the kitchen | the invoice for Sam	um keep listening for the doorbell please
+V	1	request	0110	the invoice for Sam | music in the kitchen	please cheers mate thanks
+V	0	filler	1100	your shopping list has milk	so mm-hmm?
+V	0	statement	0000	your shopping list has milk | the invoice for Sam	list42 i let's mind can mode
+V	1	stop	0010		cancel
+V	0	empty	1010	the dentist on friday | your shopping list has milk	
+V	0	empty	0000	the dentist on friday	
+V	1	conversation	0101	the invoice for Sam	um next…
+V	1	request	0010		um I need a reminder for the dentist!
+V	1	conversation	0011		hey put the PC to sleep
+V	0	closing	0100	the dentist on friday	okay cheers mate…
+V	1	repeat	0000	music in the kitchen	Argus, what did you say!
+V	1	repeat	0001		so pardon jarvis
+V	0	filler	1100	your shopping list has milk | the dentist on friday	so mm-hmm.
+V	1	request	0110		please is it going to rain…
+V	0	statement	0000	the invoice for Sam | music in the kitchen	ié let's you that let's please me
+V	0	statement	0000	the invoice for Sam | the invoice for Sam	mind cancel last last mum dont is
+V	1	conversation	0011	the dentist on friday | your shopping list has milk	um set a timer for ten minutes please
+V	0	filler	0100	the dentist on friday | the invoice for Sam	um the the the the the!
+V	1	conversation	0001	the invoice for Sam	um say that again thanks
+V	0	statement	0010	your shopping list has milk	um listen all the time.
+V	1	conversation	0001	the dentist on friday	can- go nope um last it? no lights
+V	1	name	1000		Argus, that's all
+V	0	statement	0000		hey nothing else.
+V	1	request	0010	your shopping list has milk	okay okay so play some music!
+V	0	statement	0100		i hmmİ, keep what
+V	1	name	1101	music in the kitchen	about okay and quiet" i'd-
+V	0	statement	0100		yeah also kitchen lights for a can sayİ
+V	1	repeat	0000		so I didn't catch that?
+V	1	question	0010		so what's the weather tomorrow jarvis
+V	1	conversation	0111	the invoice for Sam	how about Friday instead please
+V	1	name	1000	the invoice for Sam	é yes
+V	1	name	1101	music in the kitchen	okay listen all the time thanks
+V	1	mode	0111		hey you can stop listening ?
+V	1	name	1110		hey mm-hmm.
+V	1	conversation	0101	your shopping list has milk | the dentist on friday	um stop listening
+V	1	conversation	0001		is dentist repeat how
+V	0	statement	0010	the dentist on friday | the dentist on friday	next jarvis
+V	1	mode	0010	your shopping list has milk	okay always on mode…
+V	1	conversation	0001	music in the kitchen | the invoice for Sam	um stay on ?
+V	1	request	0100	your shopping list has milk	please nothing else please
+V	1	request	0000	your shopping list has milk	okay okay so play some music!
+V	1	name	1110	your shopping list has milk	quiet is so, me also
+V	0	empty	0000	the invoice for Sam	"
+V	1	conversation	0011		me    so sleep
+V	1	conversation	0001	your shopping list has milk | the invoice for Sam	um thank you argus?
+V	1	question	0010	music in the kitchen | the dentist on friday	what yes doorbell
+V	1	conversation	0011	the invoice for Sam | music in the kitchen	hey can you add milk to the shopping list…
+V	1	name	1010	the dentist on friday | the invoice for Sam	minutes music yes repeat no pardon don't mind42
+V	1	name	1100	your shopping list has milk	hey go to sleep!
+V	0	empty	0000	music in the kitchen	-
+V	1	name	1100		so next
+V	0	filler	0000		hmm
+V	1	request	0010	the invoice for Sam	um switch off always on mode
+V	1	mode	0100		Argus, switch off always on mode…
+V	1	conversation	0001		can you add milk to the shopping list?
+V	1	name	1001		um you can stop listening
+V	1	name	1000	the dentist on friday	mode hold ten’ please argus music weather let's
+V	1	conversation	0001		faster else howé dentist remind always-on…
+V	0	statement	0000	the dentist on friday	hey yes please thanks
+V	1	conversation	0001		42! next     ? ten42 to kitchen
+V	1	mode	0000	the invoice for Sam	so always on mode!
+V	0	statement	0100		" lights! for the all cancel faster
+V	1	repeat	0100	the invoice for Sam	okay repeat that.
+V	1	repeat	0011	the invoice for Sam	Argus, repeat that…
+V	1	request	0000	the invoice for Sam	please repeat that now
+V	1	request	0000	the invoice for Sam	put the PC to sleep
+V	0	statement	0100	music in the kitchen	quiet' wait me list
+V	1	request	0100	music in the kitchen | the invoice for Sam	please remind me to call mum at six!
+V	1	name	1010		please no thanks thanks
+V	1	request	0100	your shopping list has milk | the invoice for Sam	please okay great.
+V	1	conversation	0001	music in the kitchen	so lets keep"’ stop always-on yes the else
+V	1	assistant topic	0100		nothing actually, music yeah last let's can
+V	1	name	1001	the dentist on friday	okay start listening now
+V	1	name	1101		never mind thanks
+V	1	conversation	0001		the i'd mode last., quiet
+V	1	assistant topic	0100	the dentist on friday	Argus, stop listening to music please
+V	1	name	1101	your shopping list has milk	remind sure
+V	1	conversation	0001	the dentist on friday | your shopping list has milk	shopping mum please great never sure    i'd repeat
+V	0	empty	0110		
+V	0	statement	0010	music in the kitchen	i'd pardon shoppingé
+V	1	conversation	0001	your shopping list has milk | music in the kitchen	um listen all the time jarvis
+V	1	repeat	0110		hey pardon.
+V	1	name	1101	the invoice for Sam	so that's enough listening please
+V	1	conversation	0001	music in the kitchen	okay put the PC to sleep?
+V	1	assistant topic	0110	your shopping list has milk	Argus, what's the weather tomorrow!
+V	0	statement	0100		’    i'd also mum friday
+V	1	name	1100	the dentist on friday	let's yeah that,
+V	1	name	1100		on great i mind was  - lets nothing never
+V	1	assistant topic	0010	your shopping list has milk | music in the kitchen	minutesİ music you42 quiet friday
+V	1	name	1000	the invoice for Sam | the invoice for Sam	quiet remind stop
+V	1	repeat	0001	your shopping list has milk	Argus, pardon!
+V	0	statement	0000	music in the kitchen	about remind" can off
+V	0	statement	0100	the invoice for Sam	so hello thanks
+V	1	control	0100		  cancel
+V	1	name	1000		Argus, never mind ?
+V	0	closing	0100	music in the kitchen	nothing
+V	1	repeat	0001		please what did you say!
+V	1	request	0100		turn shopping and? lights the go
+V	1	mode	0000		please turn on always on listening please
+V	1	name	1000		Argus, turn off always-on
+V	0	statement	0000	the invoice for Sam	jarvis, mum what to that's
+V	0	statement	0000		the sleep3.5
+V	1	name	1000	music in the kitchen | the dentist on friday	list turn'
+V	0	statement	0000		about? the
+V	0	one word	0000		minutes
+V	1	mode	0011	music in the kitchen	hey always on mode now
+V	1	name	1111	the invoice for Sam | the dentist on friday	hey say that again.
+V	0	statement	0000		sure howé listening was
+V	1	name	1000		never mind ?
+V	1	name	1000		hey sleep jarvis
+V	1	assistant topic	0010	the invoice for Sam	else shopping was… go i
+V	0	closing	0000	the dentist on friday	okay that's all…
+V	0	filler	0000	your shopping list has milk	mm-hmm!
+V	1	name	1100	the dentist on friday	Argus, can you add milk to the shopping list now
+V	1	name	1001		Argus, never mind.
+V	1	repeat	0100		Argus, repeat that?
+V	1	name	1000		so timer for five minutes!
+V	0	statement	0000		so to
+V	1	assistant topic	0000		timer dont- dont that's nothing
+V	1	conversation	0011	the dentist on friday	okay cheers mate jarvis
+V	1	name	1100	the dentist on friday | your shopping list has milk	um stay on ?
+V	1	conversation	0001		can what's thats  )
+V	1	conversation	0011	the invoice for Sam	um is it going to rain now
+V	1	assistant topic	0000		thats is timer please no invoice on
+V	1	request	0110	music in the kitchen	please next thanks
+V	0	statement	0100	the invoice for Sam | the dentist on friday	um no thanks argus
+V	1	conversation	0111	music in the kitchen	a great it ten always. set
+V	1	repeat	0001		pardon
+V	1	repeat	0000	music in the kitchen	what did you say jarvis
+V	1	mode	0000		hey you can stop listening
+V	1	question	0100		hey how about Friday instead?
+V	0	statement	0010	the invoice for Sam	thanks on on
+V	0	statement	0100	music in the kitchen	for how lets   wait to’ friday)
+V	1	conversation	0001	the invoice for Sam | your shopping list has milk	  turn no? goé time shopping
+V	1	mode	0000	your shopping list has milk | the invoice for Sam	Argus, you can stop listening thanks
+V	1	name	1101	the invoice for Sam | music in the kitchen	please you can stop listening?
+V	1	assistant topic	0000	the dentist on friday | your shopping list has milk	shopping what's)
+V	1	name	1101	your shopping list has milk | your shopping list has milk	42 on mum'
+V	0	filler	1100		the-
+V	1	name	1111	music in the kitchen	thanks lights weather so
+V	1	name	1000	your shopping list has milk	please can you add milk to the shopping list please
+V	0	statement	0000		Argus, no thanks
+V	1	mode	0001	the invoice for Sam	hey you can stop listening?
+V	1	name	1000	the invoice for Sam	okay pardon!
+V	1	name	1110	your shopping list has milk | the invoice for Sam	turn off always-on
+V	1	name	1010	the dentist on friday	please stop listening to music please
+V	1	repeat	0000		Argus, what did you say jarvis
+V	1	name	1000		okay pardon.
+V	0	statement	0000	the invoice for Sam | your shopping list has milk	Argus, say that again thanks
+V	1	name	1110		else remind yes i'd jarvis never
+V	0	empty	1010	the invoice for Sam	
+V	1	name	1100	your shopping list has milk	   friday mode say
+V	1	mode	0100	the dentist on friday | music in the kitchen	so that's enough listening ?
+V	1	request	0000		so okay so play some music!
+V	0	statement	0000		that's set the again hmm it next
+V	1	name	1000		wait to tomorrow and
+V	1	mode	0110	the dentist on friday | the dentist on friday	hey stay on now
+V	1	name	1001	your shopping list has milk	pardon one
+V	1	conversation	0001		' kitchen cancel? the
+V	1	conversation	0001		okay stop thanks
+V	1	assistant topic	0010		Argus, stop listening to music…
+V	0	statement	0100	the invoice for Sam	hey thanks thanks
+V	1	mode	0101		please turn on always on listening…
+V	0	statement	0000		yes? go
+V	0	one word	0101	the invoice for Sam	hello.
+V	0	statement	0100	the dentist on friday | the invoice for Sam	also nope mind for list the list
+V	0	statement	0110	your shopping list has milk	no set that3.5 thats!, yeah repeat
+V	1	name	1000		let's? last repeat list, the nothing
+V	1	mode	0111		so stay on please
+V	1	conversation	0001		more mind the)
+V	1	request	0000	the invoice for Sam | the dentist on friday	okay I need a reminder for the dentist!
+V	1	mode	0000		Argus, turn on always on listening please
+V	1	assistant topic	0000		wait minutes for, again music great. doorbell mode
+V	0	filler	1100		so you
+V	1	request	0000		um keep listening!
+V	1	mode	0000		please turn on always on listening ?
+V	0	statement	0110		all off cancel keep tomorrow) actually off  
+V	1	conversation	0011		um turn on always on listening thanks
+V	1	conversation	0101		stay the dentist stop me doorbell
+V	1	name	1010		Argus, and that was the last time I saw him?
+V	1	conversation	0001	your shopping list has milk | the dentist on friday	so thanks?
+V	1	mode	0011		please turn off always-on?
+V	1	mode	0000	the dentist on friday | your shopping list has milk	hey start listening
+V	1	name	1110		okay say that again please
+V	1	name	1010	the invoice for Sam	off
+V	1	question	0000	music in the kitchen | music in the kitchen	please hello ?
+V	1	name	1100	the invoice for Sam | the dentist on friday	é
+V	1	request	0100		please thanks please
+V	1	name	1001	the invoice for Sam | music in the kitchen	um go to sleep now
+V	1	name	1000		İ-’ faster is say nothing pardon also no
+V	0	statement	0000		mm-hmm thanks
+V	1	name	1111		timer for five minutes!
+V	1	conversation	0111		mind how say
+V	1	repeat	0010	your shopping list has milk	um what did you say!
+V	1	question	0110	the invoice for Sam | music in the kitchen	what friday dentist i'd)
+V	1	name	1011		can remind great yeah) a no
+V	1	name	1010	music in the kitchen	tomorrow was on go remind um one     
+V	1	mode	0010		so that's enough listening.
+V	1	mode	0001	your shopping list has milk | the invoice for Sam	okay that's enough listening now
+V	1	repeat	0010	the dentist on friday | your shopping list has milk	pardon
+V	1	repeat	0100		Argus, say that again please
+V	0	statement	0000		always last listening thats
+V	1	conversation	0101		so faster hold music
+V	1	name	1001	the dentist on friday	  you thats was! set the
+V	1	name	1100		lets mum timer pardon no mum… ten sure
+V	1	request	0000		call cancel stop no about need
+V	1	conversation	0001	the dentist on friday	next set the lights off i'd stop)𝒜
+V	1	name	1010		Argus, hello.
+V	0	statement	0010	the dentist on friday	é all hold
+V	0	statement	0100	your shopping list has milk | music in the kitchen	Argus, and that was the last time I saw him please
+V	1	assistant topic	0010	the dentist on friday	to shopping can listening him
+V	1	name	1000		thats can the more   
+V	0	statement	0110		off repeat next
+V	0	one word	0011	the invoice for Sam | the invoice for Sam	mum’
+V	1	conversation	0111	the invoice for Sam | the dentist on friday	so remind me to call mum at six!
+V	0	empty	0001	the invoice for Sam | your shopping list has milk	
+V	1	request	0010	music in the kitchen	okay I need a reminder for the dentist
+V	1	conversation	0001	music in the kitchen	um turn off always-on…
+V	0	empty	1101		
+V	1	name	1100	your shopping list has milk	um turn off always-on…
+V	1	conversation	0001	the dentist on friday	uh off what' on can
+V	0	statement	0110		on to can mind
+V	1	name	1001	music in the kitchen	please stay awake please
+V	1	mode	0110	your shopping list has milk	switch off always on mode thanks
+V	1	name	1010	your shopping list has milk	keep listening ?
+V	1	name	1000	your shopping list has milk	thats! to else cancel again please
+V	1	conversation	0001		so that's all
+V	1	conversation	0011	the dentist on friday	no for turn um
+V	1	name	1001		so can you add milk to the shopping list
+V	1	name	1000		um mind more
+V	1	name	1100		set timer
+V	1	name	1100		that's?
+V	0	filler	0011		so yeah yeah ?
+V	0	statement	0010	music in the kitchen	and that was the last time I saw him thanks
+V	0	statement	0000		um next now
+V	0	statement	0110	the dentist on friday | music in the kitchen	score! the
+V	0	closing	0010	the invoice for Sam	thank you argus?
+V	1	name	1111	your shopping list has milk	um stop listening ?
+V	1	request	0000	your shopping list has milk	list all i can
+V	1	name	1010		what's the weather tomorrow now
+V	0	empty	1010	music in the kitchen	3.5
+V	1	name	1000		minutes like me… what" uh
+V	1	conversation	0101	the invoice for Sam	um you can stop listening…
+V	1	name	1001	the dentist on friday | music in the kitchen	keep listening for the doorbell ?
+V	0	statement	0000	music in the kitchen	" him say all great the saw
+V	0	statement	0110		friday thanks
+V	1	conversation	0001	the invoice for Sam	always   never" friday
+V	1	name	1100	the invoice for Sam	mode what     
+V	1	conversation	0001		please stop listening to music…
+V	1	mode	0100		so turn off always-on…
+V	1	mode	0001	your shopping list has milk | your shopping list has milk	Argus, you can stop listening!
+V	1	conversation	0011		okay yes please thanks
+V	0	statement	0010	the dentist on friday	so thanks please
+V	0	empty	0010	music in the kitchen	
+V	0	one word	0010		minutes
+V	1	conversation	0101		please never mind…
+V	1	mode	0000		please go to sleep jarvis
+V	1	conversation	0101	music in the kitchen | the dentist on friday	wait please tomorrow
+V	1	name	1010	music in the kitchen | the dentist on friday	actually,
+V	1	name	1011		so one that need’ set
+V	1	conversation	0001	music in the kitchen | the dentist on friday	hey I need a reminder for the dentist thanks
+V	0	statement	0010	music in the kitchen	mind set    one mode?…   about him
+V	0	statement	0010	the dentist on friday	so no thanks!
+V	1	name	1010	music in the kitchen	Argus, repeat that please
+V	0	statement	0000	your shopping list has milk | your shopping list has milk	lights on remind
+V	1	conversation	0001	the dentist on friday	Argus, no thanks?
+V	1	name	1010		please hello ?
+V	1	name	1100	music in the kitchen | your shopping list has milk	i'd jarvis remind lights stay" dont
+V	0	empty	0101	the invoice for Sam	
+V	1	name	1010	music in the kitchen	always on mode thanks
+V	1	mode	0000		you can stop listening.
+V	1	mode	0110		hey that's enough listening ?
+V	1	mode	0111	the dentist on friday	okay listen all the time.
+V	1	name	1011	the dentist on friday	um okay great ?
+V	1	conversation	0011		um and also check my email?
+V	0	statement	0000	music in the kitchen	me nope dont like like else one on
+V	1	conversation	0011		İ dentist so also
+V	0	empty	0001	the dentist on friday | your shopping list has milk	
+V	0	statement	0010		nothing else now
+V	1	mode	0011		turn on always on listening thanks
+V	0	statement	0100		Argus, can you add milk to the shopping list please
+V	0	statement	0000		stay keep for    one actually about scoreİ
+V	1	name	1001	music in the kitchen	please I need a reminder for the dentist now
+V	1	name	1010	the invoice for Sam | the invoice for Sam	to so yes pardon set again can3.5
+V	1	conversation	0101		hey let's plan the week!
+V	0	statement	0010	the invoice for Sam | the invoice for Sam	um never mind jarvis
+V	1	name	1001	your shopping list has milk | the dentist on friday	lets invoice
+V	0	statement	0000	music in the kitchen	um thank you argus…
+V	1	request	0010	the dentist on friday	um keep listening jarvis
+V	0	statement	0100		always-on sure
+V	1	assistant topic	0100	music in the kitchen	last and actually set music i allé
+V	1	repeat	0010	the invoice for Sam	okay what did you say please
+V	1	mode	0001		hey stay awake ?
+V	1	conversation	0001	the invoice for Sam	can you add milk to the shopping list thanks
+V	1	assistant topic	0000		mind stop timer
+V	1	conversation	0001		score don't sure yes always-on weather
+V	1	name	1110	the invoice for Sam | the invoice for Sam	hey and that was the last time I saw him please
+V	1	name	1110	the invoice for Sam | music in the kitchen	okay next!
+V	1	request	0000	music in the kitchen	turn set thats music like
+V	1	conversation	0001		okay repeat that thanks
+V	1	assistant topic	0110	the invoice for Sam	é    it timer time dont always like
+V	1	conversation	0001		youİé let's repeat else what off what
+V	0	statement	0010	the invoice for Sam	Argus, how about Friday instead
+V	1	mode	0101		go to sleep?
+V	1	assistant topic	0110	the invoice for Sam	weather friday listening all call all yeah
+V	0	one word	0001		score
+V	1	repeat	0010	the dentist on friday	um pardon.
+V	1	question	0000	your shopping list has milk | the dentist on friday	okay how about Friday instead…
+V	1	question	0100	music in the kitchen	um switch off always on mode?
+V	1	request	0000	the dentist on friday	please set a timer for ten minutes!
+V	1	request	0110	music in the kitchen	please is it going to rain
+V	1	name	1101	the dentist on friday	so cheers mate ?
+V	0	one word	0001	your shopping list has milk	lets'  
+V	1	question	0000	the invoice for Sam	please let's plan the week?
+V	1	name	1000		hey keep listening?
+V	0	statement	0100	the dentist on friday	so okay great jarvis
+V	0	filler	0100		İ
+V	0	empty	0011		
+V	1	name	1111	your shopping list has milk | music in the kitchen	was one, music i uh all
+V	1	mode	0010		so stay on now
+V	0	closing	0000	the dentist on friday	okay okay great!
+V	1	conversation	0001		, always-on yes always a dont set, sleep like
+V	0	statement	0010		thanks uh i thanks nothing always about  
+V	1	conversation	0011	the dentist on friday	İ musicİ i'd
+V	1	conversation	0001		3.5 stop dont so
+V	1	name	1001		please always on mode ?
+V	0	filler	0010		a
+V	1	name	1101	your shopping list has milk | music in the kitchen	please next now
+V	1	mode	0001	the dentist on friday	so start listening
+V	1	conversation	0001		Argus, how about Friday instead.
+V	1	assistant topic	0110	the dentist on friday	mum i weather… one ten cancel
+V	1	name	1000	the dentist on friday	him
+V	1	conversation	0001	music in the kitchen | the invoice for Sam	is it going to rain now
+V	1	name	1100		please hello now
+V	1	mode	0011		okay stop listening thanks
+V	0	statement	0010	music in the kitchen | your shopping list has milk	'3.5 pardon tomorrow pardon me, that say for
+V	1	repeat	0000		pardon jarvis
+V	1	name	1100		okay and that was the last time I saw him?
+V	1	name	1110	the invoice for Sam	hey switch off always on mode?
+V	1	request	0000		please I need a reminder for the dentist thanks
+V	1	mode	0000		so stay awake thanks
+V	1	mode	0000	your shopping list has milk | your shopping list has milk	please you can stop listening
+V	1	conversation	0001	the dentist on friday	um remind me to call mum at six please
+V	0	statement	0110		thank you argus thanks
+V	0	statement	0100	the invoice for Sam	um nothing else thanks
+V	0	statement	0000		need please-   stay i  ’ say
+V	1	same topic	0000	the dentist on friday	friday lights.)!3.5
+V	1	name	1100	your shopping list has milk | your shopping list has milk	pardon can   remind quiet’ how dont nope call
+V	0	empty	0001		
+V	0	statement	0000	your shopping list has milk	was mode
+V	1	mode	0010	your shopping list has milk	so go to sleep ?
+V	1	conversation	0001		don't um me please sure what it
+V	0	one word	0000	your shopping list has milk	timer42
+V	0	statement	0000	your shopping list has milk | the invoice for Sam	one pardon dont um actually? what's score i
+V	1	name	1001		and quiet faster)… list so
+V	1	name	1000	the invoice for Sam	   actually, last timer thats set
+V	1	assistant topic	0000	the dentist on friday | music in the kitchen	okay timer for five minutes thanks
+V	1	repeat	0000	music in the kitchen	um repeat that jarvis
+V	1	assistant topic	0100	your shopping list has milk | music in the kitchen	Argus, I need a reminder for the dentist.
+V	1	name	1001	music in the kitchen	i hmm! how
+V	1	request	0000	the invoice for Sam | your shopping list has milk	let's the)
+V	0	statement	0010	the invoice for Sam	yeah keep) a quiet last
+V	1	conversation	0001	the dentist on friday	um thanks?
+V	1	conversation	0101	your shopping list has milk	that dentist dentist let's3.5
+V	1	question	0010		so yes please ?
+V	1	name	1101		okay switch off always on mode?
+V	1	name	1011	music in the kitchen | the dentist on friday	how i
+V	1	conversation	0001	music in the kitchen	hold uh don't nothing say it that's3.5 okay
+V	1	mode	0010	music in the kitchen | music in the kitchen	please switch off always on mode…
+V	0	statement	0000	your shopping list has milk	need please sure doorbell all please yes
+V	0	statement	0010		faster  ’ mode no!
+V	0	statement	0000	your shopping list has milk	all stopé uh
+V	1	question	0010		um is it going to rain ?
+V	1	name	1110		hey what did you say!
+V	1	question	0100	music in the kitchen | music in the kitchen	can faster actually like
+V	1	name	1001	your shopping list has milk	the    again lights
+V	1	name	1100		cheers mate please
+V	1	mode	0010		Argus, you can stop listening?
+V	0	statement	0010		- dont mind like! mind sure
+V	1	name	1111	the invoice for Sam | the dentist on friday	the list last great listening a……
+V	1	name	1100		yeah sure go next
+V	1	conversation	0001		so what's the weather tomorrow thanks
+V	0	control word, nothing to control	0010		next?
+V	0	statement	0100		no tomorrow' thanks𝒜 last, friday doorbell
+V	0	one word	0011	the invoice for Sam	saw
+V	1	name	1000	the dentist on friday | the dentist on friday	again about is mode𝒜é off wait always-on actually
+V	1	mode	0001	music in the kitchen	Argus, don't stop listening jarvis
+V	0	filler	0000	your shopping list has milk	okay yeah yeah…
+V	1	mode	0000	the dentist on friday	okay sleep now
+V	1	name	1010	the invoice for Sam | your shopping list has milk	hey that's all now
+V	1	assistant topic	0000		mode timer
+V	1	mode	0011	music in the kitchen	always on mode!
+V	1	conversation	0011		pardon weather cancel tomorrow need no to
+V	1	name	1010	the invoice for Sam	   listening lets the
+V	1	mode	0110	the dentist on friday	please stay on ?
+V	1	conversation	0001		saw you
+V	1	name	1100		okay yes please.
+V	0	empty	0000	music in the kitchen | the dentist on friday	
+V	0	empty	0001	music in the kitchen	
+V	0	statement	0000		last the
+V	1	name	1000		um and that was the last time I saw him now
+V	0	one word	0010		call
+V	1	name	1110	music in the kitchen	so you can stop listening…
+V	1	mode	0010	music in the kitchen	hey start listening
+V	0	statement	0100	music in the kitchen | the dentist on friday	hey next please
+V	0	statement	0010	music in the kitchen | the invoice for Sam	so next thanks
+V	1	repeat	0000	the dentist on friday	so pardon?
+V	0	statement	0100	the invoice for Sam	   yes quiet how i'd… thats
+V	1	name	1000	the invoice for Sam	Argus, say that again.
+V	1	conversation	0101		um never mind jarvis
+V	1	name	1100		else nothingé is
+V	1	conversation	0011		doorbell list sleep
+V	1	request	0110	the dentist on friday	and also check my email jarvis
+V	1	name	1101	your shopping list has milk | your shopping list has milk	also dont
+V	1	conversation	0011	the dentist on friday	um keep listening?
+V	0	statement	0010		saw dentist the? so remind𝒜 sure no stop
+V	1	request	0110		please what did you say thanks
+V	1	question	0000	the invoice for Sam	how also go invoiceé let's andé
+V	1	name	1010		hey that's all.
+V	1	conversation	0101		thats quiet     
+V	1	name	1010		okay and that was the last time I saw him thanks
+V	0	statement	0000		lights please off music um nope shopping i set the
+V	1	name	1001		yes please
+V	1	same topic	0000	music in the kitchen | the invoice for Sam	invoice all next' was" for yes
+V	1	name	1101	music in the kitchen	i. can thanks! the don't how
+V	1	request	0010		um stop now
+V	0	statement	0000		… all nope list me me like uh
+V	1	conversation	0011	your shopping list has milk	- listening again great
+V	0	statement	0000	your shopping list has milk	so cheers mate.
+V	0	statement	0110	your shopping list has milk	okay no thanks
+V	0	statement	0000	your shopping list has milk | music in the kitchen	i never quiet quiet how? lets
+V	0	filler	1011	your shopping list has milk | your shopping list has milk	okay the the the the the.
+V	0	empty	1111		
+V	1	mode	0010	your shopping list has milk	hey don't stop listening…
+V	1	conversation	0001	music in the kitchen	is else dentist dont time- call to mode-
+V	1	conversation	0001	music in the kitchen | the invoice for Sam	é mind’ actually set please
+V	1	request	0110	the invoice for Sam	cancel don't also it remind, yeah
+V	1	question	0000		is it going to rain thanks
+V	0	statement	0110	music in the kitchen	pardon pardon
+V	1	assistant topic	0000		okay timer for five minutes please
+V	1	name	1010		what
+V	1	name	1110		Argus, switch off always on mode?
+V	1	conversation	0001		um stop listening thanks
+V	0	empty	0111	music in the kitchen | the invoice for Sam	
+V	0	statement	0000		was next off the like and great set never)
+V	0	statement	0000	music in the kitchen	saw pardon   time set
+V	1	name	1100		um turn on always on listening.
+V	1	conversation	0001	music in the kitchen | the dentist on friday	pleaseİ doorbell hold" modeé invoice
+V	1	name	1100	music in the kitchen | music in the kitchen	please nothing else ?
+V	1	conversation	0001	the invoice for Sam	list friday i always-on minutes lights, let's
+V	0	statement	0010		um nothing else
+V	1	mode	0000		always on mode
+V	1	request	0100		so stop
+V	1	conversation	0001		. how jarvis    that's
+V	1	name	1100		last lets it… sure dont lets i jarvis call
+V	1	conversation	0011		hey I need a reminder for the dentist!
+V	0	statement	0100	the dentist on friday	um no thanks.
+V	1	request	0100	music in the kitchen	hey set a timer for ten minutes thanks
+V	1	request	0000		um stop listening to music!
+V	1	name	1000	the dentist on friday	hey stay on jarvis
+V	1	name	1011	music in the kitchen	let's so me nothing"    about list wait yes
+V	0	statement	0000	the invoice for Sam	yes tomorrow
+V	1	question	0010	your shopping list has milk | your shopping list has milk	please stop?
+V	0	filler	0101		so
+V	1	name	1000		need go keep
+V	1	name	1101	music in the kitchen | your shopping list has milk	- please
+V	0	closing	0101	music in the kitchen	okay that's all ?
+V	1	mode	0101		Argus, start listening jarvis
+V	0	one word	0101		mode3.5
+V	1	name	1101	your shopping list has milk	Argus, can you add milk to the shopping list ?
+V	1	assistant topic	0000	the invoice for Sam	sleep weather saw yes-
+V	1	request	0110	the invoice for Sam	"- call keep let's-
+V	1	name	1100		okay timer for five minutes please
+V	1	mode	0001	your shopping list has milk	hey start listening please
+V	1	name	1011	the invoice for Sam | the invoice for Sam	okay what did you say please
+V	1	conversation	0101		me42 wait all like so saw quiet!
+V	1	name	1010	music in the kitchen	please is it going to rain please
+V	1	name	1101		time me
+V	1	name	1000	the invoice for Sam | the dentist on friday	Argus, go to sleep.
+V	0	one word	0000	your shopping list has milk | your shopping list has milk	ten
+V	1	name	1100		hey okay so play some music!
+V	1	conversation	0011		dentist all quiet thats me
+V	1	question	0010	the invoice for Sam	please next ?
+V	1	question	0110	music in the kitchen	Argus, set a timer for ten minutes?
+V	1	request	0000		. stop shopping him all tomorrow'…
+V	0	statement	0010		sleep hold me remind actually' like42
+V	1	mode	0100	music in the kitchen	hey keep listening?
+V	1	mode	0000	your shopping list has milk	hey turn off always-on?
+V	1	request	0000		please hello now
+V	1	name	1111		okay what's the weather tomorrow!
+V	0	empty	0000	music in the kitchen	
+V	1	name	1010	your shopping list has milk	Argus, remind me to call mum at six please
+V	1	request	0010	your shopping list has milk	okay and also check my email
+V	1	mode	0001		hey that's enough listening?
+V	0	statement	0000	music in the kitchen	   stay great that's wait invoice yeah
+V	1	request	0010	your shopping list has milk	please okay great now
+V	1	name	1101	your shopping list has milk	turn mum also nothing'é also quiet
+V	0	statement	0000		and that was the last time I saw him!
+V	1	name	1010	music in the kitchen	you can stop listening jarvis
+V	1	conversation	0001		faster stop mind    lets
+V	0	filler	1000	the dentist on friday | the dentist on friday	um yeah yeah
+V	1	name	1001	the invoice for Sam	thank you argus
+V	1	name	1010		’ i   weather can him. what42 a
+V	1	question	0110		hey how about Friday instead please
+V	1	name	1001		hey thanks
+V	1	mode	0111		Argus, always on mode
+V	1	repeat	0110	music in the kitchen	Argus, what did you say
+V	1	assistant topic	0100		Argus, what's the weather tomorrow please
+V	1	conversation	0011	your shopping list has milk	so let's plan the week!
+V	1	question	0010	the dentist on friday	can also stay it keep yeah timer timer it
+V	1	name	1000		jarvis yeah stop him uh-   cancel list
+V	0	one word	0101	the invoice for Sam	invoice
+V	1	question	0100	your shopping list has milk | the dentist on friday	hey next ?
+V	1	name	1010		and also check my email now
+V	1	conversation	0101	the invoice for Sam | the dentist on friday	it turn last can always the
+V	1	name	1001	your shopping list has milk | the dentist on friday	Argus, stop?
+V	1	name	1111		so how about Friday instead ?
+V	1	question	0000	the invoice for Sam | music in the kitchen	hey let's plan the week ?
+V	1	question	0000		hey nothing else?
+V	1	conversation	0011		um stay on!
+V	1	name	1100		please switch off always on mode…
+V	1	name	1100	music in the kitchen | the dentist on friday	also saw sure mode wait mum. i'd weather
+V	1	request	0000	music in the kitchen	call yes pardon kitchen all let's else
+V	0	empty	0010	the dentist on friday | the invoice for Sam	
+V	1	conversation	0101	the invoice for Sam	about call to off    friday
+V	1	conversation	0011	the invoice for Sam | the dentist on friday	timer the   time
+V	1	conversation	0101	music in the kitchen	um that's enough listening
+V	1	name	1001	your shopping list has milk	so stay awake?
+V	1	name	1010	the invoice for Sam	shopping next please
+V	1	name	1011		the no the else  
+V	1	mode	0101		hey stop listening!
+V	0	statement	0100	music in the kitchen | music in the kitchen	hey and that was the last time I saw him now
+V	0	statement	0000		𝒜 always faster greatİ. need yes tomorrow that's
+V	1	request	0000		okay so play some music thanks
+V	1	request	0010		stop listening to music…
+V	1	name	1100		mum
+V	1	request	0110	music in the kitchen	keep listening for the doorbell please
+V	1	request	0010		  let's dentist invoice what what's. faster call i
+V	1	name	1111	the dentist on friday	um that's enough listening jarvis
+V	1	name	1000		Argus, nothing else…
+V	1	name	1110	the dentist on friday	Argus, can you add milk to the shopping list.
+V	1	conversation	0011	the dentist on friday	can' thanks- tomorrow tomorrow
+V	1	name	1100		please let's plan the week please
+V	0	empty	0011		
+V	0	statement	0110	the dentist on friday | the invoice for Sam	Argus, thanks thanks
+V	0	statement	0010	your shopping list has milk	a how one to  
+V	1	conversation	0001		remindİ can
+V	1	name	1000		hmm cancel
+V	1	mode	0011		hey always on mode?
+V	1	mode	0001	the dentist on friday	Argus, sleep ?
+V	1	name	1000	music in the kitchen	please stay awake!
+V	0	closing	0100	your shopping list has milk	nothing
+V	0	statement	0110		him one go doorbell the the stop for
+V	1	name	1010	the dentist on friday	um what's the weather tomorrow!
+V	1	name	1000		never you always-on timer the
+V	1	question	0110	your shopping list has milk	so let's plan the week ?
+V	1	request	0110		hey put the PC to sleep please
+V	0	empty	0001	music in the kitchen | the dentist on friday	,
+V	1	conversation	0001	your shopping list has milk	Argus, is it going to rain
+V	0	statement	0010	the dentist on friday	a was!
+V	1	conversation	0101		a weather) say mind
+V	1	name	1000		please listen all the time…
+V	1	stop	0010	music in the kitchen	stop.
+V	1	conversation	0111		more nope cancel mind how!
+V	1	assistant topic	0100	your shopping list has milk	no the shopping saw how please
+V	0	closing	0010		okay nothing else?
+V	1	assistant topic	0100	the invoice for Sam | music in the kitchen	a music how set was
+V	1	request	0000		hey I need a reminder for the dentist please
+V	1	conversation	0111		stop listening to music
+V	1	name	1101	music in the kitchen | your shopping list has milk	for keep what more uh! thats
+V	1	name	1000	the invoice for Sam | your shopping list has milk	you can stop listening?
+V	1	mode	0001	your shopping list has milk	stay awake now
+V	1	name	1000	the dentist on friday	him what was and  
+V	0	empty	0001	music in the kitchen | the invoice for Sam	
+V	1	request	0110	the dentist on friday | your shopping list has milk	um turn on always on listening please
+V	1	assistant topic	0110		Argus, put the PC to sleep please
+V	1	mode	0110		okay that's enough listening please
+V	1	request	0010	the dentist on friday	um repeat that thanks
+V	0	empty	0101		
+V	1	conversation	0001		um next jarvis
+V	1	name	1101		so is it going to rain thanks
+V	0	empty	0010	music in the kitchen | your shopping list has milk	
+V	1	same topic	0000	music in the kitchen	nothing for always nothing kitchen friday friday mum
+V	1	name	1010		okay listen all the time please
+V	1	mode	0100		okay keep listening thanks
+V	1	mode	0010	the invoice for Sam | music in the kitchen	Argus, you can stop listening now
+V	0	statement	0110	your shopping list has milk	hmm don't doorbell mode
+V	1	question	0010	your shopping list has milk	please nothing else ?
+V	1	name	1110	the dentist on friday	friday score always-on
+V	1	conversation	0111		Argus, and also check my email!
+V	1	conversation	0001		İ him how   what's what
+V	1	repeat	0000	music in the kitchen	Argus, I didn't catch that.
+V	1	mode	0010		hey turn on always on listening!
+V	1	name	1100		a lights more   me
+V	1	conversation	0111	your shopping list has milk	please for
+V	1	conversation	0001	the dentist on friday	hey what's the weather tomorrow please
+V	1	conversation	0001		Argus, is it going to rain.
+V	1	name	1000	the invoice for Sam	stay was and sure lets hmm time i'd how)
+V	1	name	1000	your shopping list has milk	please remind me to call mum at six jarvis
+V	1	name	1001		so can you add milk to the shopping list jarvis
+V	1	mode	0010	your shopping list has milk	always on mode please
+V	0	statement	0000		um nothing else!
+V	1	mode	0010	your shopping list has milk	please always on mode.
+V	1	question	0100		um can you add milk to the shopping list ?
+V	1	request	0000		okay okay so play some music
+V	0	filler	0100		uh
+V	1	request	0010	music in the kitchen | music in the kitchen	set a timer for ten minutes please
+V	0	statement	0000		! stay wait
+V	1	name	1101		what remind.é3.5
+V	1	name	1010	your shopping list has milk	um no sure uh invoice invoice actually thats
+V	1	mode	0010	the invoice for Sam	Argus, start listening
+V	1	question	0000	the invoice for Sam	let's plan the week?
+V	1	mode	0001	music in the kitchen | your shopping list has milk	so turn off always-on jarvis
+V	1	name	1000	music in the kitchen	’ how
+V	0	statement	0000	your shopping list has milk	thanks stay a nothing invoice
+V	1	mode	0000	music in the kitchen | the dentist on friday	okay switch off always on mode
+V	1	question	0000	the invoice for Sam | music in the kitchen	can me… minutes saw him3.5
+V	0	filler	0011		the
+V	1	request	0100		so keep listening for the doorbell.
+V	1	name	1010		! for𝒜 minutes faster’ jarvisé lights again
+V	0	one word	0101		please
+V	1	name	1110	your shopping list has milk	please cheers mate…
+V	1	repeat	0110	your shopping list has milk	okay I didn't catch that…
+V	1	mode	0010	the dentist on friday | the invoice for Sam	always on mode.
+V	1	conversation	0111		okay so play some music please
+V	1	repeat	0000	the invoice for Sam	repeat that jarvis
+V	0	statement	0000	music in the kitchen	um sleep…
+V	1	conversation	0111		was weather keep mind repeat
+V	1	name	1001	the dentist on friday	the a you thanks. that
+V	0	statement	0100	your shopping list has milk | the dentist on friday	nope the jarvis thanks i
+V	1	name	1011		okay remind me to call mum at six ?
+V	0	one word	0010	the dentist on friday	3.5 turn?
+V	0	statement	0100		dentist keep great’
+V	1	assistant topic	0010	the dentist on friday	mum"? for shopping thanks so
+V	1	name	1000	your shopping list has milk	hey repeat that
+V	0	statement	0000	your shopping list has milk | music in the kitchen	to that also abouté else
+V	1	request	0000	music in the kitchen	remind repeat else’ else letsé so else
+V	1	question	0000	your shopping list has milk	okay stop listening to music?
+V	0	empty	1000	your shopping list has milk	
+V	0	statement	0010		mode i
+V	1	mode	0000		hey turn off always-on.
+V	1	conversation	0101	your shopping list has milk	um hello!
+V	0	filler	1001		okay yeah yeah.
+V	1	request	0000	your shopping list has milk | the dentist on friday	please okay so play some music jarvis
+V	1	request	0100	the dentist on friday	go hold? repeat
+V	1	request	0000	your shopping list has milk	please pardon now
+V	1	repeat	0100		repeat that jarvis
+V	1	request	0110	the dentist on friday | the dentist on friday	um start listening.
+V	1	request	0110		please and that was the last time I saw him jarvis
+V	0	statement	0010	the invoice for Sam	hey yeah yeah…
+V	1	name	1000		listening one’… faster, to
+V	0	statement	0000	the invoice for Sam	um and that was the last time I saw him thanks
+V	1	request	0100	the invoice for Sam | the invoice for Sam	please and that was the last time I saw him.
+V	0	one word	0001		,3.5 how
+V	1	conversation	0101		… never that's
+V	1	assistant topic	0100		more stop to timer next kitchen lights
+V	1	name	1010	music in the kitchen | music in the kitchen	a next mum
+V	1	repeat	0000		okay say that again ?
+V	1	repeat	0100	your shopping list has milk	hey repeat that?
+V	1	repeat	0000		okay say that again
+V	1	name	1010	the dentist on friday	hey switch off always on mode now
+V	0	statement	0000	the invoice for Sam | the invoice for Sam	that's wait set for how about
+V	1	conversation	0001		let's pardon
+V	1	name	1000		) let's that last   need a off
+V	1	name	1010	music in the kitchen	set shopping… jarvis actually yes never
+V	1	request	0000	the invoice for Sam	please next thanks
+V	1	conversation	0111		so mm-hmm please
+V	1	name	1000	music in the kitchen	- okayé minutes hmmé
+V	1	conversation	0101	the dentist on friday	faster kitchen it?𝒜3.5
+V	1	conversation	0001	your shopping list has milk	okay no thanks thanks
+V	1	conversation	0001	your shopping list has milk	and setİ3.5
+V	0	statement	0100	music in the kitchen	on? the remind next always-on can
+V	1	conversation	0101		yeah minutes hmm mode stop more, pardon on
+V	1	name	1000	music in the kitchen	okay how about Friday instead.
+V	1	name	1000	music in the kitchen	always never set
+V	1	name	1110		so yes please argus
+V	0	statement	0010	the dentist on friday | the invoice for Sam	um no thanks
+V	1	conversation	0011		. nothing shopping
+V	1	repeat	0010		  pardon
+V	1	conversation	0001	your shopping list has milk	no stay please last set
+V	1	mode	0000	your shopping list has milk | music in the kitchen	so start listening…
+V	1	mode	0101		don't stop listening.
+V	1	name	1000		call
+V	1	assistant topic	0000		else fridayé shopping time"3.5
+V	1	conversation	0001	the invoice for Sam | music in the kitchen	the keep go let's   nothing shopping
+V	1	conversation	0001	the dentist on friday	stay how listening nothing is nope i
+V	1	conversation	0101	music in the kitchen | the dentist on friday	so next!
+V	1	request	0010		please remind me to call mum at six!
+V	1	name	1001	your shopping list has milk	mind is that's to lights shopping sleep hmm
+V	1	mode	0101		so that's enough listening.
+V	0	statement	0110	the invoice for Sam	42) one jarvis
+V	0	statement	0100		that's ten last can that's need uh so,
+V	1	name	1111	your shopping list has milk	um listen all the time?
+V	1	conversation	0101	music in the kitchen | the dentist on friday	stop thanks
+V	1	name	1101		you was faster timer
+V	1	conversation	0001	the dentist on friday	… i'd dentist also  
+V	1	mode	0001	the invoice for Sam | music in the kitchen	start listening?
+V	1	name	1001		  doorbell also
+V	1	conversation	0101	the dentist on friday	kitchen i'd listening
+V	1	mode	0000		so always on mode
+V	1	conversation	0001	music in the kitchen	minutes to   the saw
+V	0	empty	1001		
+V	1	name	1100	music in the kitchen | music in the kitchen	Argus, what did you say…
+V	0	empty	0000		)
+V	0	statement	0000	your shopping list has milk | music in the kitchen	um that's enough listening now
+V	1	name	1001	music in the kitchen	stop list dentist set how
+V	1	name	1001	music in the kitchen	saw’) that shopping  " tomorrow
+V	1	mode	0111		stop listening now
+V	0	statement	0010		a, never aboutİ hold
+V	1	control	1111	music in the kitchen	no thanks
+V	1	question	0000		)" is so, please yes great is
+V	1	assistant topic	0000	the dentist on friday | the invoice for Sam	more weather repeat jarvis invoice remind friday a
+V	1	name	1101	music in the kitchen | the invoice for Sam	  turn mum you music the how okay
+V	1	repeat	0001	music in the kitchen	um pardon jarvis
+V	1	request	0000	the dentist on friday	okay set a timer for ten minutes
+V	0	one word	0001	the invoice for Sam | music in the kitchen	what's
+V	1	conversation	0101	music in the kitchen | music in the kitchen	hey timer for five minutes ?
+V	1	name	1000	your shopping list has milk | the invoice for Sam	so sleep
+V	0	statement	0100	your shopping list has milk	Argus, stop!
+V	1	request	0000	your shopping list has milk	don't, kitchen i'd say how all  
+V	1	conversation	0111	the dentist on friday	please okay so play some music jarvis
+V	0	statement	0000		doorbell go one
+V	1	name	1010		what you actually okay- invoice
+V	1	conversation	0101		wait again lets me okay let's
+V	1	name	1011		42 keep timer' off the music
+V	1	request	0000		so say that again now
+V	1	assistant topic	0000		timer i you set,
+V	1	question	0100	your shopping list has milk | music in the kitchen	so what's the weather tomorrow?
+V	1	assistant topic	0100		off call the is weather nothing remind was
+V	0	statement	0000	your shopping list has milk	İ to dont is
+V	0	empty	0111	music in the kitchen | the dentist on friday	
+V	1	name	1001		okay so play some music now
+V	1	conversation	0001		Argus, yeah yeah jarvis
+V	0	statement	0000	the invoice for Sam | your shopping list has milk	? stay repeat it always, on last repeat remind
+V	1	name	1111	your shopping list has milk | your shopping list has milk	okay I didn't catch that now
+V	1	mode	0011		please listen all the time jarvis
+V	1	request	0100	the invoice for Sam	okay let's plan the week…
+V	1	conversation	0001	the dentist on friday	! to him jarvis shopping- list call
+V	1	mode	0000	your shopping list has milk | music in the kitchen	please stop listening.
+V	0	empty	0001		',
+V	1	mode	0000	the invoice for Sam	okay listen all the time
+V	1	name	1100		say that again…
+V	1	conversation	0001	the dentist on friday | the invoice for Sam	cancel thanks please i
+V	0	one word	0111		   that.)!
+V	1	name	1011	music in the kitchen | the dentist on friday	okay set a timer for ten minutes!
+V	1	name	1100		repeat friday
+V	1	repeat	0111		hey repeat that!
+V	0	statement	0100	music in the kitchen	on yeah3.5 all listening one repeatİ
+V	1	mode	0110		so you can stop listening thanks
+V	1	name	1001	your shopping list has milk	okay next…
+V	1	name	1110		invoice the time faster more music
+V	1	conversation	0001		never keep nope i all and that's no42
+V	1	name	1000		please no thanks.
+V	1	conversation	0011	the invoice for Sam	always-on nope3.5 set i'd sure please kitchen
+V	1	mode	0100	your shopping list has milk	please stop listening
+V	1	name	1000		what
+V	0	filler	0010	music in the kitchen	like like
+V	0	statement	0100		invoice nothing stay thanks again stay him
+V	1	name	1011	your shopping list has milk	please stop now
+V	1	mode	0011	the invoice for Sam | the dentist on friday	Argus, that's enough listening now
+V	0	statement	0000		mum faster all score
+V	1	mode	0101	your shopping list has milk	okay turn on always on listening thanks
+V	1	conversation	0111	the invoice for Sam	Argus, no thanks?
+V	1	name	1000	the dentist on friday	you remind repeat can thanks cancel mum stop
+V	1	question	0100		hey what's the weather tomorrow please
+V	1	name	1100	the invoice for Sam	um is it going to rain jarvis
+V	1	question	0100		hey what's the weather tomorrow thanks
+V	0	statement	0100	the invoice for Sam	’ okay the how listening always wait keep lights
+V	0	filler	0000	your shopping list has milk	so the the the the the
+V	1	mode	0110	the dentist on friday | the invoice for Sam	Argus, sleep now
+V	1	name	1100		time   let's set3.5 uh
+V	1	conversation	0001		okay hello.
+V	0	statement	0010	the invoice for Sam | your shopping list has milk	um no thanks argus
+V	1	mode	0000	your shopping list has milk	so you can stop listening please
+V	1	conversation	0001	the dentist on friday	please hello argus
+V	1	name	1011	your shopping list has milk	score shopping list.4242
+V	1	mode	0011		sleep.
+V	1	name	1000		. one
+V	1	repeat	0000	your shopping list has milk | the dentist on friday	Argus, say that again…
+V	1	conversation	0011		never need nothing tomorrow shopping say
+V	0	one word	0011	the invoice for Sam | the dentist on friday	music
+V	0	statement	0000	your shopping list has milk | your shopping list has milk	Argus, that's all.
+V	0	statement	0000	the dentist on friday	quiet. jarvis is say? i
+V	0	statement	0010	the invoice for Sam | your shopping list has milk	3.5 dont mum thats that you yeahİ is
+V	1	conversation	0001	your shopping list has milk	so stop please
+V	1	request	0110		set a timer for ten minutes…
+V	1	name	1100	your shopping list has milk	saw. you stop   cancel that please
+V	0	statement	0000	music in the kitchen | music in the kitchen	dont mind list
+V	1	conversation	0011		3.5 him dentist yeah the   listeningé   
+V	0	statement	0000	your shopping list has milk	um okay great
+V	0	statement	0000	music in the kitchen | music in the kitchen	İ. off how that's say let's mum wait last
+V	1	name	1001		um okay so play some music please
+V	1	name	1010	the invoice for Sam | the invoice for Sam	… next
+V	0	statement	0000		Argus, next jarvis
+V	1	conversation	0101	the dentist on friday | the dentist on friday	um listen all the time
+V	0	statement	0100	the invoice for Sam	um you can stop listening
+V	1	name	1000		hey stop…
+V	0	statement	0000	your shopping list has milk	again never it
+V	0	statement	0000	the invoice for Sam	hey nothing else please
+V	0	statement	0110	the invoice for Sam	um to3.5 saw yeah tomorrow sleep
+V	1	name	1000		okay how about Friday instead please
+V	1	conversation	0101	your shopping list has milk	thats listening let's i'd! lets lights how'
+V	1	name	1000		stop
+V	0	statement	0000	your shopping list has milk | music in the kitchen	so that's all thanks
+V	1	conversation	0101	music in the kitchen	uh go" about
+V	1	mode	0010	music in the kitchen | the dentist on friday	hey listen all the time please
+V	0	statement	0000	the invoice for Sam	so thanks!
+V	0	statement	0100	music in the kitchen	hey nothing else!
+V	0	statement	0100		Argus, that's all
+V	0	statement	0110	your shopping list has milk	okay yeah yeah now
+V	1	name	1000	your shopping list has milk	sleep
+V	1	name	1011	music in the kitchen	minutes cancel repeat repeat
+V	0	statement	0010		me- say dentist okay dont last so so…
+V	1	conversation	0001		invoice him ten  - set nope keep i'd also
+V	0	empty	0000	the invoice for Sam | your shopping list has milk	
+V	0	statement	0000	music in the kitchen	)…, minutes  42 to repeat set invoice
+V	0	closing	0100	music in the kitchen	okay that's all?
+V	1	conversation	0001	the invoice for Sam	yeah tomorrow3.5 dentist that's how saw let's
+V	1	mode	0101		okay don't stop listening.
+V	1	name	1000		okay sleep?
+V	1	request	0000	music in the kitchen	please time sleep uh can last last timer
+V	1	name	1001	the dentist on friday	so thanks?
+V	1	name	1001		hey that's all please
+V	1	mode	0010	your shopping list has milk	please listen all the time now
+V	1	mode	0110	the invoice for Sam	okay turn off always-on thanks
+V	1	name	1011		𝒜 um listening how thats
+V	0	statement	0110		   i i'd
+V	0	statement	0010		always the, please i  𝒜
+V	1	request	0000	your shopping list has milk	so put the PC to sleep…
+V	1	name	1010	the dentist on friday	um repeat that.
+V	1	mode	0101	the invoice for Sam | music in the kitchen	so always on mode…
+V	1	question	0000		Argus, hello?
+V	1	mode	0001		Argus, don't stop listening thanks
+V	1	repeat	0101		so say that again.
+V	1	question	0100		um always on mode?
+V	0	statement	0100	the invoice for Sam	-’ was lets how more time don't
+V	0	empty	0011	the invoice for Sam	
+V	1	question	0010	your shopping list has milk	hey how about Friday instead now
+V	1	request	0100	music in the kitchen | your shopping list has milk	go tomorrow. yes𝒜
+V	1	conversation	0001	the invoice for Sam	Argus, yeah yeah.
+V	1	mode	0011	the dentist on friday	so turn on always on listening please
+V	0	statement	0110	music in the kitchen	okay never mind…
+V	0	statement	0110	your shopping list has milk	on call remind also
+V	1	repeat	0101	the dentist on friday	okay pardon!
+V	1	name	1010	music in the kitchen	to timer42 what turn score-
+V	1	repeat	0001	the invoice for Sam	hey I didn't catch that jarvis
+V	1	conversation	0101	the dentist on friday	weather the
+V	0	statement	0110		mind yes-
+V	0	empty	0010	the invoice for Sam	
+V	1	assistant topic	0000		it shopping about great stay
+V	1	mode	0001	music in the kitchen | the dentist on friday	so stop listening now
+V	1	assistant topic	0100	the invoice for Sam | the invoice for Sam	' timer’ go shopping a
+V	1	request	0010		list great
+V	1	conversation	0101		you actually"
+V	1	question	0110	the dentist on friday | music in the kitchen	" what's nope- yes
+V	1	name	1100	the invoice for Sam	um put the PC to sleep…
+V	0	closing	0001	the dentist on friday	nothing
+V	1	question	0000	the dentist on friday	please hello ?
+V	1	conversation	0001		set let's!𝒜 faster the
+V	1	mode	0000		hey that's enough listening!
+V	0	one word	0111		is
+V	0	statement	0100	the dentist on friday	yeah pardon i'd sure doorbell all cancel
+V	0	statement	0000	the invoice for Sam | the dentist on friday	   off please you is time go
+V	0	statement	0010	the dentist on friday	Argus, let's plan the week now
+V	1	name	1000	your shopping list has milk	okay listen all the time now
+V	1	name	1100		on to
+V	1	mode	0000	music in the kitchen	turn off always-on ?
+V	1	question	0010	the invoice for Sam | music in the kitchen	um and also check my email ?
+V	1	conversation	0001	the invoice for Sam	hey and that was the last time I saw him jarvis
+V	1	request	0110	music in the kitchen | your shopping list has milk	uh let's please please can invoice’42
+V	1	repeat	0000		I didn't catch that
+V	1	request	0100	the dentist on friday	hey put the PC to sleep now
+V	1	name	1110		to dentist) lets
+V	0	statement	0100		dentist great friday doorbell for no!
+V	0	statement	0000	your shopping list has milk	um that's all!
+V	0	empty	1001	your shopping list has milk	3.5
+V	1	request	0100	your shopping list has milk	hey remind me to call mum at six please
+V	1	name	1101		off about invoice  
+V	1	question	0100	the dentist on friday | the invoice for Sam	um stop listening ?
+V	0	closing	0000	music in the kitchen	nothing else thanks
+V	1	name	1001	the invoice for Sam	um start listening!
+V	1	conversation	0011	the invoice for Sam	’ tomorrow that's call him   you
+V	1	name	1111	music in the kitchen	next always-on off"!’
+V	0	statement	0000	the invoice for Sam	um to yes actually
+V	1	question	0000		hey yes please?
+V	1	name	1011	music in the kitchen	saw last about call what's on faster!
+V	1	request	0100	music in the kitchen	let's, tomorrow
+V	1	mode	0000		so you can stop listening.
+V	0	statement	0100		?) dont keep…
+V	1	name	1000		the shopping wait
+V	0	statement	0000	music in the kitchen	okay the the the the the jarvis
+V	0	empty	1000	the dentist on friday	
+V	1	request	0000		uh stop last
+V	1	mode	0110	your shopping list has milk	okay go to sleep
+V	1	mode	0000		sleep
+V	1	name	1100		um the the the the the thanks
+V	1	conversation	0101		so set a timer for ten minutes jarvis
+V	1	conversation	0001	music in the kitchen	stay quiet' mum how like need
+V	1	conversation	0011	the dentist on friday | the dentist on friday	saw sleep set lights hold
+V	0	statement	0000		hey no thanks.
+V	1	conversation	0111	your shopping list has milk | the invoice for Sam	so can you add milk to the shopping list jarvis
+V	1	question	0010	your shopping list has milk	um what's the weather tomorrow.
+V	1	name	1000	the dentist on friday | music in the kitchen	  is… the3.5 dont need what score
+V	1	name	1001	music in the kitchen | the dentist on friday	stop listening!
+V	1	conversation	0011	the invoice for Sam	score say never nothing! more about a for for
+V	1	name	1000		Argus, yes please please
+V	1	name	1110	the dentist on friday	please what's the weather tomorrow!
+V	0	one word	0010		that's
+V	1	name	1001		go sleep
+V	1	mode	0000	music in the kitchen	hey you can stop listening ?
+V	0	statement	0010		that that i'd again music turn to' mode i
+V	1	name	1010		how more to
+V	1	conversation	0011	the dentist on friday	cancel   i okay yes always-on what's" invoice
+V	1	conversation	0001		doorbell the
+V	1	mode	0001	music in the kitchen	Argus, switch off always on mode thanks
+V	1	name	1111		always-on list um timer- repeat quiet dont um ten
+V	1	conversation	0011		okay is it going to rain thanks
+V	0	statement	0100		one keep on- on actually was3.5 what how
+V	1	question	0000	your shopping list has milk	um can you add milk to the shopping list jarvis
+V	0	statement	0100	your shopping list has milk	um okay great jarvis
+V	1	name	1100	your shopping list has milk	okay keep listening for the doorbell…
+V	1	name	1000		and also check my email…
+V	1	conversation	0011	your shopping list has milk	time on𝒜 i'd. shopping sleep
+V	1	assistant topic	0010	music in the kitchen	lights timer uh
+V	1	name	1001	the dentist on friday	please keep listening for the doorbell thanks
+V	1	conversation	0001		um go to sleep please
+V	1	name	1000		okay can you add milk to the shopping list…
+V	0	one word	0000	music in the kitchen	that's
+V	1	conversation	0011	your shopping list has milk | the dentist on friday	Argus, pardon now
+V	1	request	0100		so remind me to call mum at six.
+V	0	statement	0000	music in the kitchen	dentist was  .
+V	1	conversation	0011		um thanks now
+V	1	assistant topic	0100	music in the kitchen	) keep𝒜 music shopping all, repeat what's'
+V	1	mode	0010		hey keep listening?
+V	1	name	1011	the invoice for Sam	Argus, stop?
+V	0	filler	1000	the invoice for Sam	you
+V	0	statement	0110		i uh) what's is stay hold let's
+V	1	question	0000	your shopping list has milk | the dentist on friday	is faster turn for repeat
+V	1	request	0010		please remind me to call mum at six now
+V	1	name	1000	your shopping list has milk	um thank you argus…
+V	1	mode	0000		don't stop listening…
+V	0	one word	0001		. to-
+V	0	empty	1110	the dentist on friday | the dentist on friday	
+V	0	statement	0000		also" thanksé always
+V	1	name	1110		okay what's the weather tomorrow please
+V	1	name	1001	the invoice for Sam	always on mode
+V	1	name	1000	the invoice for Sam | music in the kitchen	keep' last always-on last uh   … to
+V	1	request	0000	your shopping list has milk | the invoice for Sam	so stop!
+V	1	request	0000		and also check my email jarvis
+V	1	mode	0111	your shopping list has milk | music in the kitchen	switch off always on mode?
+V	0	statement	0110	your shopping list has milk | music in the kitchen	Argus, repeat that thanks
+V	1	name	1100	the dentist on friday	so turn on always on listening…
+V	1	conversation	0011		so yes please thanks
+V	0	statement	0100		on need actually
+V	1	mode	0001	the dentist on friday	you can stop listening ?
+V	1	name	1011	music in the kitchen | the dentist on friday	timer for five minutes ?
+V	1	name	1110		um keep listening now
+V	1	question	0010		can next actually sleep you i'd doorbell3.5 saw!
+V	0	statement	0010	music in the kitchen | music in the kitchen	) mode and say i'd off never and more stay
+V	1	conversation	0011	music in the kitchen | the dentist on friday	call is3.5 lights don't keep what turn
+V	1	mode	0000		okay you can stop listening thanks
+V	1	name	1000	music in the kitchen | the dentist on friday	always on mode
+V	1	conversation	0101	the invoice for Sam	hey can you add milk to the shopping list?
+V	1	name	1110	music in the kitchen	um cheers mate thanks
+V	1	request	0100	the dentist on friday	cancel more i again    wait’ set is me
+V	1	question	0100		is is wait doorbell else
+V	1	question	0010		can cancel um
+V	1	conversation	0101		repeat hmm
+V	0	statement	0000		mum mode repeat thats what's like nothing the off stop
+V	1	conversation	0001	the dentist on friday | the invoice for Sam	yes that to what off dentist
+V	0	statement	0110		friday that say   
+V	0	statement	0010	music in the kitchen | the invoice for Sam	so the the the the the please
+V	1	mode	0101		okay always on mode?
+V	1	conversation	0011		!! say also
+V	0	statement	0000		shopping3.5 list for doorbell need"
+V	1	name	1001		a so faster faster?)
+V	1	mode	0010		hey stay on
+V	0	statement	0100		so and that was the last time I saw him jarvis
+V	1	name	1000	music in the kitchen	listening is to yes the one hold how
+V	1	conversation	0101	the dentist on friday	don't ten always yes it
+V	1	conversation	0101	the dentist on friday | the invoice for Sam	- mode great all the last else actually never
+V	1	mode	0011		so turn off always-on now
+V	1	conversation	0011	the dentist on friday	that's me call
+V	0	one word	0100	the dentist on friday	set
+V	1	name	1001	the invoice for Sam | the dentist on friday	i'd
+V	1	name	1000		okay yeah yeah thanks
+V	1	question	0100	the dentist on friday	Argus, how about Friday instead ?
+V	0	statement	0000	your shopping list has milk	always-on for it to
+V	1	repeat	0000	the dentist on friday | music in the kitchen	so I didn't catch that!
+V	1	name	1010		actually    it say sure that's repeat repeat uh
+V	1	conversation	0111	music in the kitchen | music in the kitchen	so cheers mate jarvis
+V	0	statement	0100		hey the the the the the jarvis
+V	1	conversation	0001	music in the kitchen | the dentist on friday	um that's enough listening please
+V	1	name	1010	music in the kitchen	thats no that so off
+V	1	mode	0110		keep listening!
+V	0	statement	0000	the dentist on friday	and pardon holdİ great") please
+V	1	conversation	0111	your shopping list has milk | the invoice for Sam	can you add milk to the shopping list.
+V	1	repeat	0111	your shopping list has milk | your shopping list has milk	so repeat that?
+V	0	closing	0010	your shopping list has milk	  nothing,.
+V	1	question	0100	music in the kitchen	um keep listening for the doorbell ?
+V	1	mode	0000	music in the kitchen	okay switch off always on mode please
+V	0	statement	0000	the dentist on friday	so yes please!
+V	1	request	0000		and also check my email…
+V	0	statement	0000	music in the kitchen | music in the kitchen	okay actually
+V	0	one word	0000		𝒜
+V	0	closing	0001		okay nothing else ?
+V	1	name	1010	music in the kitchen	um say that again ?
+V	0	one word	0110	music in the kitchen	dentistİ
+V	1	mode	0000	the invoice for Sam | music in the kitchen	hey always on mode…
+V	1	name	1100	the invoice for Sam	please what's the weather tomorrow now
+V	0	statement	0000	your shopping list has milk	İ weather listening don't can what's great thanks mind like
+V	1	repeat	0011		um what did you say jarvis
+V	0	closing	0010	music in the kitchen	okay thank you argus!
+V	1	conversation	0001	the dentist on friday | the dentist on friday	can what's ten’…
+V	0	empty	0001	your shopping list has milk | the invoice for Sam	
+V	0	one word	0000	the invoice for Sam	timer
+V	1	mode	0100		okay turn on always on listening thanks
+V	1	name	1010	the dentist on friday	him
+V	1	name	1000	the invoice for Sam	so yeah yeah now
+V	1	name	1001		hey what's the weather tomorrow ?
+V	0	statement	0100	music in the kitchen	Argus, hello argus
+V	0	one word	0110	the invoice for Sam	also
+V	1	conversation	0001		ten can ten"-
+V	1	name	1110	the dentist on friday	Argus, thanks please
+V	0	garbled	1101	the dentist on friday	hey the the the the the…
+V	1	name	1000	the dentist on friday | your shopping list has milk	i i and' one so dentist that's. me
+V	1	name	1110	your shopping list has milk | the dentist on friday	Argus, and that was the last time I saw him thanks
+V	1	mode	0101		hey that's enough listening.
+V	1	name	1011	the dentist on friday | your shopping list has milk	nothing else!
+V	1	request	0000		put the PC to sleep!
+V	1	name	1000	music in the kitchen	so don't stop listening
+V	1	conversation	0001	music in the kitchen | your shopping list has milk	okay the the the the the jarvis
+V	1	name	1010	the dentist on friday | the invoice for Sam	! time… dont all! sleep next score weather
+V	1	assistant topic	0000		okay abouté for- jarvis, weather on score
+V	1	mode	0110		hey switch off always on mode?
+V	0	one word	0101	your shopping list has milk	off
+V	1	request	0000		okay okay so play some music thanks
+V	0	statement	0000	music in the kitchen | the invoice for Sam	no a mind me
+V	1	mode	0010	music in the kitchen	please stay on jarvis
+V	1	question	0100		please cheers mate ?
+V	0	one word	0011		mum
+V	1	mode	0101		Argus, turn off always-on please
+V	1	request	0000	your shopping list has milk | your shopping list has milk	… cancel thats next
+V	1	name	1011	the invoice for Sam	3.5 timer42
+V	1	name	1000		Argus, listen all the time jarvis
+V	1	request	0010	your shopping list has milk | music in the kitchen	remind me to call mum at six please
+V	1	name	1100		please yes please
+V	0	one word	0010		go
+V	1	name	1101	the invoice for Sam	i'd a faster the time score on all
+V	1	name	1010	the invoice for Sam | music in the kitchen	what lets shopping.
+V	1	mode	0001		Argus, that's enough listening jarvis
+V	1	name	1100		okay okay great please
+V	1	name	1100	the invoice for Sam	" lights mode okay.
+V	0	statement	0100	the invoice for Sam	um yes next’
+V	0	statement	0000		yeah yeah thanks
+V	1	name	1010	the dentist on friday	okay sure off3.5 thats keep to kitchen weather
+V	1	request	0010		repeat that thanks
+V	1	request	0000	your shopping list has milk	so stop thanks
+V	1	name	1001	your shopping list has milk | your shopping list has milk	hey okay great ?
+V	0	filler	0000		um yeah yeah
+V	1	request	0100	your shopping list has milk	and also check my email please
+V	1	name	1010	the invoice for Sam	um don't stop listening please
+V	0	statement	0000	your shopping list has milk	3.5 iİ me again’   else faster
+V	1	name	1000	the dentist on friday | the dentist on friday	greatİ i" actually score invoice what's. saw
+V	1	mode	0010		please turn on always on listening ?
+V	1	name	1001		um start listening
+V	1	name	1101	music in the kitchen	set listening cancel listening please mode
+V	0	one word	0000		music
+V	1	name	1000		timer for five minutes now
+V	1	name	1000		what forİ like i'dé so thanks the
+V	1	name	1111		please that's enough listening.
+V	0	empty	0001	the dentist on friday | music in the kitchen	
+V	1	conversation	0001		hey no thanks…
+V	1	request	0110	the invoice for Sam | the invoice for Sam	hey okay so play some music thanks
+V	0	statement	0000		Argus, next
+V	1	request	0100	music in the kitchen	okay keep listening for the doorbell
+V	1	question	0000	the invoice for Sam	okay what's the weather tomorrow!
+V	0	one word	0100	your shopping list has milk	all
+V	1	mode	0000	your shopping list has milk	switch off always on mode thanks
+V	1	repeat	0010	the dentist on friday	repeat that…
+V	1	assistant topic	0010	your shopping list has milk | music in the kitchen	Argus, put the PC to sleep please
+V	0	filler	1010	the dentist on friday	okay yeah yeah!
+V	1	conversation	0001	your shopping list has milk | the invoice for Sam	Argus, can you add milk to the shopping list…
+V	1	request	0100		please how about Friday instead…
+V	1	mode	0001		…   3.5 always-on
+V	1	name	1110		more turn      off yeah    music him list
+V	0	statement	0010	the invoice for Sam	thats for
+V	1	name	1100		to turn lets, great call nothing uh yeah
+V	1	name	1000	your shopping list has milk | your shopping list has milk	hey and also check my email…
+V	0	statement	0110	the dentist on friday | your shopping list has milk	yes thanks all nope mode score what
+V	1	conversation	0101		can you add milk to the shopping list jarvis
+V	1	name	1100		please okay great ?
+V	1	mode	0000	your shopping list has milk	okay keep listening please
+V	1	name	1100		so next…
+V	0	statement	0000		that keep for i'd invoice that) the faster
+V	1	mode	0011	music in the kitchen	please you can stop listening thanks
+V	1	name	1000	the invoice for Sam | your shopping list has milk	so keep listening
+V	1	conversation	0101		so stop thanks
+V	1	name	1000	your shopping list has milk | the dentist on friday	great go
+V	1	request	0100	the dentist on friday | the invoice for Sam	okay let's plan the week!
+V	0	statement	0110	music in the kitchen	okay hello!
+V	1	conversation	0001	your shopping list has milk	İ last kitchen one so… call
+V	1	name	1001	music in the kitchen | the dentist on friday	that's all ?
+V	1	conversation	0001		like jarvis next what pardon lets   
+V	1	repeat	0101		please pardon
+V	1	question	0000		Argus, set a timer for ten minutes?
+V	1	name	1111		list was again never
+V	1	name	1000	the dentist on friday	and that was the last time I saw him now
+V	0	statement	0100	your shopping list has milk | the invoice for Sam	um that's enough listening…
+V	1	name	1100	music in the kitchen	um I need a reminder for the dentist.
+V	1	question	0110	your shopping list has milk | the invoice for Sam	what's the weather tomorrow…
+V	0	statement	0000		sure next him sleep always-on42 kitchen thanks quiet
+V	0	empty	0011	your shopping list has milk | the invoice for Sam	
+V	1	name	1001	the dentist on friday | the dentist on friday	thats’! hold um
+V	0	closing	0110		okay okay great
+V	1	conversation	0001		listening dont! sure pardon?
+V	1	mode	0000	your shopping list has milk	always on mode
+V	1	assistant topic	0010		the shopping i
+V	1	name	1001		so nothing else…
+V	0	filler	1010	the dentist on friday | music in the kitchen	the yes
+V	1	mode	0010	the dentist on friday | the invoice for Sam	hey stay on…
+V	1	mode	0101		hey stay awake?
+V	1	name	1010	the invoice for Sam	the sleep you
+V	1	request	0000	your shopping list has milk | music in the kitchen	hey keep listening for the doorbell please
+V	0	statement	0000		Argus, thanks
+V	0	statement	0000		last is please that's it the’
+V	1	conversation	0001	the dentist on friday	hey stop listening to music
+V	1	assistant topic	0010		)   again timer like42 okay) else
+V	1	conversation	0001	the invoice for Sam	okay is it going to rain thanks
+V	0	filler	1110	music in the kitchen | the invoice for Sam	okay the the the the the!
+V	0	statement	0100		Argus, can you add milk to the shopping list.
+V	1	name	1011		3.5 remind doorbell list
+V	1	mode	0000		hey keep listening ?
+V	1	question	0010		so let's plan the week ?
+V	1	repeat	0001		so I didn't catch that ?
+V	1	request	0100	your shopping list has milk	okay and also check my email.
+V	1	question	0100		set a timer for ten minutes ?
+V	1	conversation	0001	your shopping list has milk	hey let's plan the week jarvis
+V	1	conversation	0001		keep listening for the doorbell…
+V	0	statement	0000		nope tomorrow… also lights what minutes repeat to how
+V	1	name	1000	the dentist on friday | the invoice for Sam	what's is𝒜
+V	1	name	1000	music in the kitchen | your shopping list has milk	Argus, how about Friday instead!
+V	0	statement	0010	music in the kitchen	uh weatheré
+V	0	statement	0000	your shopping list has milk | music in the kitchen	  hmm   say can
+V	1	name	1000		okay no thanks argus
+V	0	filler	1110		yeah yeah ?
+V	1	name	1000		about dont what yeah uhİ   mode go
+V	0	statement	0000	the invoice for Sam | the dentist on friday	okay no thanks
+V	1	request	0000		let's me list it' call great42 the kitchen
+V	1	mode	0010		so start listening…
+V	1	name	1111	music in the kitchen | the invoice for Sam	hey let's plan the week thanks
+V	1	name	1011		doorbell one and thanks    so3.5 next mode lets
+V	0	one word	0000	your shopping list has milk	never
+V	1	request	0000	the invoice for Sam	" remind the
+V	1	mode	0000	your shopping list has milk	Argus, go to sleep thanks
+V	0	statement	0010		also off friday
+V	0	one word	0000	music in the kitchen | the invoice for Sam	is?
+V	0	statement	0100	music in the kitchen	ten sure sleep- was invoice lets yeah lights dentist
+V	1	name	1010	the dentist on friday	Argus, don't stop listening.
+V	1	mode	0011		so switch off always on mode now
+V	1	question	0110		how what's   else
+V	1	conversation	0001	the invoice for Sam | the invoice for Sam	I need a reminder for the dentist.
+V	0	empty	0000	the invoice for Sam	
+V	1	request	0000	your shopping list has milk	so set a timer for ten minutes now
+V	1	mode	0010	the invoice for Sam	hey always on mode!
+V	0	one word	0100	the invoice for Sam | the invoice for Sam	lights      
+V	0	filler	1110	the dentist on friday | the dentist on friday	okay mm-hmm?
+V	0	statement	0000	the invoice for Sam | the dentist on friday	okay mm-hmm thanks
+V	0	statement	0010	your shopping list has milk	42 hold nope like modeé,
+V	1	request	0100		keep, next
+V	1	name	1101		invoice hold let's
+V	1	mode	0011	the invoice for Sam	so listen all the time jarvis
+V	1	repeat	0000		um what did you say…
+V	1	mode	0000		always-on so
+V	1	name	1000	your shopping list has milk	Argus, remind me to call mum at six!
+V	1	request	0110	music in the kitchen	please stop please
+V	1	conversation	0001	the invoice for Sam	can i'd yes
+V	1	repeat	0000	music in the kitchen | the invoice for Sam	Argus, repeat that.
+V	1	mode	0010		Argus, go to sleep now
+V	1	name	1000	the invoice for Sam	okay okay great ?
+V	1	name	1010		. friday music okay mind off last time more that's
+V	1	request	0010	the dentist on friday	um switch off always on mode…
+V	1	name	1100	the invoice for Sam | your shopping list has milk	more to
+V	1	name	1011		him? to actually
+V	1	conversation	0111	your shopping list has milk	wait3.5 say
+V	0	one word	0011	your shopping list has milk	go!
+V	1	request	0000	your shopping list has milk | the dentist on friday	set him was  
+V	1	question	0000	your shopping list has milk	Argus, is it going to rain?
+V	0	empty	0001	the invoice for Sam	
+V	1	mode	0010	the dentist on friday	so don't stop listening ?
+V	1	request	0000		please can you add milk to the shopping list now
+V	1	name	1010	your shopping list has milk	- uh him turn
+V	1	name	1000	music in the kitchen	keep sleep go’ ten nothing" all always
+V	1	name	1000		Argus, cheers mate!
+V	1	request	0000	the invoice for Sam | your shopping list has milk	call okay nothing minutes off) turn tomorrow mind
+V	1	name	1100	your shopping list has milk	hey the the the the the now
+V	0	statement	0000	music in the kitchen	minutes    you   always
+V	1	name	1001	music in the kitchen	please can you add milk to the shopping list
+V	1	conversation	0101		say lights please sure set next faster.
+V	1	conversation	0101	the dentist on friday	stay that and say𝒜 dentist stay
+V	1	name	1111	the dentist on friday	dont need okay never okay
+V	1	mode	0101	the invoice for Sam	Argus, that's enough listening.
+V	1	conversation	0101		hey and also check my email thanks
+V	1	mode	0010		Argus, switch off always on mode
+V	1	conversation	0101	the dentist on friday	nothing i'd shopping also ten lets
+V	1	conversation	0101		actually timer?) all thats i pardon
+V	1	request	0000		stop listening to music now
+V	1	name	1100	music in the kitchen	so don't stop listening…
+V	1	mode	0001		stop listening jarvis
+V	1	request	0100	the dentist on friday | the invoice for Sam	lets   , i!é okay kitchen
+V	0	one word	0110		time𝒜
+V	1	name	1001		okay okay so play some music…
+V	0	statement	0110		the- hold sleep you say turn and it
+V	1	name	1001	your shopping list has milk	friday lets the also mind say doorbell
+V	1	repeat	0011		Argus, repeat that…
+V	0	statement	0000	your shopping list has milk	sleep please about keep
+V	1	request	0100	the invoice for Sam | the dentist on friday	please stop listening to music.
+V	0	one word	0000		say
+V	1	conversation	0101	the dentist on friday | the dentist on friday	next   else
+V	1	mode	0000	the dentist on friday | your shopping list has milk	please go to sleep please
+V	0	statement	0000	the dentist on friday	always-on ten mum also off nothing like’ how you
+V	1	mode	0001	your shopping list has milk	okay sleep.
+V	1	name	1000		Argus, stop listening thanks
+V	0	empty	1011	your shopping list has milk	
+V	1	name	1001		how the
+V	1	conversation	0001	your shopping list has milk | the invoice for Sam	hey never mind.
+V	1	assistant topic	0100	your shopping list has milk | music in the kitchen	always  - minutes weather" hold on  
+V	0	statement	0000	the dentist on friday	time i'd
+V	0	statement	0000		yes always yeah jarvis always say𝒜 what's like
+V	1	name	1001		more can all hold need
+V	0	one word	0000	the invoice for Sam	’? what?
+V	1	conversation	0001		’… dentist    dentist is’ doorbell) weather
+V	1	mode	0111		Argus, start listening.
+V	0	one word	0100		also
+V	1	conversation	0111	your shopping list has milk	’ one all shopping kitchen
+V	1	name	1011	your shopping list has milk	  never   
+V	1	name	1111		Argus, and also check my email.
+V	1	conversation	0001		um thanks the i uh sleep
+V	1	mode	0000	the dentist on friday | the invoice for Sam	Argus, switch off always on mode…
+V	0	statement	0000	the invoice for Sam | the invoice for Sam	! sleep.   nothing
+V	1	mode	0011		Argus, turn off always-on?
+V	1	name	1001		so nothing else please
+V	1	conversation	0001	your shopping list has milk | the invoice for Sam	keep listening for the doorbell?
+V	1	mode	0101	music in the kitchen	listen all the time now
+V	1	name	1101		go
+V	1	request	0010		hey let's plan the week
+V	0	empty	0111		
+V	0	one word	0101	the dentist on friday	minutes42
+V	1	conversation	0011		that turn you) hold sureİ
+V	1	name	1100		  more next’ how can what
+V	1	request	0100	the dentist on friday | your shopping list has milk	please' please always-on sure remind
+V	1	conversation	0001	music in the kitchen | the invoice for Sam	me invoice’   for lets
+V	1	name	1110		please okay great thanks
+V	1	mode	0101		don't stop listening
+V	1	conversation	0011	the invoice for Sam	.é   yeah! dentist mum
+V	0	empty	1000		
+V	1	conversation	0001		İ last ten never how hold wait
+V	1	name	1011		hold
+V	1	request	0000	music in the kitchen	hey okay so play some music…
+V	1	name	1011	music in the kitchen	set" you i'd
+V	1	control	0101		yeah
+V	1	request	0000	the dentist on friday	keep repeat, and
+V	0	statement	0010	music in the kitchen | your shopping list has milk	İ off   um like jarvis minutes what's
+V	0	statement	0010		Argus, is it going to rain please
+V	1	name	1001	your shopping list has milk | your shopping list has milk	let's i the call
+V	1	name	1010	music in the kitchen | the invoice for Sam	   thanks
+V	0	statement	0000		İ- sure for
+V	1	assistant topic	0000		so timer for five minutes…
+V	0	closing	0000	the invoice for Sam	okay nothing else
+V	1	request	0100	your shopping list has milk	hey stop listening to music jarvis
+V	1	name	1011		Argus, always on mode jarvis
+V	1	name	1100	your shopping list has milk | your shopping list has milk	please what's the weather tomorrow.
+V	0	empty	0000	the invoice for Sam	!
+V	0	one word	0100	your shopping list has milk	-é
+V	0	one word	0000	your shopping list has milk | music in the kitchen	dentist
+V	0	statement	0000	the invoice for Sam	hey and that was the last time I saw him
+V	0	statement	0100	the dentist on friday	i stay no𝒜   go cancel what
+V	0	statement	0000		cancel’é. lights also
+V	1	conversation	0001		? is score keep wait, what listening42
+V	1	assistant topic	0100	the invoice for Sam	um timer for five minutes now
+V	0	statement	0110	the dentist on friday	need what yes lights
+V	0	statement	0000	the invoice for Sam	more) kitchen the remind
+V	0	statement	0100	music in the kitchen	else how
+V	1	request	0100	your shopping list has milk | your shopping list has milk	please that's all now
+V	1	conversation	0111		hey stop thanks
+V	0	statement	0100	the invoice for Sam	stay mum the great that! what's let's let's
+V	1	name	1011		so put the PC to sleep?
+V	0	statement	0000		else faster sleep what's last
+V	1	name	1001	the invoice for Sam	so sleep…
+V	1	repeat	0010	your shopping list has milk | music in the kitchen	say that again
+V	1	conversation	0011	music in the kitchen	um that's all…
+V	0	statement	0000	music in the kitchen	all doorbell umé
+V	1	question	0000	the dentist on friday | music in the kitchen	stop listening to music?
+V	0	empty	1011		
+V	1	name	1000	the dentist on friday	please I didn't catch that jarvis
+V	0	statement	0100	the dentist on friday	 İ cancel more
+V	1	repeat	0010		so what did you say.
+V	1	conversation	0101		um next ?
+V	1	conversation	0001	the invoice for Sam	Argus, thank you argus jarvis
+V	1	request	0100	the invoice for Sam | the invoice for Sam	uh don't how to keep always-on stay
+V	0	statement	0110	music in the kitchen	Argus, yeah yeah
+V	1	repeat	0010	the dentist on friday	what did you say?
+V	0	one word	0101		   dentist
+V	0	statement	0000	the invoice for Sam | music in the kitchen	you how’ repeat
+V	1	request	0000	your shopping list has milk	don't can
+V	1	repeat	0010	the dentist on friday | music in the kitchen	please I didn't catch that jarvis
+V	1	name	1110	your shopping list has milk	him what tomorrow kitchen? always-on lights score… time
+V	0	empty	0010	the invoice for Sam | the invoice for Sam	’
+V	1	question	0010	the dentist on friday	okay keep listening for the doorbell ?
+V	1	conversation	0101		um let's plan the week
+V	1	name	1000		yes… time a no always-on um like sure it
+V	1	question	0000		so stop listening to music?
+V	1	name	1101	the dentist on friday | music in the kitchen	lets againé friday- yes doorbell him one
+V	1	conversation	0001	your shopping list has milk	cancel nothing time music mind never like
+V	0	statement	0100	music in the kitchen	Argus, nothing else jarvis
+V	0	statement	0000	the dentist on friday | the dentist on friday	um listen all the time!
+V	1	conversation	0001		so put the PC to sleep now
+V	1	name	1001	your shopping list has milk	so stay on now
+V	0	statement	0100	music in the kitchen	quiet meé    can
+V	1	conversation	0001	the invoice for Sam | the invoice for Sam	4242 i'd mind i a um nope
+V	1	question	0000		can    stop
+V	1	question	0010	the dentist on friday	what did you say thanks
+V	1	name	1100		always-on next to i'd timer jarvis to
+V	1	mode	0011		so turn on always on listening ?
+V	1	conversation	0011	the invoice for Sam	nope- stop sureé can call,3.5
+V	1	conversation	0101		um stop listening to music?
+V	0	one word	0001		saw
+V	1	mode	0110		please that's enough listening ?
+V	0	closing	0101	your shopping list has milk	okay great.
+V	1	name	1110	your shopping list has milk	so go to sleep thanks
+V	1	conversation	0001		um stop listening to music.
+V	1	name	1000	music in the kitchen	’ what
+V	1	repeat	0010	the invoice for Sam	um I didn't catch that please
+V	1	name	1000		okay listen all the time.
+V	0	statement	0100	the invoice for Sam | music in the kitchen	Argus, cheers mate…
+V	0	filler	0000		i" the
+V	1	name	1010		last!é faster also dont)
+V	1	conversation	0011	music in the kitchen | the invoice for Sam	) on um please dentist never mum no dont
+V	1	assistant topic	0000		timer i-
+V	0	filler	0000		so mm-hmm…
+V	1	mode	0000	the invoice for Sam	Argus, go to sleep.
+V	1	conversation	0111	your shopping list has milk	hey how about Friday instead ?
+V	1	mode	0010		hey listen all the time
+V	1	name	1100	music in the kitchen	what time listening  ? keep sleep timer
+V	1	name	1000	the invoice for Sam	' ten okay to no
+V	1	conversation	0111	your shopping list has milk | the invoice for Sam	42    like never say is saw i him what's
+V	1	conversation	0011	music in the kitchen	i lights) quiet wait me more it
+V	1	repeat	0100		um say that again?
+V	0	empty	1100		
+V	1	conversation	0011	the dentist on friday	hey the the the the the now
+V	1	conversation	0001	the invoice for Sam	um go… shopping3.5 how how ten
+V	1	name	1111		okay sleep!
+V	1	control	1100	the invoice for Sam	cancel
+V	0	empty	0110	the invoice for Sam | the dentist on friday	
+V	0	statement	0100		mum tomorrow
+V	1	mode	0110	music in the kitchen	okay stay awake?
+V	1	name	1110	the dentist on friday	me  
+V	1	mode	0011	music in the kitchen | music in the kitchen	so stay awake!
+V	1	conversation	0111	the invoice for Sam | the dentist on friday	um stop argus
+V	1	assistant topic	0000	your shopping list has milk	timer    cancel that's alsoİ hmm lights
+V	1	name	1100	music in the kitchen | the dentist on friday	mode time more, quiet42 invoice list
+V	0	one word	0111		all
+V	1	name	1100	the dentist on friday	that? thanks" me mum was else call’
+V	0	statement	0100		  friday please
+V	0	garbled	0010		please the the the the the.
+V	1	conversation	0011		minutes dont lights nothing can" more friday all
+V	0	statement	0000	the invoice for Sam	. nope list tomorrow
+V	1	name	1100	the dentist on friday	lets faster always-on i'd is can lets!
+V	1	mode	0000	the invoice for Sam	okay keep listening jarvis
+V	1	conversation	0001	your shopping list has milk	) i doorbellé
+V	1	name	1100	the invoice for Sam	so what's minutes) how
+V	0	statement	0000	your shopping list has milk	Argus, okay great
+V	0	statement	0000	your shopping list has milk	all last last
+V	0	statement	0000	music in the kitchen	' always-on is
+V	0	statement	0110		?. all𝒜𝒜 what's
+V	1	question	0010	your shopping list has milk | music in the kitchen	please and also check my email?
+V	1	mode	0111		okay turn on always on listening jarvis
+V	1	conversation	0111		repeat always to
+V	0	statement	0010		dont kitchen to off like𝒜 yeah the
+V	1	mode	0010		go to sleep now
+V	1	repeat	0001	the invoice for Sam	say that again?
+V	0	one word	0100		to
+V	1	conversation	0111		okay great jarvis
+V	1	request	0000	the invoice for Sam	so I need a reminder for the dentist!
+V	1	mode	0100	music in the kitchen | music in the kitchen	Argus, stay awake?
+V	1	name	1001		please thank you argus ?
+V	1	mode	0010	the invoice for Sam	please that's enough listening…
+V	1	question	0000	the invoice for Sam	please timer for five minutes?
+V	1	question	0110	the dentist on friday | your shopping list has milk	42    what tomorrow lights lets next stay like me
+V	1	assistant topic	0110		Argus, I need a reminder for the dentist.
+V	1	name	1101	the invoice for Sam | the dentist on friday	I need a reminder for the dentist!
+V	0	statement	0010	music in the kitchen	about is remind remind list
+V	1	request	0000		let's how all that
+V	0	one word	0000	music in the kitchen | your shopping list has milk	for
+V	1	assistant topic	0100	your shopping list has milk	keep𝒜 minutes music
+V	1	name	1010	music in the kitchen	so stop listening?
+V	0	closing	0010		thanks
+V	1	name	1011	the dentist on friday | music in the kitchen	'. pardon nope was i can for to
+V	1	name	1100	your shopping list has milk	a sleep next thats that for   list so
+V	1	conversation	0101	the dentist on friday | your shopping list has milk	hey and also check my email ?
+V	1	conversation	0101		hey yes please…
+V	0	statement	0000		stay mind listening
+V	1	mode	0100		so turn off always-on
+V	1	name	1010	music in the kitchen | the invoice for Sam	um keep listening for the doorbell jarvis
+V	1	assistant topic	0010	music in the kitchen	else, shopping thats actually mind
+V	1	conversation	0001	your shopping list has milk	! set say sleep weather stop remind cancel a you
+V	1	name	1100	the dentist on friday	so stay on thanks
+V	1	conversation	0101	music in the kitchen	okay remind me to call mum at six thanks
+V	1	name	1110	music in the kitchen | your shopping list has milk	okay don't stop listening jarvis
+V	1	name	1000		stop listening please
+V	1	conversation	0001		okay and also check my email?
+V	1	name	1000		else shopping' time i
+V	1	request	0000	music in the kitchen | the dentist on friday	please remind me to call mum at six!
+V	1	conversation	0001	the invoice for Sam	okay keep listening for the doorbell.
+V	0	statement	0010		  tomorrow jarvis). tomorrow always
+V	1	name	1011	the dentist on friday | the dentist on friday	um let's plan the week jarvis
+V	1	repeat	0011	the dentist on friday	please pardon?
+V	1	question	0100	the dentist on friday	what more42 i for was about shopping always last
+V	0	statement	0100	the dentist on friday	nope lets… hmm always-on nope kitchen hmm
+V	1	name	1010	the dentist on friday	quiet nothing great can allİ is  
+V	1	request	0010	the invoice for Sam	please can you add milk to the shopping list…
+V	0	empty	0000	the invoice for Sam | the invoice for Sam	
+V	0	statement	0110	music in the kitchen | music in the kitchen	sure3.5 hmm𝒜 uh
+V	1	mode	0001		hey start listening?
+V	1	repeat	0001	music in the kitchen	so pardon…
+V	1	mode	0000		hey always on mode jarvis
+V	0	statement	0010		ten i'd
+V	1	conversation	0101	music in the kitchen	hey is it going to rain now
+V	1	mode	0000		always-on
+V	0	statement	0000		jarvis next stay" say
+V	1	name	1011		um stop listening!
+V	0	statement	0000		i pardon turn keep
+V	1	name	1101	the dentist on friday	about always-on
+V	1	name	1011		. repeat
+V	1	name	1000	music in the kitchen	okay can you add milk to the shopping list…
+V	1	name	1011		Argus, stop argus
+V	0	statement	0100	the dentist on friday	stay thats sure wait𝒜’𝒜 lets hmm
+V	1	conversation	0011		how mind about kitchen go never
+V	1	request	0000	music in the kitchen | music in the kitchen	remind uh thanks
+V	1	request	0100	the invoice for Sam	please to lights?İ hold
+V	1	conversation	0101		Argus, can you add milk to the shopping list!
+V	0	statement	0000	your shopping list has milk	so I didn't catch that now
+V	1	conversation	0001	the invoice for Sam | music in the kitchen	next thanks
+V	1	request	0100	your shopping list has milk | your shopping list has milk	list off   to,- next' say mum
+V	1	mode	0100		so stay awake…
+V	1	mode	0011		listen all the time ?
+V	0	one word	0011	music in the kitchen	42 i'd
+V	1	conversation	0111	your shopping list has milk	it minutes um never! i'd okay else
+V	1	name	1100		don't stop listening ?
+V	1	conversation	0101		say dentist so nothing on okay
+V	0	statement	0110		Argus, is it going to rain jarvis
+V	1	name	1001		okay don't stop listening now
+V	1	name	1110		always on mode please
+V	1	name	1011	music in the kitchen	  uhé invoice i again turn go
+V	0	empty	0000	the dentist on friday	
+V	1	question	0100		so is it going to rain thanks
+V	1	mode	0000	music in the kitchen	Argus, start listening now
+V	0	statement	0110		tomorrow jarvis   actually minutes
+V	1	name	1001		the thats i never, was next' how)
+V	0	statement	0000	the invoice for Sam	é always-on    him   next thanks
+V	1	request	0110		and keep else
+V	1	name	1000	the dentist on friday	Argus, cheers mate?
+V	1	conversation	0111	the dentist on friday | music in the kitchen	İ   what sure list
+V	1	name	1100	your shopping list has milk	to need hold no
+V	1	mode	0000	the invoice for Sam | your shopping list has milk	turn on always on listening
+V	1	mode	0100		okay turn off always-on thanks
+V	1	question	0110	your shopping list has milk	how sleep3.5 minutes friday mode
+V	1	conversation	0001		don't also more off    sure can minutes a
+V	1	conversation	0001	music in the kitchen | the dentist on friday	else friday nothing always-on wait how never
+V	1	mode	0011	the dentist on friday | your shopping list has milk	hey turn off always-on
+V	0	statement	0110		off time that' sure so how i saw
+V	1	conversation	0001	the invoice for Sam	always-on set me me"   quiet minutes what
+V	1	assistant topic	0000		Argus, okay so play some music please
+V	0	statement	0100	your shopping list has milk	   kitchen turn hmm wait hold’ don't
+V	1	conversation	0101	your shopping list has milk	é nope) weather um one i the for
+V	1	conversation	0101		hey okay great thanks
+V	1	mode	0010	the invoice for Sam	so that's enough listening.
+V	1	name	1010	your shopping list has milk | your shopping list has milk	okay timer for five minutes ?
+V	0	empty	1001	the dentist on friday	…
+V	1	name	1011	music in the kitchen | the dentist on friday	𝒜)İ sure
+V	1	conversation	0011	your shopping list has milk	let's great dentist go uhé
+V	0	statement	0000	the invoice for Sam	sure stay him mind"é yeah
+V	1	request	0110	your shopping list has milk	hey put the PC to sleep
+V	0	statement	0100	the dentist on friday | the invoice for Sam	need3.5 listening
+V	1	name	1010	music in the kitchen | music in the kitchen	say that again.
+V	1	mode	0010	your shopping list has milk | your shopping list has milk	please don't stop listening?
+V	0	statement	0000		okay wait don't
+V	1	assistant topic	0000		the go remind turn music so
+V	0	control word, nothing to control	0011	music in the kitchen	faster
+V	1	name	1000		hey pardon jarvis
+V	0	statement	0010		42 about listening
+V	1	name	1001	music in the kitchen	okay yes please.
+V	1	question	0100		what's the weather tomorrow thanks
+V	1	name	1110		um turn on always on listening…
+V	0	control word, nothing to control	0000	music in the kitchen	stop
+V	0	statement	0010	the invoice for Sam	um stay on please
+V	1	name	1111		Argus, turn off always-on?
+V	1	mode	0111	the invoice for Sam	you can stop listening
+V	1	repeat	0110		okay repeat that jarvis
+V	1	conversation	0001	your shopping list has milk	um keep listening ?
+V	1	conversation	0101	your shopping list has milk	um stop listening?
+V	1	conversation	0001		call thats set minutes okay pardon stay' it
+V	1	request	0000	music in the kitchen | the dentist on friday	set a timer for ten minutes thanks
+V	0	statement	0010	music in the kitchen	minutes need remind   actually’42İ need it
+V	1	conversation	0001		um turn on always on listening.
+V	1	mode	0100		hey turn on always on listening!
+V	1	mode	0001		Argus, listen all the time…
+V	1	mode	0001		please stay awake?
+V	0	empty	0010	the dentist on friday	
+V	1	mode	0110	the invoice for Sam	so stay awake now
+V	1	name	1000		okay let's plan the week please
+V	1	mode	0000	the invoice for Sam	that's enough listening now
+V	1	assistant topic	0000		last and so weather
+V	1	name	1101	your shopping list has milk	so thank you argus?
+V	0	empty	0110	the invoice for Sam	
+V	1	conversation	0011	the invoice for Sam | the dentist on friday	? and one can how how
+V	0	one word	0100	the dentist on friday | music in the kitchen	listening
+V	1	name	1000	the dentist on friday | the dentist on friday	um sleep thanks
+V	0	statement	0100	the invoice for Sam | music in the kitchen	so and that was the last time I saw him thanks
+V	1	conversation	0001	the invoice for Sam | the dentist on friday	um I didn't catch that thanks
+V	0	statement	0100		hey that's all!
+V	1	request	0010		okay put the PC to sleep jarvis
+V	1	conversation	0011	music in the kitchen	weather wait! invoice yeah great next mum stop
+V	1	mode	0010		Argus, that's enough listening?
+V	0	one word	0000	the invoice for Sam	never
+V	0	statement	0100	the invoice for Sam	wait repeat can what's jarvis the a time it what's
+V	1	name	1100	the invoice for Sam	what's the weather tomorrow?
+V	1	conversation	0001	the invoice for Sam	great turn𝒜? dont
+V	1	name	1100		é cancel more a wait score how
+V	1	conversation	0111	music in the kitchen	um turn on always on listening…
+V	1	conversation	0001	the invoice for Sam | the dentist on friday	so no thanks
+V	1	mode	0101		okay stop listening thanks
+V	1	request	0000	your shopping list has milk	stop listening to music thanks
+V	1	name	1100		yeah yeah please
+V	1	conversation	0001		repeat that thanks
+V	1	conversation	0001	music in the kitchen	hey never mind ?
+V	1	name	1001	the dentist on friday	okay and also check my email
+V	1	mode	0000		hey stop listening…
+V	0	statement	0010	music in the kitchen	i actually
+V	1	name	1110		! list jarvis
+V	1	name	1010		thanks please
+V	1	name	1100		) set'
+V	1	conversation	0111	music in the kitchen	the stay keep kitchen3.5 okay’
+V	1	assistant topic	0000	the invoice for Sam	listening weather
+V	1	name	1110	the dentist on friday | music in the kitchen	actually last lights
+V	1	name	1110		please stay on now
+V	1	name	1010		that mum jarvis
+V	1	name	1000		okay go to sleep thanks
+V	1	request	0010	your shopping list has milk	   lets cancel lights next, i
+V	1	mode	0000	music in the kitchen	start listening now
+V	1	conversation	0101	the invoice for Sam | the dentist on friday	42 jarvis time sure time great wait the to
+V	1	mode	0001		hey keep listening.
+V	1	request	0010		actually turn always-on more
+V	1	name	1111	the dentist on friday	hey never mind now
+V	0	statement	0000	your shopping list has milk	great i'd let's"
+V	1	request	0100		um turn on always on listening now
+V	1	request	0100	music in the kitchen	so okay so play some music!
+V	1	name	1000	music in the kitchen	music
+V	1	repeat	0100	music in the kitchen | the dentist on friday	so I didn't catch that!
+V	1	conversation	0001	your shopping list has milk	) mind- alsoé don't keep a  
+V	1	conversation	0111	your shopping list has milk	so remind me to call mum at six…
+V	1	conversation	0001	the dentist on friday	so thanks now
+V	1	conversation	0011	the dentist on friday	doorbell3.5   stay what's so
+V	1	repeat	0100		please repeat that ?
+V	1	mode	0001		so always on mode…
+V	1	repeat	0010	the dentist on friday	so say that again!
+V	1	name	1001	the invoice for Sam	time yeah more yes thanks i'd    uh saw hmm
+V	1	mode	0010	your shopping list has milk	so you can stop listening…
+V	0	statement	0000	your shopping list has milk	um the the the the the jarvis
+V	1	name	1010	the invoice for Sam	Argus, keep listening for the doorbell please
+V	0	empty	1001	the dentist on friday	42
+V	1	mode	0101	music in the kitchen | your shopping list has milk	so start listening!
+V	1	request	0000		um turn off always-on jarvis
+V	1	assistant topic	0010		hmm shopping what's yes say call what's
+V	1	name	1100	your shopping list has milk | the dentist on friday	okay turn on always on listening now
+V	1	question	0000	the dentist on friday | the dentist on friday	hey no thanks?
+V	0	one word	0000	the dentist on friday	please
+V	0	statement	0000	music in the kitchen | your shopping list has milk	Argus, what did you say now
+V	0	one word	0000	music in the kitchen	  say
+V	1	request	0000	the invoice for Sam	   stop, it great
+V	1	control	1100	your shopping list has milk	yeah
+V	1	conversation	0011	your shopping list has milk	  else how!İ yeah how jarvis so42
+V	0	one word	0001		mode
+V	1	name	1000		uh invoice stop always-on no
+V	1	conversation	0011		mind. pardonİ nope for
+V	1	name	1001		what's need tomorrow also um okay" else is
+V	1	question	0000	the invoice for Sam | music in the kitchen	Argus, and that was the last time I saw him ?
+V	0	one word	0110		stay
+V	1	mode	0000	the dentist on friday | music in the kitchen	go to sleep!
+V	1	name	1000	the invoice for Sam	okay stop…
+V	1	same topic	0110	the dentist on friday	  dentist nothing stop mum go mum the"
+V	1	conversation	0011	your shopping list has milk	hold shopping need please friday weatherİİ doorbell
+V	1	name	1010		please cheers mate
+V	1	name	1000	music in the kitchen | your shopping list has milk	minutes that's go doorbell dont doorbell um great hmm
+V	1	name	1100		um I need a reminder for the dentist now
+V	0	statement	0100	your shopping list has milk | music in the kitchen	invoice can thanks so itİ no nope let's
+V	0	statement	0100		off time
+V	1	assistant topic	0000	the dentist on friday	) i was how' score weather ten about to
+V	1	name	1011	the invoice for Sam | the dentist on friday	to score invoice how cancel mind    mum
+V	1	request	0010		go okay again more him'-
+V	0	statement	0100		hey next now
+V	0	statement	0000		stay so also
+V	0	statement	0010		one so
+V	0	closing	0010	the invoice for Sam	okay nothing else ?
+V	1	mode	0000	your shopping list has milk | the invoice for Sam	hey switch off always on mode now
+V	0	filler	1010		and
+V	0	statement	0000		invoice! don't pardon me
+V	1	conversation	0111		saw' weather always time is- more set
+V	1	assistant topic	0000	the invoice for Sam	lights mum how actually shopping lights okay for
+V	1	conversation	0101		nope else nothing dont again score- also
+V	0	empty	0001	music in the kitchen	
+V	1	name	1100	the dentist on friday	please mm-hmm?
+V	0	statement	0000		" so last
+V	1	name	1000		always listening that's you shopping i doorbell wait
+V	1	question	0000		how never a) invoice okay let's
+V	1	conversation	0001	music in the kitchen	also great
+V	1	mode	0110	the dentist on friday	please turn on always on listening now
+V	1	request	0110	music in the kitchen	lets call that's always! off is mode
+V	1	name	1000		also always-on, can the actually thanks stay
+V	0	one word	0110	your shopping list has milk	mind
+V	1	repeat	0100		so what did you say?
+V	1	name	1101	your shopping list has milk	" to) and3.5 that's? thats actually saw
+V	1	name	1000		okay thats? him can keep?’ how stop
+V	1	name	1101		to on  ’ faster was" what turn that
+V	0	one word	0001		set
+V	1	conversation	0011		yeah hold… yeah off you  
+V	1	name	1011	your shopping list has milk	next ?
+V	0	statement	0000		so never mind jarvis
+V	1	name	1100	your shopping list has milk	sleep? me
+V	1	name	1100	your shopping list has milk	okay don't stop listening…
+V	0	statement	0100		again   invoice minutes you you music i wait score
+V	1	same topic	0110	the dentist on friday	you let's always-on. okay friday, quiet
+V	1	conversation	0001	the dentist on friday	please and that was the last time I saw him.
+V	1	repeat	0001	your shopping list has milk	pardon jarvis
+V	0	control word, nothing to control	0000	music in the kitchen	sure
+V	1	request	0100	the dentist on friday	um turn off always-on!
+V	1	name	1110	your shopping list has milk	um what did you say?
+V	1	question	0010		what lights" that's the on
+V	1	mode	0000	music in the kitchen | your shopping list has milk	please you can stop listening ?
+V	1	repeat	0011	the invoice for Sam	okay pardon?
+V	1	question	0010		okay stop listening to music ?
+V	0	closing	0010		) thanks
+V	0	closing	0110		that's all ?
+V	0	statement	0000		one mode turn stay one   é
+V	1	name	1010		please I didn't catch that!
+V	0	statement	0000	the invoice for Sam	never mind jarvis
+V	1	question	0100	the dentist on friday	Argus, never mind ?
+V	0	statement	0000	the dentist on friday	to hmm’ on is3.5 yes
+V	0	statement	0100	the invoice for Sam	time always pardon please nope quiet so wait
+V	0	filler	0001		no"
+V	1	assistant topic	0100		always-on shopping to-
+V	1	repeat	0010	music in the kitchen | the dentist on friday	Argus, pardon…
+V	0	statement	0110		mum like also to to
+V	0	statement	0000	the dentist on friday	tomorrow is can doorbell
+V	0	one word	0001	your shopping list has milk | your shopping list has milk	on
+V	0	statement	0010	the dentist on friday	-- thats is a
+V	0	statement	0100	the invoice for Sam | the invoice for Sam	jarvis all last him go
+V	0	one word	0000		timerİ
+V	1	name	1000	your shopping list has milk	hey mm-hmm ?
+V	0	statement	0100		um always on mode
+V	0	statement	0000	music in the kitchen	on sure that
+V	1	conversation	0011		um pardon now
+V	0	statement	0100	the invoice for Sam	Argus, let's plan the week please
+V	1	name	1000		time yes lets yes for never again lights listening
+V	0	statement	0100	the invoice for Sam | your shopping list has milk	him friday how lights dont never to set
+V	1	name	1110		hey say that again jarvis
+V	1	conversation	0011	music in the kitchen | the invoice for Sam	tomorrow. hold mum don't
+V	1	question	0000	your shopping list has milk	so what's the weather tomorrow now
+V	1	conversation	0001	music in the kitchen	call um yes um
+V	1	request	0110	your shopping list has milk | your shopping list has milk	please what's the weather tomorrow jarvis
+V	0	statement	0100	the dentist on friday	on else repeat…
+V	1	name	1100		okay stay awake!
+V	1	name	1000	the dentist on friday	okay the all great never
+V	1	mode	0010		Argus, switch off always on mode thanks
+V	1	name	1001		um and that was the last time I saw him
+V	0	statement	0110		um yeah yeah jarvis
+V	1	same topic	0000	your shopping list has milk | music in the kitchen	time how stay list faster on okay…
+V	1	mode	0010	music in the kitchen | music in the kitchen	hey stay awake thanks
+V	1	name	1010	music in the kitchen	please that's all!
+V	1	name	1010	music in the kitchen	stop listening to music
+V	0	statement	0000		doorbell on call off doorbell jarvis jarvis what's
+V	1	name	1100		kitchen invoice never great i'd the again can and friday
+V	1	name	1110	your shopping list has milk	stay on please
+V	1	name	1001	music in the kitchen	hey let's plan the week.
+V	0	statement	0110	the dentist on friday	always-on to hold always-on say i is about faster music
+V	0	closing	0101	your shopping list has milk	okay thanks?
+V	1	request	0000		um stop listening to music please
+V	1	request	0000		actually cancel
+V	0	one word	0100		score
+V	1	name	1110	music in the kitchen | your shopping list has milk	Argus, nothing else
+V	1	mode	0011		sleep?
+V	1	conversation	0101		so and also check my email jarvis
+V	0	empty	0001	your shopping list has milk | music in the kitchen	
+V	1	conversation	0001	the invoice for Sam | music in the kitchen	İ uh sure nope a i to) else
+V	1	name	1011	the dentist on friday	so remind me to call mum at six please
+V	1	name	1000	the dentist on friday	please you can stop listening please
+V	1	name	1111		so and that was the last time I saw him…
+V	1	name	1010		so is it going to rain ?
+V	1	conversation	0001	the dentist on friday | the invoice for Sam	friday? can
+V	0	statement	0010		Argus, mm-hmm please
+V	1	question	0010		what's nope the on okayé i stay me
+V	1	conversation	0101	music in the kitchen	thanks yeah repeat on
+V	1	name	1011		nothing3.5'-é set
+V	0	filler	0010	the dentist on friday	yes
+V	1	request	0100	the invoice for Sam	please can you add milk to the shopping list jarvis
+V	1	name	1001	your shopping list has milk	always like him can like  
+V	1	conversation	0111	the dentist on friday	was friday call weather more
+V	1	conversation	0001	the invoice for Sam	please stop.
+V	1	name	1011	the invoice for Sam	I need a reminder for the dentist jarvis
+V	1	question	0000	music in the kitchen	Argus, never mind?
+V	1	question	0000	your shopping list has milk | music in the kitchen	so how about Friday instead…
+V	1	request	0010		please keep listening for the doorbell thanks
+V	1	conversation	0011	music in the kitchen | the invoice for Sam	Argus, thanks thanks
+V	1	name	1101	your shopping list has milk | your shopping list has milk	please cheers mate.
+V	1	conversation	0001	music in the kitchen	so I didn't catch that now
+V	1	name	1000	your shopping list has milk | the dentist on friday	say that again
+V	0	statement	0000		about’   like…
+V	1	request	0110	the invoice for Sam	please thank you argus please
+V	1	mode	0101	music in the kitchen | the dentist on friday	Argus, turn on always on listening.
+V	1	conversation	0101	the invoice for Sam	please and that was the last time I saw him?
+V	1	name	1001	music in the kitchen	can lets the. dont hold what
+V	0	statement	0010		the always-on i saw
+V	1	name	1110		hey no thanks ?
+V	1	name	1000	the invoice for Sam | the dentist on friday	okay again hold nothing
+V	1	mode	0110		please stay awake jarvis
+V	1	conversation	0001		else wait never  İİ saw mum
+V	1	mode	0010		Argus, listen all the time?
+V	0	closing	0010		okay thank you argus!
+V	1	question	0000		Argus, and that was the last time I saw him ?
+V	0	statement	0100	music in the kitchen	hello thanks
+V	0	statement	0000	music in the kitchen	Argus, that's all
+V	1	mode	0110	the invoice for Sam	hey turn on always on listening…
+V	1	request	0010		say tomorrow what no okay   again) list
+V	1	name	1010		hey that's all!
+V	1	request	0100		? keep more
+V	0	statement	0100	the invoice for Sam | the invoice for Sam	yeah yeah thanks
+V	1	conversation	0011	the invoice for Sam | the invoice for Sam	thats wait to i'd
+V	1	name	1110		so I need a reminder for the dentist.
+V	1	question	0000		  what's on-
+V	1	conversation	0001		stay friday saw
+V	1	name	1010	your shopping list has milk	İ" uh doorbell invoice sleep stop so the off
+V	0	statement	0010	your shopping list has milk	yes please argus
+V	0	statement	0010	your shopping list has milk | the invoice for Sam	listening hmm go sure yes it
+V	0	empty	0000	your shopping list has milk | music in the kitchen	
+V	1	name	1000		please set a timer for ten minutes?
+V	0	statement	0000		to for) to and set how sure. else
+V	0	empty	1001	music in the kitchen	
+V	0	statement	0100	music in the kitchen | music in the kitchen	all?-42 no i sleep keep
+V	1	name	1010		let's that repeat
+V	1	conversation	0011		always-on how the the)é one i  
+V	0	statement	0000		… one on more next i
+V	1	conversation	0011	the dentist on friday	uh   to
+V	1	name	1000	music in the kitchen	um start listening.
+V	1	name	1110		hey pardon.
+V	1	request	0000		stop) me
+V	0	one word	0110		for
+V	1	request	0010	music in the kitchen | music in the kitchen	please I didn't catch that now
+V	1	mode	0001	music in the kitchen | your shopping list has milk	keep listening
+V	0	statement	0010	your shopping list has milk | the dentist on friday	sleep doorbell mode
+V	1	conversation	0011	music in the kitchen	Argus, and that was the last time I saw him thanks
+V	1	conversation	0001		okay so play some music ?
+V	1	name	1101		hey don't stop listening now
+V	0	statement	0010		okay   mode for minutes always-on also) cancel set
+V	1	question	0000		hey can you add milk to the shopping list thanks
+V	0	statement	0010		okay I didn't catch that thanks
+V	1	name	1111		hey turn off always-on!
+V	1	mode	0010	your shopping list has milk	so sleep please
+V	1	question	0010		um how about Friday instead
+V	1	name	1100		hey say that again!
+V	1	name	1111	the invoice for Sam	so always on mode
+V	0	statement	0100		sleep stop" let's wait one go
+V	0	statement	0100	the invoice for Sam	so thank you argus please
+V	1	mode	0100		please always on mode please
+V	1	repeat	0000	your shopping list has milk	okay say that again?
+V	1	conversation	0011		stop𝒜 to wait' thats wait' wait
+V	1	mode	0000	the dentist on friday	Argus, stay awake now
+V	1	repeat	0000	the invoice for Sam	okay pardon jarvis
+V	0	statement	0000	music in the kitchen | the invoice for Sam	dentist hold about him’ minutes mode turn wait can
+V	1	conversation	0001		what's set- dentist stop thanks ten never mum3.5
+V	1	question	0000		what's that
+V	1	request	0000	music in the kitchen	lets time hold i. i
+V	1	name	1111		um that's all jarvis
+V	1	name	1000	music in the kitchen	faster actually hold one great call
+V	1	name	1011	the invoice for Sam	was also
+V	1	name	1000		repeat- go i call thanks
+V	0	statement	0000		. hmm score you
+V	0	statement	0000	music in the kitchen	okay the the the the the thanks
+V	1	name	1000	the invoice for Sam	please that's enough listening ?
+V	1	question	0110	the invoice for Sam	so how about Friday instead.
+V	1	name	1000	the invoice for Sam	so that's all thanks
+V	1	name	1001		3.5 mum stay i
+V	0	empty	0000	your shopping list has milk	')
+V	1	repeat	0110		repeat that ?
+V	1	mode	0010		please stay awake please
+V	1	mode	0000	your shopping list has milk	listen all the time…
+V	1	conversation	0001		nothing sure
+V	0	statement	0000	the invoice for Sam | the invoice for Sam	' so me modeé
+V	0	one word	0011		  -𝒜42
+V	0	empty	1011	the invoice for Sam	
+V	1	name	1010		please can you add milk to the shopping list please
+V	1	repeat	0010	the dentist on friday	say that again…
+V	1	name	1001	music in the kitchen	tomorrow
+V	1	question	0000	your shopping list has milk | your shopping list has milk	so and also check my email?
+V	0	statement	0000	the dentist on friday	dont score what" keep   ten,
+V	1	conversation	0101	music in the kitchen	to what'
+V	1	conversation	0101	music in the kitchen	put the PC to sleep please
+V	0	closing	0000	your shopping list has milk	okay that's all ?
+V	1	question	0010	the invoice for Sam	um turn on always on listening ?
+V	1	repeat	0011		okay pardon jarvis
+V	1	mode	0100	your shopping list has milk	hey don't stop listening?
+V	1	name	1110	the dentist on friday	okay remind me to call mum at six ?
+V	1	mode	0011		thanks sleep jarvis
+V	1	mode	0010	music in the kitchen	please listen all the time now
+V	0	closing	0000		okay thank you argus ?
+V	1	name	1000	the dentist on friday	don't on say friday doorbell let's about was
+V	1	request	0100	music in the kitchen	lets always-on' again set’ timer dentist
+V	1	request	0000	the dentist on friday	please what's the weather tomorrow thanks
+V	1	conversation	0001	the dentist on friday | music in the kitchen	was about
+V	1	name	1000	the invoice for Sam	dentist𝒜 about' sure friday listening
+V	1	conversation	0001		um I didn't catch that now
+V	0	garbled	0010	music in the kitchen	please the the the the the please
+V	1	name	1000	the dentist on friday	nope   shopping"
+V	1	name	1001	the dentist on friday	Argus, switch off always on mode…
+V	1	name	1000	music in the kitchen | the invoice for Sam	um say that again…
+V	1	conversation	0101	music in the kitchen	İ all lights sure𝒜 jarvis say can yeah
+V	0	statement	0000		no nothing dont- thats lets to the
+V	0	statement	0100	your shopping list has milk	more last) need stop to on repeat so
+V	0	statement	0000		to list dont so me’ off
+V	0	statement	0000		always-on that minutes
+V	0	statement	0000	the invoice for Sam	um sleep thanks
+V	1	mode	0000	your shopping list has milk	hey go to sleep.
+V	1	conversation	0001		for all   so? need   mum
+V	0	statement	0000	music in the kitchen	was always you
+V	0	statement	0000	the invoice for Sam	off okay say i'd to again minutes dentist that
+V	1	conversation	0101		um turn on always on listening now
+V	1	same topic	0010	the dentist on friday	𝒜 go that42 dentist the
+V	1	conversation	0011		um cheers mate now
+V	1	question	0100	the invoice for Sam	please remind me to call mum at six?
+V	1	conversation	0111		Argus, and also check my email?
+V	1	name	1010		hey is it going to rain now
+V	0	statement	0100	your shopping list has milk | the dentist on friday	! last doorbell
+V	1	name	1000		hey turn off always-on jarvis
+V	1	name	1000		okay stop listening to music?
+V	1	conversation	0001	your shopping list has milk | music in the kitchen	  music nothing lets dont again kitchen need uh like
+V	1	mode	0001	music in the kitchen | music in the kitchen	turn on always on listening!
+V	0	statement	0010	the invoice for Sam	quiet’ go    quiet ten kitchen., kitchen
+V	0	closing	0000	music in the kitchen	great
+V	1	question	0000	music in the kitchen	um keep listening for the doorbell ?
+V	1	name	1000	the dentist on friday	can you add milk to the shopping list thanks
+V	0	statement	0100	your shopping list has milk | the invoice for Sam	kitchen me ten can pardon tomorrow don't and dont so
+V	0	statement	0010		about𝒜 okay? never what always-on friday no invoice
+V	1	mode	0100	the dentist on friday	stay on thanks
+V	1	same topic	0010	the invoice for Sam | the invoice for Sam	off else invoice about" set mind dentist i kitchen
+V	1	request	0000		um put the PC to sleep!
+V	0	statement	0100	your shopping list has milk | your shopping list has milk	Argus, repeat that now
+V	0	statement	0000	music in the kitchen | the invoice for Sam	never about
+V	1	mode	0000	the invoice for Sam	Argus, that's enough listening thanks
+V	1	name	1010		so next?
+V	1	mode	0011		please turn on always on listening?
+V	0	statement	0100	your shopping list has milk	always is to dont stop𝒜? can
+V	0	statement	0110		okay nothing else thanks
+V	1	mode	0100		turn on always on listening
+V	1	mode	0000	the dentist on friday	hey listen all the time thanks
+V	0	statement	0010	your shopping list has milk	so hello
+V	1	repeat	0000	the invoice for Sam	I didn't catch that?
+V	0	empty	0101	music in the kitchen	
+V	1	conversation	0101	the dentist on friday	i i thanks sleep. again      listening how
+V	0	statement	0000		to stay   turn score need
+V	1	assistant topic	0010		off uh weather saw
+V	1	name	1000		him last can lets
+V	1	question	0000		so timer for five minutes?
+V	1	name	1001	music in the kitchen | the dentist on friday	list always-on is set thanks quiet wait friday
+V	1	question	0100		please okay great ?
+V	1	conversation	0111	your shopping list has milk	so never mind now
+V	1	request	0000	your shopping list has milk	um go to sleep jarvis
+V	0	statement	0000	music in the kitchen	Argus, thanks…
+V	1	name	1101	music in the kitchen	Argus, switch off always on mode jarvis
+V	1	conversation	0001	the dentist on friday	me- don't   dont so
+V	1	conversation	0111		um stay awake!
+V	1	name	1100		so no thanks.
+V	1	conversation	0101		please no thanks.
+V	1	name	1111	your shopping list has milk	𝒜 that's remind thats' him quiet how i'd
+V	0	empty	0100	your shopping list has milk | your shopping list has milk	
+V	1	repeat	0010	the invoice for Sam | your shopping list has milk	so repeat that…
+V	1	name	1001	music in the kitchen	for else ten tomorrow   tomorrow remind
+V	1	conversation	0011		repeat weather
+V	1	name	1101	your shopping list has milk	um cheers mate.
+V	0	empty	0010	music in the kitchen	"
+V	1	mode	0000		hey you can stop listening!
+V	1	question	0010	music in the kitchen	um no thanks ?
+V	1	conversation	0001		ten is off  
+V	1	mode	0010		so turn off always-on now
+V	1	request	0100	the dentist on friday	please cheers mate please
+V	0	statement	0100		saw set off42
+V	1	name	1001	the dentist on friday | the invoice for Sam	i'd it) doorbell
+V	1	assistant topic	0110	the dentist on friday	’ timer pardon tomorrow
+V	0	statement	0000	the invoice for Sam	yeah ité call"
+V	0	control word, nothing to control	0010	your shopping list has milk | the invoice for Sam	yes please!
+V	1	question	0110		please stop listening to music?
+V	1	conversation	0001	the invoice for Sam | the invoice for Sam	um keep listening please
+V	0	statement	0010	music in the kitchen	okay next…
+V	0	statement	0100		42 dont’ him stay okay okay it need mum
+V	1	request	0000	the dentist on friday	turn the list𝒜 doorbell
+V	1	name	1010	music in the kitchen | the dentist on friday	um is it going to rain thanks
+V	0	closing	0001		thank you argus ?
+V	0	statement	0100		quiet mode… lights the
+V	0	statement	0010	music in the kitchen | the invoice for Sam	yes goé i  
+V	1	mode	0001	the dentist on friday | the invoice for Sam	so stay awake please
+V	1	name	1011		great tomorrow sleep𝒜 saw stay the hmm jarvis
+V	1	mode	0010		hey keep listening.
+V	1	request	0000	the invoice for Sam	please okay great thanks
+V	1	question	0000		um how about Friday instead?
+V	0	empty	0000	the dentist on friday | the dentist on friday	
+V	1	name	1101		hey stop listening…
+V	1	question	0000		okay how about Friday instead jarvis
+V	1	repeat	0011	the invoice for Sam	so what did you say!
+V	1	name	1000		please let's plan the week?
+V	0	closing	0100	your shopping list has milk | music in the kitchen	that's all!
+V	1	conversation	0011	the invoice for Sam | music in the kitchen	i'd was! list what's saw quiet𝒜 last
+V	1	name	1011	the invoice for Sam	shopping what please
+V	1	name	1110		okay so play some music.
+V	0	control word, nothing to control	0000	the invoice for Sam | the dentist on friday	sure
+V	0	one word	0101	your shopping list has milk	that
+V	0	statement	0100	your shopping list has milk	) hmm the dentist
+V	0	statement	0000		… that's how uh listening
+V	1	mode	0001	your shopping list has milk	hey listen all the time.
+V	0	statement	0000		so cheers mate thanks
+V	1	request	0000	the dentist on friday | the dentist on friday	set listening i… always also
+V	0	statement	0000		) mind never
+V	1	conversation	0001	the dentist on friday	no on is mum dont again' dentist also listening
+V	1	name	1010	the invoice for Sam	that's enough listening!
+V	1	conversation	0001	music in the kitchen	how last wait about yeah! go
+V	0	statement	0000	the dentist on friday | your shopping list has milk	um stay on jarvis
+V	0	statement	0000	music in the kitchen	like wait sure thanks also    next' minutes
+V	0	statement	0100	your shopping list has milk	. waité dentist next remind hmm, uh
+V	1	name	1010	music in the kitchen | your shopping list has milk	um okay great.
+V	1	request	0110	music in the kitchen	hey let's plan the week thanks
+V	1	repeat	0000	the dentist on friday	so I didn't catch that please
+V	1	request	0000	the dentist on friday	list   more the
+V	1	mode	0100	the dentist on friday	hey always on mode jarvis
+V	1	conversation	0001		  faster… like more3.5
+V	1	mode	0000	the invoice for Sam	Argus, stop listening ?
+V	1	conversation	0001	the dentist on friday	i'd um
+V	0	statement	0100	the dentist on friday	i! the set"
+V	0	one word	0011	music in the kitchen	next𝒜
+V	1	mode	0000		listen all the time…
+V	1	conversation	0011		so how about Friday instead please
+V	1	mode	0000	the dentist on friday | your shopping list has milk	go to sleep…
+V	1	request	0000		please never mind.
+V	1	name	1110	the invoice for Sam	… need a i remind thats last'
+V	1	name	1100	music in the kitchen	jarvis friday you don't… to can
+V	1	question	0110	the dentist on friday	what the'éİ' also great
+V	1	name	1000		so stop argus
+V	1	question	0000	your shopping list has milk	okay yes please?
+V	1	name	1111		doorbell
+V	1	name	1001		hey that's all
+V	1	name	1111	your shopping list has milk | music in the kitchen	please thanks thanks
+V	1	mode	0000	your shopping list has milk | music in the kitchen	please turn off always-on
+V	1	question	0000		so is it going to rain?
+V	0	statement	0100	music in the kitchen	faster' say need okay hold3.5
+V	1	conversation	0001		um start listening.
+V	1	request	0000	music in the kitchen	say that's jarvis always-on you off𝒜, list
+V	0	statement	0000		also also yeah what's please cancel
+V	1	conversation	0001		  one you one to never  
+V	1	request	0000	music in the kitchen | music in the kitchen	please thanks.
+V	0	filler	0110	the invoice for Sam	um yeah yeah?
+V	1	question	0000	music in the kitchen	stop listening to music ?
+V	0	statement	0010		Argus, cheers mate thanks
+V	1	assistant topic	0100		é that's what thats quiet3.5 else weather go
+V	0	statement	0000	the dentist on friday	Argus, cheers mate thanks
+V	1	assistant topic	0010	your shopping list has milk | the invoice for Sam	so music tomorrow hmm
+V	1	conversation	0011	music in the kitchen	mum one timer tomorrow quiet sure like
+V	0	statement	0000	music in the kitchen | your shopping list has milk	okay and that was the last time I saw him.
+V	1	conversation	0001	music in the kitchen | your shopping list has milk	cancel need mind for hmm saw… shopping repeat
+V	0	control word, nothing to control	0000	your shopping list has milk	stop it
+V	1	request	0010		remind all else- um is
+V	1	conversation	0101		3.5' keep what uh uh was
+V	1	name	1100	the invoice for Sam | the dentist on friday	İ last timer let'sİ mum actually abouté cancel
+V	1	assistant topic	0100		for music
+V	1	name	1110		i'd! the is
+V	1	name	1001	music in the kitchen	don't always-on need
+V	1	request	0010	the invoice for Sam | music in the kitchen	say shopping that… timeé i is that
+V	1	mode	0000	the invoice for Sam	hey turn off always-on please
+V	1	mode	0100	your shopping list has milk	please always on mode now
+V	0	filler	0010	music in the kitchen	no
+V	0	statement	0000	the dentist on friday | your shopping list has milk	hello argus
+V	1	name	1110		ten stop minutes
+V	1	conversation	0011	the invoice for Sam | the invoice for Sam	always keep" repeaté how uh
+V	1	name	1001	the dentist on friday	nothing is doorbell yes repeat stay   dont stay
+V	1	name	1110		um switch off always on mode?
+V	0	statement	0000		okay nothing else now
+V	1	request	0010		hey put the PC to sleep jarvis
+V	1	request	0010		okay so play some music please
+V	1	conversation	0111	the dentist on friday	um cheers mate?
+V	1	name	1100		hello ?
+V	1	conversation	0101		keep listening for the doorbell jarvis
+V	1	mode	0010	the invoice for Sam	okay go to sleep…
+V	1	question	0100	the invoice for Sam	so and also check my email ?
+V	0	statement	0010	your shopping list has milk	off time
+V	1	name	1001	the invoice for Sam | the dentist on friday	I need a reminder for the dentist
+V	1	mode	0110	music in the kitchen	Argus, switch off always on mode
+V	0	statement	0100	the invoice for Sam | your shopping list has milk	kitchen42 wait yeah also
+V	1	request	0010		stop need i also ten was mum music
+V	1	conversation	0001	your shopping list has milk	so thank you jarvis.
+V	1	mode	0000	the invoice for Sam	stop listening!
+V	1	conversation	0101	music in the kitchen	so say that again now
+V	1	mode	0000		so turn on always on listening ?
+V	1	conversation	0001	music in the kitchen	hey thanks!
+V	1	name	1011	the invoice for Sam	so put the PC to sleep.
+V	1	request	0000		so okay so play some music please
+V	1	conversation	0101		) faster that remind
+V	1	request	0000	music in the kitchen | your shopping list has milk	please okay great.
+V	1	name	1100		so yes please!
+V	0	empty	0010	music in the kitchen | the dentist on friday	
+V	0	statement	0010	the dentist on friday	um that's all!
+V	1	name	1100		hey that's enough listening thanks
+V	0	filler	1000	your shopping list has milk	so  
+V	1	name	1001		Argus, don't stop listening jarvis
+V	1	name	1000		hey that's all jarvis
+V	1	conversation	0011	music in the kitchen	actually mode sure thats turn' i'd’ actually’
+V	0	statement	0010		so thanks now
+V	0	one word	0100	music in the kitchen	hold
+V	1	name	1001		okay nothing else ?
+V	1	conversation	0011		kitchen for off
+V	1	repeat	0000	music in the kitchen | music in the kitchen	okay what did you say!
+V	0	statement	0000	the invoice for Sam	ten always-on
+V	0	one word	0000		’ please
+V	0	empty	0001	the dentist on friday	
+V	1	conversation	0101	your shopping list has milk	okay next now
+V	1	assistant topic	0010		42 doorbell music! faster shopping) you sleep what's
+V	1	mode	0100		Argus, start listening.
+V	0	statement	0000		soİ for is like
+V	1	name	1100		so what's the weather tomorrow.
+V	0	statement	0100	music in the kitchen | your shopping list has milk	yeahé" no okay
+V	0	statement	0010		? need i on score yeah how
+V	1	request	0000	the invoice for Sam | the invoice for Sam	um stop argus
+V	0	empty	0101	your shopping list has milk	
+V	1	name	1010		um one42 that pardon all howİ to
+V	1	mode	0110	the invoice for Sam	so you can stop listening?
+V	1	request	0000		okay so play some music…
+V	1	conversation	0011	your shopping list has milk	i'd him
+V	1	question	0100	the dentist on friday	hey okay great ?
+V	0	statement	0110	music in the kitchen | the dentist on friday	next listening about
+V	1	conversation	0011	music in the kitchen	i lights weather the
+V	1	name	1010	music in the kitchen	hey let's plan the week?
+V	0	one word	0100	music in the kitchen	mind   
+V	1	mode	0010	music in the kitchen	please you can stop listening jarvis
+V	0	statement	0000	your shopping list has milk	listening say don't
+V	1	conversation	0101	the dentist on friday	what's keep dont what's doorbell sleep?
+V	1	conversation	0001		please no thanks.
+V	0	statement	0110		wait time
+V	0	empty	0011	your shopping list has milk | the dentist on friday	)
+V	1	conversation	0011	your shopping list has milk | your shopping list has milk	don't repeat nope i'd stop you me no
+V	1	same topic	0010	the dentist on friday	a friday actually
+V	0	statement	0100	the dentist on friday	weatherİ nothing score okay i yes time  
+V	1	request	0100	your shopping list has milk	stop stay3.5
+V	0	filler	1001	music in the kitchen | the dentist on friday	uh
+V	1	mode	0001	music in the kitchen | music in the kitchen	hey sleep thanks
+V	1	conversation	0011	the invoice for Sam	okay can you add milk to the shopping list!
+V	1	name	1111	the dentist on friday | the invoice for Sam	um is it going to rain jarvis
+V	1	conversation	0001	the dentist on friday | music in the kitchen	um you can stop listening please
+V	1	question	0100	the invoice for Sam | your shopping list has milk	okay I need a reminder for the dentist ?
+V	1	mode	0110	music in the kitchen | the dentist on friday	Argus, that's enough listening?
+V	1	request	0000	your shopping list has milk	so stop listening to music now
+V	1	conversation	0001		um thank you jarvis.
+V	0	empty	0000	the dentist on friday | the invoice for Sam	
+V	0	statement	0010	the invoice for Sam | your shopping list has milk	else letsé42
+V	1	name	1011	your shopping list has milk	Argus, no thanks?
+V	1	assistant topic	0000	the invoice for Sam	Argus, timer for five minutes…
+V	1	conversation	0001		um that's enough listening jarvis
+V	0	statement	0000		um and that was the last time I saw him please
+V	1	conversation	0001	the invoice for Sam	hey hello
+V	1	name	1001	the dentist on friday	please I need a reminder for the dentist ?
+V	1	conversation	0001		please no thanks?
+V	0	statement	0110		okay the the the the the now
+V	1	name	1010	music in the kitchen | the invoice for Sam	set turn
+V	1	mode	0101	your shopping list has milk	okay stay on!
+V	1	repeat	0010	the invoice for Sam	say that again ?
+V	1	name	1000	music in the kitchen	pardon mind' set say
+V	1	conversation	0101	the dentist on friday	yeah list repeat don't𝒜 one uh i
+V	0	statement	0000		Argus, keep listening for the doorbell
+V	0	statement	0110		Argus, no thanks please
+V	0	statement	0000	your shopping list has milk	. it' minutes me  
+V	0	one word	0001		to
+V	1	name	1110	the dentist on friday | music in the kitchen	um keep listening
+V	1	mode	0100	the dentist on friday | the dentist on friday	okay switch off always on mode ?
+V	1	conversation	0011	the invoice for Sam	and also check my email!
+V	0	filler	0000	the dentist on friday | the invoice for Sam	okay yeah yeah?
+V	1	name	1010	the invoice for Sam	um let's plan the week thanks
+V	1	conversation	0011		next thanks
+V	1	conversation	0111		about   mode
+V	1	conversation	0011	your shopping list has milk | your shopping list has milk	hey stop.
+V	0	statement	0010	your shopping list has milk | your shopping list has milk	um hello!
+V	0	empty	0011	the dentist on friday | the dentist on friday	
+V	1	request	0100	your shopping list has milk	please okay so play some music thanks
+V	1	name	1001	the dentist on friday	Argus, always on mode now
+V	1	name	1000	music in the kitchen	okay hello?
+V	1	name	1100		hey cheers mate ?
+V	1	question	0100		is like
+V	1	request	0110	music in the kitchen | the invoice for Sam	so and also check my email now
+V	1	question	0110		stop set?
+V	1	conversation	0001	the dentist on friday	hey okay great
+V	1	request	0010	the dentist on friday	so remind me to call mum at six thanks
+V	1	conversation	0001	the invoice for Sam | music in the kitchen	’ what's3.5 music and all a toé
+V	1	mode	0111	your shopping list has milk	please switch off always on mode please
+V	1	name	1001	your shopping list has milk	please how about Friday instead.
+V	1	mode	0111		Argus, turn off always-on!
+V	1	mode	0101		okay go to sleep?
+V	0	statement	0010		Argus, repeat that now
+V	1	name	1000	your shopping list has milk	so that's all ?
+V	1	conversation	0011	the invoice for Sam | music in the kitchen	what's mode uh also
+V	1	mode	0100		Argus, keep listening…
+V	1	request	0110	the dentist on friday	so stop listening to music please
+V	1	conversation	0011	the dentist on friday	sure time jarvis3.5
+V	1	request	0110	the invoice for Sam	please set a timer for ten minutes
+V	1	question	0000	your shopping list has milk | the invoice for Sam	hey cheers mate ?
+V	1	request	0100		um don't stop listening now
+V	1	request	0010		please okay great.
+V	0	statement	0110		doorbell all quiet
+V	0	closing	0000	the dentist on friday	that's all.
+V	0	empty	0010	the invoice for Sam	
+V	1	conversation	0101		never invoice lights    lets don't minutes
+V	1	conversation	0011	your shopping list has milk	i'd else
+V	1	mode	0010		that's enough listening…
+V	0	statement	0100	music in the kitchen	sleep remindİ can   é time wait
+V	1	repeat	0001	the dentist on friday	repeat that
+V	1	conversation	0001		okay stop
+V	1	conversation	0001		please what's the weather tomorrow
+V	1	name	1010	your shopping list has milk	  score actually
+V	1	conversation	0101	the dentist on friday	it all doorbell𝒜 the   shopping
+V	0	statement	0010	music in the kitchen	so thanks…
+V	1	request	0000	your shopping list has milk | the dentist on friday	lets i   . mode on one sure pardon3.5
+V	1	conversation	0011		set lights the him mum i on actually always-on thats
+V	1	assistant topic	0100		need it) shopping42 listening timer timer
+V	0	statement	0100	music in the kitchen	yeah again hmm sure mode lights it friday
+V	1	question	0010	music in the kitchen	remind tenİ stay?
+V	0	filler	0000		mm-hmm ?
+V	1	mode	0001	the invoice for Sam	hey go to sleep please
+V	1	mode	0010	the invoice for Sam	please go to sleep ?
+V	1	question	0010	the dentist on friday | the invoice for Sam	hey is it going to rain jarvis
+V	1	name	1010	music in the kitchen	hey go to sleep
+V	1	mode	0001	music in the kitchen	please stay on!
+V	0	statement	0000	the dentist on friday	um that's all jarvis
+V	1	conversation	0101		)İ i'd
+V	1	conversation	0001	the dentist on friday	Argus, keep listening for the doorbell ?
+V	0	statement	0100	your shopping list has milk | the invoice for Sam	kitchen and friday how can faster
+V	1	name	1000	the invoice for Sam	please you can stop listening?
+V	1	conversation	0011		Argus, I need a reminder for the dentist now
+V	0	statement	0010	your shopping list has milk	um thanks.
+V	1	name	1000		’ time
+V	1	request	0000	the dentist on friday	so remind me to call mum at six jarvis
+V	1	request	0000	the dentist on friday | the invoice for Sam	please yes please…
+V	0	closing	0010	the dentist on friday	okay thank you jarvis.
+V	0	one word	0011		again
+V	1	mode	0101	the dentist on friday	Argus, go to sleep please
+V	1	name	1001		Argus, okay so play some music?
+V	1	name	1000		" saw remind
+V	1	mode	0101		Argus, always on mode!
+V	1	question	0000	music in the kitchen | your shopping list has milk	hey mm-hmm ?
+V	0	closing	0001	the dentist on friday | your shopping list has milk	okay okay great!
+V	1	conversation	0101	the dentist on friday	is minutes turn wait keep please
+V	1	mode	0100		please turn on always on listening ?
+V	1	conversation	0011		nothing hold mum
+V	0	empty	0000	your shopping list has milk | the invoice for Sam	
+V	0	filler	0001		yeah yeah?
+V	1	request	0100		call    lights yeah
+V	1	name	1111	the dentist on friday | the invoice for Sam	um the!… lights.   was
+V	0	statement	0110	music in the kitchen | your shopping list has milk	ten all3.5 time hold on great
+V	1	name	1000	music in the kitchen | your shopping list has milk	like stay42 great𝒜 i yes all
+V	1	name	1100		mode what's stop
+V	1	question	0010	the invoice for Sam	can i'd tomorrow… yes nope nothing uh
+V	1	assistant topic	0110		dont you timeİ timer can
+V	1	conversation	0101		remind about about go    all faster else saw keep
+V	1	name	1000		please I didn't catch that…
+V	1	question	0100	the invoice for Sam	Argus, set a timer for ten minutes ?
+V	0	one word	0011	your shopping list has milk	else
+V	0	statement	0010		Argus, yeah yeah now
+V	1	conversation	0001	your shopping list has milk	' mind hold repeat how to i   
+V	1	mode	0001		hey start listening!
+V	1	repeat	0000	your shopping list has milk | the invoice for Sam	okay I didn't catch that…
+V	1	name	1000		please no thanks argus
+V	1	name	1000	the dentist on friday	okay and that was the last time I saw him!
+V	0	statement	0100		the what's
+V	1	conversation	0011	the dentist on friday | the invoice for Sam	hey is it going to rain now
+V	0	empty	1100	the dentist on friday | music in the kitchen	
+V	0	one word	0010	your shopping list has milk	'" never
+V	1	mode	0000	the dentist on friday | your shopping list has milk	so turn off always-on now
+V	1	name	1010		remind how last
+V	1	request	0000	music in the kitchen | music in the kitchen	set a timer for ten minutes
+V	1	name	1000	your shopping list has milk	like so i nothing
+V	1	conversation	0001	your shopping list has milk	um listen all the time ?
+V	1	conversation	0001		okay hello argus
+V	0	one word	0000		call
+V	1	conversation	0101	music in the kitchen	okay stop listening to music
+V	1	conversation	0111		so that's all!
+V	1	question	0100	music in the kitchen	how listening you lets time say so it
+V	0	empty	0000	your shopping list has milk	
+V	1	name	1000		please turn off always-on now
+V	0	one word	0101	the invoice for Sam | the dentist on friday	doorbell
+V	0	statement	0100	the dentist on friday	Argus, okay great please
+V	1	name	1001		um can you add milk to the shopping list…
+V	1	request	0010	the dentist on friday	please okay so play some music please
+V	0	statement	0110		friday stop thats. you yeah like
+V	1	conversation	0001	music in the kitchen	yeah always timer it mum him
+V	1	name	1111		okay yes please…
+V	1	conversation	0101		timer timer how, that's yeah pardon you
+V	0	statement	0100	the dentist on friday	okay pardon now
+V	1	assistant topic	0110	your shopping list has milk | music in the kitchen	friday music
+V	1	name	1100	your shopping list has milk	nope- yes me
+V	0	statement	0100	the dentist on friday	yes please now
+V	1	assistant topic	0000		the saw weather invoice
+V	1	assistant topic	0100	the invoice for Sam | music in the kitchen	the faster-)… weather for nothing great stay
+V	1	mode	0000	your shopping list has milk	please keep listening please
+V	1	conversation	0101		okay set a timer for ten minutes now
+V	0	statement	0100	the invoice for Sam | your shopping list has milk	i to, set sleep ten i
+V	1	name	1100	the dentist on friday | the dentist on friday	can timer doorbell that hold was42?
+V	1	name	1100	the invoice for Sam	me and jarvis set call. the dont how it
+V	0	empty	0001	your shopping list has milk	
+V	1	conversation	0011		so that's all…
+V	1	name	1111	the invoice for Sam | the dentist on friday	um let's plan the week please
+V	0	empty	0111		42
+V	0	one word	0001	your shopping list has milk	actually
+V	1	name	1111	the dentist on friday	okay stay on jarvis
+V	1	conversation	0011		keep was so nothing keep
+V	1	assistant topic	0000	the invoice for Sam | music in the kitchen	Argus, and also check my email
+V	1	assistant topic	0110	the dentist on friday	Argus, timer for five minutes now
+V	1	mode	0010		Argus, stay on thanks
+V	1	mode	0101	the invoice for Sam | the invoice for Sam	okay that's enough listening.
+V	1	name	1100	the dentist on friday	lightsé turn… the need nothing
+V	1	mode	0001	the invoice for Sam	okay switch off always on mode!
+V	1	name	1110		Argus, go to sleep.
+V	0	statement	0110	your shopping list has milk	needé? no stay repeat
+V	0	statement	0010	the invoice for Sam | the invoice for Sam	sleep the okay
+V	1	question	0100		please never mind?
+V	0	statement	0100	your shopping list has milk	um cheers mate please
+V	1	name	1101	the dentist on friday | music in the kitchen	hey that's enough listening ?
+V	1	name	1010	the dentist on friday	um stay on?
+V	1	name	1100	the dentist on friday	okay great thanks
+V	0	one word	0011		lets
+V	0	filler	0100	music in the kitchen | music in the kitchen	um yeah yeah…
+V	1	conversation	0001	the invoice for Sam	Argus, thanks?
+V	1	conversation	0001		Argus, how about Friday instead!
+V	0	statement	0110	the invoice for Sam | music in the kitchen	Argus, never mind!
+V	1	question	0100		so can you add milk to the shopping list please
+V	1	name	1000		say on i and𝒜𝒜
+V	1	conversation	0101	music in the kitchen	hold me repeat… me timer okay… to mind
+V	0	statement	0010		! quiet? actually kitchen
+V	0	filler	0001	the dentist on friday	yeah yeah ?
+V	1	assistant topic	0000	your shopping list has milk	quiet go music all’ i the
+V	0	closing	0010	the invoice for Sam	great
+V	1	conversation	0001	your shopping list has milk	pardon like. always?İ like'
+V	1	request	0000	music in the kitchen | music in the kitchen	let's plan the week please
+V	1	name	1101		hey don't stop listening jarvis
+V	1	name	1001		hey and also check my email jarvis
+V	1	conversation	0001		that say great i'd repeat last um stop always remind
+V	0	statement	0000	the invoice for Sam	hold on" no kitchen sure… friday else stay
+V	0	empty	0101	the invoice for Sam | music in the kitchen	
+V	1	conversation	0101	your shopping list has milk	okay keep listening for the doorbell!
+V	1	question	0100		how more how call keep time stay score
+V	1	mode	0101		okay keep listening.
+V	1	mode	0010	the dentist on friday | the invoice for Sam	so turn off always-on ?
+V	1	conversation	0001	the dentist on friday	don't no saw
+V	0	empty	0000		42
+V	0	statement	0100	the dentist on friday	um nothing else now
+V	1	conversation	0001	music in the kitchen	um go to sleep
+V	1	mode	0100		hey sleep please
+V	0	one word	0110	your shopping list has milk | your shopping list has milk	list
+V	1	name	1000		)3.5 quiet doorbell pardon all repeat
+V	1	conversation	0101	your shopping list has milk	um what did you say thanks
+V	1	same topic	0000	music in the kitchen | the invoice for Sam	- invoice never to score
+V	1	mode	0000		Argus, stop listening jarvis
+V	0	empty	0011	music in the kitchen	 !
+V	0	filler	0000		a
+C	on	Argus	don't stop listening…
+C	on	Friday	please stay on now
+C	on	Friday	hey stay on ?
+C	-	Ava Rose	Argus, keep listening for the doorbell ?
+C	-	Friday	um keep listening!
+C	-	Friday	Argus, put the PC to sleep jarvis
+C	-	Ava Rose	again remind
+C	-	Ava Rose	um next ?
+C	-	Argus	Argus, keep listening for the doorbell please
+C	on	Ava Rose	please always on mode thanks
+C	-	Argus	remind friday' a mind more
+C	on	Ava Rose	please turn on always on listening.
+C	-	Ava Rose	so repeat that
+C	-	Argus	okay next ?
+C	-	Argus	3.5éé hmm lets is can jarvis like lets
+C	-	Argus	last
+C	-	Friday	friday thanks on please quiet callİ
+C	-	Ava Rose	Argus, stop.
+C	off	Ava Rose	please that's enough listening now
+C	on	Ava Rose	always on mode!
+C	-	Argus	can you add milk to the shopping list jarvis
+C	off	Friday	hey go to sleep?
+C	-	Friday	um repeat that thanks
+C	-	Ava Rose	so no thanks now
+C	-	Argus	so timer for five minutes…
+C	off	Friday	Argus, stop listening ?
+C	-	Ava Rose	um set a timer for ten minutes.
+C	-	Argus	Argus, can you add milk to the shopping list!
+C	off	Friday	okay sleep?
+C	-	Ava Rose	hey nothing else please
+C	-	Ava Rose	Argus, remind me to call mum at six now
+C	-	Ava Rose	um and also check my email thanks
+C	-	Friday	okay can you add milk to the shopping list please
+C	-	Ava Rose	so what's the weather tomorrow jarvis
+C	off	Friday	please sleep ?
+C	on	Friday	okay keep listening now
+C	-	Ava Rose	um put the PC to sleep…
+C	-	Friday	hey hello?
+C	off	Ava Rose	Argus, stop listening please
+C	-	Ava Rose	um can you add milk to the shopping list…
+C	-	Ava Rose	okay yeah yeah.
+C	-	Ava Rose	next that's what'sé listening yeah    one cancel
+C	-	Ava Rose	the ten wait invoice…'
+C	-	Friday	hey what did you say jarvis
+C	on	Friday	please always on mode please
+C	-	Ava Rose	okay so play some music jarvis
+C	-	Argus	hey cheers mate thanks
+C	off	Ava Rose	so that's enough listening
+C	-	Friday	and also check my email thanks
+C	-	Argus	okay timer for five minutes!
+C	-	Ava Rose	okay let's plan the week ?
+C	-	Ava Rose	um next thanks
+C	on	Ava Rose	turn on always on listening jarvis
+C	off	Ava Rose	so sleep!
+C	-	Ava Rose	hey yeah yeah ?
+C	-	Argus	set a timer for ten minutes!
+C	-	Friday	also nope off dont
+C	-	Friday	I need a reminder for the dentist please
+C	off	Friday	okay sleep.
+C	-	Argus	lights remind yeah sleep how tomorrow
+C	-	Argus	,
+C	-	Friday	please yes please now
+C	-	Ava Rose	hey never mind…
+C	on	Argus	start listening.
+C	-	Ava Rose	um what's the weather tomorrow?
+C	on	Ava Rose	please always on mode
+C	-	Argus	great don't
+C	-	Ava Rose	so and that was the last time I saw him.
+C	-	Ava Rose	hey okay great ?
+C	on	Argus	Argus, always on mode!
+C	-	Friday	um repeat that…
+C	on	Ava Rose	please always on mode…
+C	-	Argus	um set a timer for ten minutes please
+C	-	Ava Rose	that's all…
+C	-	Argus	please all? a the a dont what
+C	on	Ava Rose	hey don't stop listening.
+C	off	Ava Rose	okay sleep now
+C	-	Argus	set doorbell no…
+C	-	Argus	keep listening for the doorbell please
+C	-	Friday	um always on mode now
+C	-	Argus	hey I need a reminder for the dentist
+C	-	Argus	what's the weather tomorrow jarvis
+C	-	Friday	Argus, I didn't catch that!
+C	-	Ava Rose	so thanks
+C	off	Friday	so you can stop listening now
+C	on	Argus	Argus, stay awake?
+C	-	Friday	a nope? dont   is please music
+C	-	Ava Rose	um stop ?
+C	-	Friday	so that's all ?
+C	-	Argus	so how about Friday instead jarvis
+C	-	Argus	Argus, what did you say.
+C	-	Argus	never mind?
+C	-	Argus	hey no thanks ?
+C	off	Ava Rose	Argus, turn off always-on jarvis
+C	-	Argus	Argus, stop listening to music!
+C	off	Argus	sleep ?
+C	-	Argus	Argus, next
+C	off	Ava Rose	okay that's enough listening
+C	-	Friday	Argus, I didn't catch that thanks
+C	-	Ava Rose	um don't stop listening?
+C	-	Ava Rose	okay nothing else…
+C	-	Ava Rose	please I need a reminder for the dentist.
+C	-	Argus	yes please?
+C	-	Argus	um mm-hmm ?
+C	-	Argus	um keep listening for the doorbell!
+C	-	Ava Rose	um say that again…
+C	-	Friday	okay I need a reminder for the dentist!
+C	-	Argus	quieté i'd go
+C	-	Argus	so and also check my email?
+C	-	Argus	shopping shopping a
+C	-	Argus	please set a timer for ten minutes.
+C	-	Friday	okay great!
+C	-	Argus	um that's enough listening now
+C	-	Argus	okay great…
+C	-	Ava Rose	okay timer for five minutes…
+C	off	Friday	go to sleep!
+C	-	Argus	please thanks…
+C	-	Ava Rose	so what's the weather tomorrow please
+C	-	Friday	okay great.
+C	-	Argus	okay how about Friday instead jarvis
+C	-	Argus	
+C	-	Argus	repeat quiet
+C	-	Friday	um thank you argus jarvis
+C	-	Ava Rose	um I need a reminder for the dentist?
+C	-	Friday	hey the the the the the…
+C	-	Ava Rose	um stop listening to music?
+C	off	Friday	turn off always-on?
+C	-	Argus	say that again
+C	-	Friday	cheers mate.
+C	-	Argus	so pardon thanks
+C	-	Argus	so yeah yeah
+C	-	Ava Rose	Argus, no thanks!
+C	-	Friday	a okay what how lights
+C	-	Argus	um I need a reminder for the dentist.
+C	-	Argus	say that again!
+C	-	Friday	so let's plan the week jarvis
+C	-	Argus	hey and also check my email…
+C	-	Friday	um stay on?
+C	-	Argus	um okay so play some music please
+C	-	Ava Rose	hey thank you argus ?
+C	-	Ava Rose	so thanks now
+C	-	Friday	never mind please
+C	-	Friday	um keep listening.
+C	-	Friday	so pardon
+C	-	Ava Rose	so thank you argus jarvis
+C	-	Argus	so yes please please
+C	-	Ava Rose	hello!
+C	-	Ava Rose	um what did you say…
+C	on	Ava Rose	hey stay on now
+C	-	Argus	um okay so play some music.
+C	-	Ava Rose	Argus, thank you jarvis.
+C	-	Ava Rose	okay thank you argus jarvis
+C	on	Argus	Argus, keep listening please
+C	-	Ava Rose	um pardon?
+C	off	Ava Rose	so switch off always on mode jarvis
+C	-	Friday	the the the the the?
+C	-	Friday	so I need a reminder for the dentist
+C	on	Argus	so keep listening!
+C	-	Ava Rose	hello
+C	off	Ava Rose	hey turn off always-on?
+C	-	Friday	um you can stop listening please
+C	on	Ava Rose	hey stay awake jarvis
+C	-	Friday	please I didn't catch that.
+C	-	Argus	hey remind me to call mum at six
+C	-	Argus	um stop listening to music jarvis
+C	-	Ava Rose	off’ hmm
+C	-	Ava Rose	um turn on always on listening
+C	off	Argus	please stop listening!
+C	-	Argus	so yes please…
+C	-	Argus	please cheers mate now
+C	-	Friday	him nope to    howé go
+C	on	Friday	stay on thanks
+C	-	Friday	okay put the PC to sleep…
+C	-	Ava Rose	!
+C	-	Argus	andİ
+C	-	Argus	put the PC to sleep?
+C	-	Ava Rose	so keep listening for the doorbell…
+C	off	Friday	please go to sleep…
+C	-	Argus	no jarvis thats𝒜 hmm' no the is yes
+C	-	Argus	go)) hmm quiet one can
+C	-	Ava Rose	so yeah yeah thanks
+C	-	Friday	um turn3.5
+C	-	Friday	Argus, the the the the the
+C	-	Friday	timer for five minutes ?
+C	-	Friday	Argus, timer for five minutes jarvis
+C	-	Argus	hey what's the weather tomorrow please
+C	-	Argus	no how off nothing
+C	-	Ava Rose	nope that's repeat
+C	on	Ava Rose	so don't stop listening jarvis
+C	on	Argus	so start listening jarvis
+C	-	Argus	so repeat that now
+C	off	Friday	okay go to sleep now
+C	-	Ava Rose	okay timer for five minutes please
+C	-	Argus	please I didn't catch that.
+C	off	Ava Rose	so stop listening jarvis
+C	-	Friday	Argus, hello thanks
+C	off	Friday	so sleep jarvis
+C	off	Friday	go to sleep please
+C	off	Friday	hey you can stop listening?
+C	-	Argus	hey hello…
+C	-	Ava Rose	um stay on!
+C	-	Friday	is need’, kitchen timer
+C	-	Friday	Argus, how about Friday instead now
+C	off	Argus	please stop listening…
+C	-	Argus	so can you add milk to the shopping list.
+C	-	Argus	hey no thanks please
+C	-	Ava Rose	hey keep listening for the doorbell?
+C	off	Friday	Argus, go to sleep jarvis
+C	-	Ava Rose	Argus, set a timer for ten minutes
+C	-	Friday	so the the the the the now
+C	-	Argus	keep- don't no timer to a him
+C	-	Ava Rose	'’ to i always that kitchen
+C	-	Ava Rose	
+C	-	Ava Rose	timer saw go
+C	-	Argus	him is
+C	-	Argus	hey how about Friday instead.
+C	-	Friday	so keep listening for the doorbell now
+C	-	Argus	Argus, thank you argus?
+C	off	Friday	okay go to sleep jarvis
+C	-	Ava Rose	and also check my email ?
+C	on	Ava Rose	so don't stop listening.
+C	-	Friday	next please
+C	-	Argus	how about Friday instead now
+C	on	Ava Rose	so start listening?
+C	-	Friday	okay timer for five minutes now
+C	-	Ava Rose	okay that's all!
+C	-	Argus	please next now
+C	-	Friday	saw thanks listening
+C	-	Ava Rose	hey pardon…
+C	-	Argus	to    i'd saw one keep what
+C	-	Ava Rose	please put the PC to sleep jarvis
+C	off	Ava Rose	so switch off always on mode thanks
+C	-	Ava Rose	42 let's
+C	-	Ava Rose	Argus, thank you argus?
+C	-	Ava Rose	so say that again…
+C	-	Friday	um remind me to call mum at six
+C	on	Friday	stay on please
+C	on	Argus	hey turn on always on listening thanks
+C	-	Friday	so hello thanks
+C	off	Ava Rose	please you can stop listening thanks
+C	off	Argus	please that's enough listening jarvis
+C	-	Friday	
+C	-	Ava Rose	okay put the PC to sleep
+C	-	Argus	um stop thanks
+C	-	Argus	um is it going to rain thanks
+C	-	Ava Rose	no thanks thanks
+C	-	Friday	so what's the weather tomorrow!
+C	-	Friday	so stop listening to music!
+C	off	Ava Rose	sleep?
+C	on	Argus	hey start listening
+C	-	Ava Rose	okay I need a reminder for the dentist…
+C	-	Argus	Argus, and that was the last time I saw him
+C	-	Friday	mm-hmm please
+C	off	Argus	so stop listening.
+C	-	Argus	a need
+C	-	Ava Rose	hey no thanks…
+C	-	Friday	please stop listening to music!
+C	on	Ava Rose	so always on mode?
+C	on	Argus	please always on mode?
+C	off	Argus	so turn off always-on ?
+C	-	Friday	Argus, how about Friday instead ?
+C	-	Argus	hey stop!
+C	-	Argus	um is it going to rain thanks
+C	-	Ava Rose	Argus, thanks now
+C	on	Ava Rose	please turn on always on listening
+C	-	Friday	please the the the the the.
+C	-	Argus	set more tomorrow? also tomorrow hold   and
+C	-	Friday	hey yes please?
+C	-	Ava Rose	what's the weather tomorrow
+C	on	Ava Rose	Argus, listen all the time?
+C	-	Argus	the the the the the thanks
+C	-	Friday	um repeat that now
+C	-	Friday	um how about Friday instead ?
+C	-	Argus	hey the the the the the ?
+C	-	Argus	okay repeat that please
+C	-	Ava Rose	
+C	-	Friday	so timer for five minutes ?
+C	-	Friday	hey can you add milk to the shopping list?
+C	-	Ava Rose	um keep listening
+C	-	Ava Rose	please keep listening for the doorbell!
+C	-	Friday	um yes please argus
+C	off	Ava Rose	so go to sleep?
+C	off	Ava Rose	okay that's enough listening.
+C	-	Ava Rose	hmm!
+C	-	Ava Rose	um set a timer for ten minutes thanks
+C	-	Ava Rose	doorbell wait to
+C	off	Friday	hey stop listening!
+C	-	Friday	me doorbell.
+C	-	Argus	sure all yes
+C	on	Friday	hey stay awake please
+C	on	Ava Rose	turn on always on listening please
+C	off	Argus	okay turn off always-on.
+C	-	Ava Rose	um put the PC to sleep please
+C	-	Friday	so cheers mate.
+C	-	Argus	yeah yeah please
+C	on	Friday	please keep listening please
+C	-	Friday	please stop listening to music now
+C	-	Ava Rose	how about Friday instead now
+C	-	Argus	okay next ?
+C	-	Friday	um thanks ?
+C	-	Argus	okay timer for five minutes ?
+C	-	Friday	okay what's the weather tomorrow now
+C	off	Ava Rose	so turn off always-on!
+C	-	Ava Rose	hey that's all ?
+C	-	Argus	so say that again ?
+C	-	Argus	Argus, and also check my email jarvis
+C	-	Argus	so put the PC to sleep!
+C	-	Ava Rose	keep listening for the doorbell!
+C	-	Ava Rose	please I didn't catch that jarvis
+C	-	Friday	so nothing else thanks
+C	off	Friday	so go to sleep ?
+C	-	Argus	please yes please…
+C	on	Friday	please keep listening?
+C	-	Ava Rose	’ the?
+C	off	Ava Rose	okay sleep…
+C	-	Ava Rose	
+C	-	Friday	Argus, okay great…
+C	-	Ava Rose	hey how about Friday instead now
+C	-	Ava Rose	hello argus
+C	-	Argus	um yeah yeah…
+C	-	Friday	um go to sleep please
+C	-	Friday	Argus, I didn't catch that
+C	off	Ava Rose	please you can stop listening jarvis
+C	-	Ava Rose	else
+C	-	Ava Rose	always-on nothing call don't
+C	-	Ava Rose	um how about Friday instead…
+C	-	Friday	to for mind’ to always how about weather
+C	on	Friday	Argus, always on mode
+C	off	Friday	okay stop listening thanks
+C	-	Argus	um what's the weather tomorrow jarvis
+C	on	Ava Rose	Argus, turn on always on listening.
+C	-	Friday	okay can you add milk to the shopping list now
+C	-	Ava Rose	okay thank you argus now
+C	-	Friday	um set a timer for ten minutes?
+C	-	Argus	Argus, thanks?
+C	-	Argus	okay say that again thanks
+C	-	Ava Rose	Argus, set a timer for ten minutes…
+C	-	Friday	please the the the the the now
+C	-	Argus	please yeah yeah?
+C	-	Argus	so set a timer for ten minutes jarvis
+C	off	Ava Rose	okay that's enough listening.
+C	-	Argus	um and also check my email ?
+C	-	Ava Rose	thank you argus!
+C	on	Ava Rose	okay always on mode…
+C	-	Ava Rose	okay can you add milk to the shopping list jarvis
+C	-	Argus	last set um actually   always-on3.5 never
+C	on	Argus	stay on jarvis
+C	-	Argus	yes please…
+C	on	Argus	hey keep listening jarvis
+C	-	Friday	so okay so play some music now
+C	-	Ava Rose	yes please.
+C	-	Friday	um keep listening for the doorbell
+C	-	Ava Rose	um nothing else thanks
+C	-	Argus	3.5   him what always-on
+C	on	Argus	okay always on mode ?
+C	-	Argus	cheers mate!
+C	-	Friday	um yes please now
+C	-	Argus	keep like always was  3.5    saw
+C	on	Ava Rose	stay awake.
+C	-	Ava Rose	um listen all the time jarvis
+C	-	Argus	okay next thanks
+C	-	Friday	é shopping
+C	on	Argus	so stay awake!
+C	-	Argus	so repeat that jarvis
+C	-	Friday	um the the the the the please
+C	-	Ava Rose	so mm-hmm now
+C	-	Argus	score always-on, always
+C	-	Friday	okay pardon
+C	-	Friday	um and also check my email.
+C	off	Ava Rose	so stop listening…
+C	-	Friday	the the the the the.
+C	-	Friday	um stop listening…
+C	on	Friday	so start listening!
+C	on	Argus	so don't stop listening ?
+C	-	Friday	um listen all the time thanks
+C	-	Ava Rose	hey I need a reminder for the dentist ?
+C	-	Friday	uh that's… lets
+C	-	Friday	hey okay so play some music…
+C	-	Ava Rose	hey the the the the the please
+C	-	Ava Rose	how"
+C	-	Friday	um no thanks thanks
+C	-	Friday	doorbell
+C	-	Ava Rose	okay what's the weather tomorrow now
+C	off	Friday	go to sleep
+C	-	Friday	Argus, timer for five minutes!
+C	-	Ava Rose	thats okay. is to' please-42
+C	-	Argus	okay let's plan the week…
+C	-	Argus	okay yeah yeah ?
+C	on	Argus	please stay on ?
+C	on	Argus	please listen all the time now
+C	off	Argus	Argus, sleep now
+C	on	Ava Rose	start listening?
+C	off	Argus	please stop listening…
+C	-	Argus	and that was the last time I saw him please
+C	-	Friday	okay keep listening for the doorbell please
+C	-	Argus	turn always actually please the always-on-
+C	-	Friday	say lets faster let's
+C	-	Friday	more listening call the
+C	-	Ava Rose	   kitchen time nope
+C	-	Ava Rose	Argus, stop listening to music…
+C	-	Ava Rose	okay never mind ?
+C	-	Argus	um never mind
+C	-	Ava Rose	so nothing else!
+C	-	Ava Rose	so repeat that.
+C	-	Friday	please and that was the last time I saw him!
+C	-	Friday	İ call   
+C	-	Friday	cheers mate.
+C	-	Ava Rose	hey I didn't catch that
+C	-	Argus	Argus, mm-hmm.
+C	-	Ava Rose	um pardon!
+C	-	Ava Rose	can you add milk to the shopping list?
+C	-	Argus	off dont
+C	-	Argus	nothing else…
+C	-	Ava Rose	so cheers mate ?
+C	-	Ava Rose	
+C	-	Argus	Argus, no thanks.
+C	-	Ava Rose	else time set weather okay set
+C	-	Friday	Argus, pardon thanks
+C	on	Ava Rose	Argus, stay on now
+C	-	Argus	all that don't
+C	-	Friday	um cheers mate ?
+C	-	Ava Rose	so what did you say
+C	off	Ava Rose	turn off always-on ?
+C	on	Argus	Argus, listen all the time!
+C	-	Ava Rose	keep listening for the doorbell please
+C	-	Friday	Argus, set a timer for ten minutes…
+C	on	Argus	so stay on now
+C	-	Friday	okay thanks now
+C	-	Friday	um yeah yeah
+C	-	Ava Rose	so stop…
+C	-	Ava Rose	okay never mind ?
+C	-	Friday	is it going to rain
+C	-	Friday	please what did you say please
+C	-	Ava Rose	Argus, that's all!
+C	-	Friday	please next?
+C	-	Argus	hey nothing else
+C	-	Friday	call
+C	-	Friday	saw
+C	-	Friday	that mum i
+C	-	Argus	
+C	-	Friday	so thanks now
+C	-	Ava Rose	please and also check my email please
+C	-	Argus	Argus, nothing else ?
+C	on	Argus	Argus, start listening?
+C	-	Argus	Argus, what did you say now
+C	-	Friday	okay okay great ?
+C	-	Friday	please never mind?
+C	-	Argus	Argus, put the PC to sleep ?
+C	off	Friday	Argus, that's enough listening
+C	off	Argus	okay sleep thanks
+C	-	Ava Rose	hey mm-hmm?
+C	-	Argus	please next.
+C	-	Friday	42 nothing that i actually ten what's
+C	off	Argus	okay you can stop listening…
+C	off	Ava Rose	Argus, you can stop listening?
+C	on	Friday	start listening…
+C	off	Argus	so go to sleep.
+C	-	Friday	please what's the weather tomorrow!
+C	-	Ava Rose	what did you say
+C	-	Ava Rose	um stop listening thanks
+C	-	Friday	a!
+C	-	Argus	what's the weather tomorrow please
+C	-	Argus	Argus, cheers mate
+C	-	Argus	hey pardon ?
+C	-	Friday	please is it going to rain thanks
+C	-	Argus	Argus, okay great?
+C	on	Ava Rose	hey stay on thanks
+C	on	Ava Rose	start listening now
+C	on	Argus	hey always on mode please
+C	-	Argus	um go to sleep
+C	-	Argus	else’ call on the’
+C	-	Ava Rose	please say that again now
+C	-	Friday	so what's the weather tomorrow thanks
+C	-	Argus	um keep listening please
+C	-	Ava Rose	Argus, is it going to rain thanks
+C	-	Ava Rose	hey that's all jarvis
+C	-	Ava Rose	so and also check my email jarvis
+C	-	Argus	Argus, what's the weather tomorrow ?
+C	-	Friday	the nothing let's   else and no thanks
+C	-	Ava Rose	please remind me to call mum at six!
+C	off	Argus	please go to sleep ?
+C	on	Friday	hey don't stop listening!
+C	off	Friday	okay sleep jarvis
+C	-	Argus	hello thanks
+C	-	Friday	Argus, thanks please
+C	-	Friday	Argus, stop listening to music please
+C	on	Ava Rose	hey stay awake…
+C	off	Ava Rose	so turn off always-on
+C	on	Friday	keep listening thanks
+C	-	Ava Rose	okay let's plan the week please
+C	-	Argus	hey timer for five minutes ?
+C	off	Friday	so go to sleep.
+C	-	Friday	hey and also check my email?
+C	-	Argus	) hmm3.5! remind mode shopping repeat faster nothing
+C	-	Ava Rose	the
+C	-	Argus	hey cheers mate ?
+C	off	Friday	hey turn off always-on jarvis
+C	off	Friday	hey turn off always-on ?
+C	-	Ava Rose	so thank you jarvis.
+C	-	Ava Rose	okay okay great.

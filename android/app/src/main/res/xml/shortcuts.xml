@@ -1,0 +1,68 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ask"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask_short"
+        android:shortcutLongLabel="@string/shortcut_ask_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="dev.jarvis.app.action.LISTEN"
+            android:targetPackage="dev.jarvis.app"
+            android:targetClass="dev.jarvis.app.AssistActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="lights_off"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_lights_off"
+        android:shortcutShortLabel="@string/shortcut_lights_off_short"
+        android:shortcutLongLabel="@string/shortcut_lights_off_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <!-- Sent to the PC at once; the sheet shows the answer and closes by itself. -->
+        <intent
+            android:action="dev.jarvis.app.action.SAY"
+            android:targetPackage="dev.jarvis.app"
+            android:targetClass="dev.jarvis.app.AssistActivity">
+            <extra android:name="say" android:value="lights_off" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="lights_on"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_lights_on"
+        android:shortcutShortLabel="@string/shortcut_lights_on_short"
+        android:shortcutLongLabel="@string/shortcut_lights_on_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <!-- Sent to the PC at once; the sheet shows the answer and closes by itself. -->
+        <intent
+            android:action="dev.jarvis.app.action.SAY"
+            android:targetPackage="dev.jarvis.app"
+            android:targetClass="dev.jarvis.app.AssistActivity">
+            <extra android:name="say" android:value="lights_on" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="parking"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_parking"
+        android:shortcutShortLabel="@string/shortcut_parking_short"
+        android:shortcutLongLabel="@string/shortcut_parking_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="dev.jarvis.app.action.SAVE_PARKING"
+            android:targetPackage="dev.jarvis.app"
+            android:targetClass="dev.jarvis.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="lists"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_lists"
+        android:shortcutShortLabel="@string/shortcut_lists_short"
+        android:shortcutLongLabel="@string/shortcut_lists_long"
+        android:shortcutDisabledMessage="@string/shortcut_disabled">
+        <intent
+            android:action="dev.jarvis.app.action.OPEN_LISTS"
+            android:targetPackage="dev.jarvis.app"
+            android:targetClass="dev.jarvis.app.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,394 @@
+/* ───────── Money (dashboard/Money.tsx) ───────── */
+.money__month {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.money__month h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 560;
+  min-width: 156px;
+  margin: 0 4px;
+}
+.money__totals {
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.money__totals .num {
+  color: var(--text);
+}
+.money__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 32px 48px;
+  align-items: start;
+}
+.money__col {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+/* Sections in a column are divided by a hairline, not boxed. */
+.money__col > .act-card + .act-card {
+  padding-top: 24px;
+  border-top: 1px solid var(--hairline);
+}
+@media (max-width: 1080px) {
+  .money__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .money__grid > .money__ledger {
+    padding-top: 24px;
+    border-top: 1px solid var(--hairline);
+  }
+}
+.money__dim {
+  color: var(--text-quiet);
+  font-size: 12.5px;
+}
+.money__flags {
+  margin-bottom: 32px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.money__flags h2 {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 560;
+  color: var(--text);
+  margin: 0 0 4px;
+}
+.money__flags ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.money__flags li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  color: var(--text);
+}
+.money__flags li > svg {
+  color: var(--warm);
+  flex: none;
+}
+.money__flag-text {
+  flex: 1;
+  min-width: 0;
+}
+.money__bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.money__bars li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 84px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+}
+.money__bars li > .num {
+  text-align: right;
+}
+.money__bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.money__bar {
+  height: 3px;
+  border-radius: 0;
+  background: var(--hairline);
+  overflow: hidden;
+}
+.money__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  opacity: 0.75;
+}
+/* Budgets: the bars of "By category", warm from 80%, red past the limit. */
+.money__budgets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+/* Name, amount and actions on one line; the bar under them, full width. */
+.money__budgets li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  font-size: 13.5px;
+}
+.money__budgets .money__bar {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.money__budgets li.is-near .money__bar > span {
+  background: var(--warm);
+  opacity: 0.85;
+}
+.money__budgets li.is-over .money__bar > span {
+  background: var(--danger);
+  opacity: 0.85;
+}
+.money__budgets li.is-over .money__budget-amt {
+  color: var(--danger);
+}
+.money__budget-amt {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.money__budget-actions {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--text-quiet);
+}
+.money__budget-edit {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.money__budget-edit .text-input {
+  width: 72px;
+}
+.money__budget-edit input {
+  height: 28px;
+  font-size: 12.5px;
+}
+.money__budget-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.money__budget-add .select {
+  min-width: 0;
+}
+.money__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.money__table th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-quiet);
+  font-size: 12.5px;
+  padding: 0 8px 8px;
+}
+.money__table :is(th, td):first-child {
+  padding-left: 0;
+}
+.money__table td {
+  padding: 8px;
+  border-top: 1px solid var(--hairline);
+  vertical-align: middle;
+}
+.money__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.money__tx td:first-child {
+  white-space: nowrap;
+}
+.money__tx {
+  table-layout: fixed;
+}
+.money__tx th:nth-child(1) {
+  width: 52px;
+}
+.money__tx th:nth-child(3) {
+  width: 138px;
+}
+.money__tx th:nth-child(4) {
+  width: 92px;
+}
+.money__tx th:nth-child(5) {
+  width: 62px;
+}
+.money__tx .select {
+  width: 100%;
+  min-width: 0;
+}
+.money__mapping .select {
+  min-width: 0;
+}
+.money__tx select {
+  width: 100%;
+  height: 28px;
+  font-size: 12px;
+}
+.money__tx tr.is-busy {
+  opacity: 0.5;
+}
+/* A flagged charge: a warm bar in the margin, left of the date. */
+.money__tx tr.is-flagged td:first-child {
+  box-shadow: -10px 0 0 -8px var(--warm);
+}
+.money__merchant {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.money__sub {
+  display: block;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+.money__sub:empty {
+  display: none;
+}
+.money__in {
+  color: var(--success);
+}
+.money__actions {
+  white-space: nowrap;
+  text-align: right;
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease);
+}
+.money__tx tr:hover .money__actions,
+.money__tx tr:focus-within .money__actions {
+  opacity: 1;
+}
+.money__mapping {
+  position: absolute;
+  right: 0;
+  top: 40px;
+  z-index: 5;
+  width: 300px;
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  display: grid;
+  gap: 8px;
+}
+.money__mapping label {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.money__mapping p {
+  margin: 0;
+  font-size: 13px;
+}
+/* The row asked about: its words, then the amount as the file has it (with its sign) and the day. */
+.money__sign-row {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-block: 1px solid var(--hairline);
+}
+.money__sign-row span:first-child {
+  overflow-wrap: anywhere;
+}
+.money__sign-row span:last-child {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.money__mapping-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.money .page__actions {
+  position: relative;
+}
+/* Settings → My details */
+.money-field {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}
+.money-field__actions {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+
+/* Add expense / Add bill: one line of fields under the page head (no card). */
+.money__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+.money__add input:not([type="checkbox"]) {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+.money__add input:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.35);
+  outline-offset: 1px;
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+.money__add-amount {
+  width: 96px;
+}
+.money__add-name {
+  flex: 1 1 180px;
+  max-width: 260px;
+}
+.money__add-day {
+  width: 56px;
+}
+.money__add-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.money__add input[type="date"] {
+  color-scheme: dark;
+}
+
+/* Transactions: the filter sits at the right of the heading. */
+.money__ledger .act-card__head {
+  justify-content: flex-start;
+}
+.money__filter {
+  margin-left: auto;
+  max-width: 220px;
+  height: 30px;
+}

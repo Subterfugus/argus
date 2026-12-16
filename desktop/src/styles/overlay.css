@@ -1,0 +1,348 @@
+.overlay-root {
+  padding: 24px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100%;
+}
+
+/* Browser preview: stand-in desktop so the transparent overlay can be judged. */
+body.is-overlay.is-browser {
+  background:
+    radial-gradient(1200px 700px at 20% 10%, #2a3a52 0%, transparent 60%),
+    radial-gradient(900px 600px at 85% 80%, #3b2f45 0%, transparent 60%),
+    linear-gradient(160deg, #1b2230, #121620 60%, #191a24);
+}
+body.is-overlay.is-browser .overlay-root {
+  padding-top: 72px;
+}
+
+.overlay {
+  position: relative;
+  width: 640px;
+  max-width: 100%;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-2) 98%, transparent);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 22px 48px -16px rgba(0, 0, 0, 0.75), 0 6px 16px -6px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  animation: overlay-in 200ms var(--ease);
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.overlay.is-voice {
+  border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+.overlay__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 72px;
+  padding: 10px 12px 10px 14px;
+}
+.overlay__orb {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.overlay__orb .orb {
+  margin: -16px;
+  transition: transform 220ms var(--ease);
+}
+.overlay__orb {
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.overlay__orb:disabled {
+  cursor: default;
+}
+.overlay__orb:not(:disabled):hover .orb {
+  transform: scale(1.04);
+}
+.overlay__orb:not(:disabled):active .orb {
+  transform: scale(0.97);
+}
+/* Always-on listening: a hairline ring round the sphere (as on Home), drawn round while the sphere is held. */
+.overlay__orb {
+  position: relative;
+}
+.overlay__ring {
+  position: absolute;
+  inset: 0;
+  width: 56px;
+  height: 56px;
+  overflow: visible;
+  pointer-events: none;
+}
+.overlay__ring-always,
+.overlay__ring-hold {
+  fill: none;
+  stroke: var(--orb, var(--accent));
+  stroke-width: 1;
+  stroke-dasharray: 360;
+  stroke-dashoffset: 360;
+  opacity: 0;
+}
+.overlay__orb.is-always .overlay__ring-always {
+  stroke-dashoffset: 0;
+  opacity: 0.55;
+}
+.overlay__orb.is-holding .overlay__ring-hold {
+  opacity: 0.9;
+  animation: overlay-hold-draw 580ms linear 120ms both;
+}
+.overlay__orb.is-always.is-holding .overlay__ring-always {
+  opacity: 0;
+}
+.overlay__orb.is-always.is-holding .overlay__ring-hold {
+  animation-name: overlay-hold-erase;
+}
+@keyframes overlay-hold-draw {
+  from {
+    stroke-dashoffset: 360;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes overlay-hold-erase {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -360;
+  }
+}
+.overlay__input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.overlay__input textarea {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  resize: none;
+  outline: none;
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  padding: 0;
+  color: var(--text);
+  max-height: 120px;
+}
+.overlay__input textarea::placeholder {
+  color: var(--text-quiet);
+}
+.overlay__input textarea.is-hidden {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.overlay__input textarea:disabled {
+  opacity: 0.5;
+}
+.overlay__transcript {
+  font-size: 18px;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.overlay__transcript .is-partial {
+  color: var(--text-dim);
+}
+.overlay__listening {
+  color: var(--accent);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+.overlay__actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.overlay__actions .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r);
+}
+.overlay__send {
+  background: var(--accent) !important;
+  color: var(--on-accent) !important;
+  animation: chip-in var(--d-fast) var(--ease);
+}
+.overlay__stop {
+  color: var(--text) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.overlay__body {
+  display: grid;
+  gap: 14px;
+  padding: 4px 20px 16px 82px;
+  max-height: 520px;
+  overflow-y: auto;
+  border-top: 1px solid var(--hairline);
+  padding-top: 16px;
+}
+.overlay__exchange {
+  display: grid;
+  gap: 12px;
+}
+.overlay__you {
+  color: var(--text-dim);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.overlay__reply {
+  display: grid;
+  gap: 10px;
+  animation: msg-in var(--d-med) var(--ease);
+}
+.overlay__reply .md {
+  font-size: 15px;
+}
+
+.overlay__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 38px;
+  padding: 0 12px 0 20px;
+  border-top: 1px solid var(--hairline);
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+.overlay__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+.overlay__state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-quiet);
+  flex: none;
+}
+.overlay__state.is-idle .overlay__state-dot {
+  background: var(--success);
+}
+.overlay__state.is-listening .overlay__state-dot,
+.overlay__state.is-transcribing .overlay__state-dot,
+.overlay__state.is-thinking .overlay__state-dot,
+.overlay__state.is-speaking .overlay__state-dot {
+  background: var(--accent);
+  animation: breathe 1.2s ease-in-out infinite;
+}
+.overlay__state.is-problem {
+  color: var(--warm);
+}
+.overlay__state.is-problem .overlay__state-dot {
+  background: var(--warm);
+}
+.overlay__model {
+  color: var(--text-quiet);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overlay__hints {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+/* Small outlined buttons: New chat, Dashboard, Close. */
+.overlay__hint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  color: var(--text-dim);
+}
+.overlay__hint-btn {
+  border: 1px solid var(--hairline-strong);
+}
+.overlay__hint-btn:hover {
+  color: var(--text);
+  border-color: var(--line-control);
+  background: rgba(255, 255, 255, 0.05);
+}
+.overlay__foot .kbd {
+  height: 18px;
+  min-width: 18px;
+  font-size: 10.5px;
+}
+.overlay .confirm {
+  margin-left: -4px;
+}
+.overlay__state-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overlay__foot .core-actions .btn {
+  height: 26px;
+  font-size: 12px;
+}
+/* Core can't start: its buttons (Restore newest backup, Try again, Open logs) take a row of their own under the
+   status, which otherwise was cut to "Argus's d…". The window grows to fit. */
+.overlay__foot:has(.core-actions) {
+  flex-wrap: wrap;
+  height: auto;
+  row-gap: 4px;
+  padding-top: 9px;
+  padding-bottom: 7px;
+}
+.overlay__foot:has(.core-actions) .overlay__state {
+  flex-basis: 100%;
+}
+.overlay__foot:has(.core-actions) .overlay__hints {
+  margin-left: auto;
+}
+
+/* Files pasted or dropped into the popup, under the input. */
+.overlay .overlay__files {
+  margin: -4px 0 0;
+  padding: 0 20px 12px 82px;
+}
+.overlay .drop-veil {
+  inset: 6px;
+}
+
+/* Errors and notes in the popup itself (the dashboard's corner toasts don't fit this window). */
+.toasts--inline {
+  position: static;
+  width: auto;
+  padding: 0 20px 12px 82px;
+  pointer-events: auto;
+}
+.toasts--inline .toast {
+  padding: 8px 8px 8px 12px;
+  box-shadow: none;
+  font-size: 13px;
+}
+.toasts--inline .toast__body {
+  font-size: 12px;
+}

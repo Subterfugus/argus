@@ -1,0 +1,42 @@
+/* ───────── The back pages, in Home's world ─────────
+   Every surface behind Home (Conversations, Activity, Memory, Coding, Devices, Settings) is derived from the
+   active scene's void and tinted a little with its accent, so the app reads as one product in every theme.
+   Nothing here decorates: no haze, dial, ruler or glow; pages sit on the void and are divided by hairlines.
+   Scoped to the dashboard window (and the dialogs it opens); the popup keeps its own look. */
+
+body:not(.is-overlay) {
+  --tint: var(--accent-rgb);
+  --halo: var(--orb-rgb, var(--accent-rgb));
+  --bg: color-mix(in srgb, rgb(var(--tint)) 3%, var(--scene-void));
+  --surface: color-mix(in srgb, rgb(var(--tint)) 5%, var(--scene-void));
+  --surface-2: color-mix(in srgb, rgb(var(--tint)) 8.5%, var(--scene-void));
+  --elevated: color-mix(in srgb, rgb(var(--tint)) 11%, var(--scene-void));
+  --hairline: rgba(var(--tint), 0.1);
+  --hairline-strong: rgba(var(--tint), 0.17);
+  --glass: color-mix(in srgb, rgb(var(--tint)) 4%, transparent);
+  --glass-edge: none;
+}
+
+.dash {
+  background: var(--scene-void);
+}
+
+/* ── rail and main pane: one plane on the void; the theme's own backdrop is the only light ── */
+.shell:not(.shell--home) .rail {
+  background: transparent;
+  border-right-color: var(--hairline);
+}
+.shell:not(.shell--home) .main {
+  background: var(--scene-backdrop), var(--scene-void);
+}
+.shell:not(.shell--home) .main__view {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── side lists (chats, settings sections): the same plane, split off by a hairline ── */
+.shell:not(.shell--home) .chat__list,
+.shell:not(.shell--home) .settings__nav {
+  background: transparent;
+  border-right-color: var(--hairline);
+}

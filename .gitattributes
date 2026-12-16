@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.ttf binary
+*.woff2 binary
+*.ico binary
+*.icns binary
+*.jar binary
+
+# Left out of the public copy (git archive; see info.md, The public repo)
+info.md export-ignore
+CLAUDE.md export-ignore

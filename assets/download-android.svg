@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="56" viewBox="0 0 232 56" role="img" aria-label="Get the Android app">
+  <rect width="232" height="56" rx="14" fill="#171A1F"/>
+  <rect x="0.5" y="0.5" width="231" height="55" rx="13.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.14"/>
+  <g transform="translate(22 16)" fill="#8BD3A8">
+    <path d="M3 10.5a9 9 0 0 1 18 0z"/>
+    <circle cx="8" cy="7" r="1.1" fill="#171A1F"/>
+    <circle cx="16" cy="7" r="1.1" fill="#171A1F"/>
+    <path d="M5.2 2.2 3.6 0M18.8 2.2 20.4 0" stroke="#8BD3A8" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="3" y="12" width="18" height="12" rx="2.5"/>
+  </g>
+  <text x="58" y="25" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="11.5" fill="#A1A7AF" letter-spacing="0.4">GET THE APP FOR</text>
+  <text x="58" y="42" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#ECEEF1">Android 12+</text>
+</svg>

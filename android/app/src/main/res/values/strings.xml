@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Argus</string>
+    <string name="assist_label">Ask Argus</string>
+    <string name="tile_label">Ask Argus</string>
+    <string name="share_label">Argus</string>
+    <string name="shortcut_ask_short">Talk</string>
+    <string name="shortcut_ask_long">Talk to Argus</string>
+    <string name="shortcut_lights_off_short">Lights off</string>
+    <string name="shortcut_lights_off_long">Turn the lights off</string>
+    <string name="shortcut_lights_on_short">Lights on</string>
+    <string name="shortcut_lights_on_long">Turn the lights on</string>
+    <string name="shortcut_lists_short">Lists</string>
+    <string name="shortcut_lists_long">Open your lists</string>
+    <string name="shortcut_parking_short">Parked here</string>
+    <string name="shortcut_parking_long">Save where you parked</string>
+    <string name="parking_tile_label">Parked here</string>
+    <string name="shortcut_disabled">Argus is unavailable</string>
+    <string name="notification_listener_label">Argus notification summaries</string>
+    <string name="recognizer_label">Argus speech</string>
+    <string name="widget_label">Argus</string>
+    <string name="widget_description">What\'s next, the mic, and a quick list add</string>
+    <string name="widget_add">Add to a list</string>
+    <string name="widget_mic">Talk to Argus</string>
+    <!-- The widget before its first update, and its preview in the launcher's picker and Add dialog. -->
+    <string name="widget_nothing">Nothing coming up</string>
+</resources>

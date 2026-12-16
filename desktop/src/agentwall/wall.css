@@ -1,0 +1,705 @@
+/* Agent wall window. Same tokens as the app (styles/tokens.css); sizes in rem so the wall reads the same from
+   across the room on a 1080p and a 1440p monitor. No infinite animations: the wall stays up for hours.
+
+   The look: split panes, edge to edge, like the editor and terminal the agents work in. Panes are divided by
+   single lines, never boxed; the only fills are a pane's title strip and the green and red of a diff. Colour
+   means something everywhere it appears: the accent is "working", green and red are added and removed (or passed
+   and failed), and the syntax colouring stays quiet so the diff is what you see. */
+
+:root {
+  /* 14px at 1920 wide, up to 18px on wider screens. */
+  font-size: clamp(13px, 0.73vw, 18px);
+  /* Words in a serif, machine text in a mono; no sans on the wall. */
+  --font-ui: "Newsreader Variable", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --accent-rgb: 143, 211, 255;
+  --line: var(--hairline-strong);
+  --pad: 1.25rem;
+  --code-text: #cdd2d9;
+  --code-strong: #f1f3f5;
+  --code-warm: #e3c08f;
+  /* "Working" and "Running" are always this blue, whatever the orb colour: a crimson, rose, ember or aurora accent
+     would read as failed, removed or passed here. The orb colour is kept for the focus ring and selection. */
+  --live: #8fd3ff;
+  --code-fn: color-mix(in srgb, var(--live) 72%, var(--code-text));
+  --code-com: #7c838d;
+  --add-bg: rgba(139, 211, 168, 0.1);
+  --del-bg: rgba(242, 139, 130, 0.1);
+  /* Family hues: the panes of one family (a session and its subagents, a thread and the threads it delegated to)
+     share one, as a thin top edge and on their pane numbers. Only families of two or more panes get one; a lone
+     agent stays neutral. Picked away from the working blue, the added green and the removed red, and all above
+     7:1 on the title strip. */
+  --fam-1: #e2ab5f;
+  --fam-2: #ae9ff6;
+  --fam-3: #dd92d6;
+  --fam-4: #d4cc6a;
+  --fam-5: #a9c66a;
+  --fam-6: #ee93b4;
+}
+
+body.is-agentwall {
+  font-size: 1.08rem;
+  font-variant-numeric: lining-nums;
+}
+::selection {
+  background: rgba(var(--accent-rgb), 0.3);
+}
+
+.aw {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+/* ── top bar ── */
+.aw-bar {
+  flex: none;
+  height: 3.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.55rem 0 var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+.aw-bar--movable {
+  cursor: grab;
+}
+.aw-bar--movable:active {
+  cursor: grabbing;
+}
+.aw-bar__title {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  min-width: 0;
+}
+.aw-bar__name {
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+.aw-bar__count {
+  color: var(--text-quiet);
+  font-size: 1.05rem;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.aw-bar__conn {
+  color: var(--warm);
+  font-size: 1.05rem;
+}
+.aw-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.aw-icon,
+.aw-back {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: background var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
+}
+.aw-icon {
+  width: 2.2rem;
+  height: 2.2rem;
+  display: grid;
+  place-items: center;
+}
+.aw-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: -0.45rem;
+  padding: 0.3rem 0.65rem 0.3rem 0.3rem;
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.aw-icon:hover,
+.aw-back:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.aw-icon:active,
+.aw-back:active {
+  background: var(--elevated);
+}
+.aw-icon:focus-visible,
+.aw-back:focus-visible,
+.aw-button:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.7);
+  outline-offset: 1px;
+}
+
+/* ── panes ── */
+.aw-grid,
+.aw-zoom {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.aw-row {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+}
+.aw-row + .aw-row {
+  border-top: 1px solid var(--line);
+}
+.aw-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  animation: aw-fade var(--d-med) var(--ease) both;
+}
+.aw-slot + .aw-slot {
+  border-left: 1px solid var(--line);
+}
+.aw-slot--leaving {
+  animation: aw-out 280ms var(--ease) both;
+  pointer-events: none;
+}
+.aw-zoom {
+  animation: aw-fade var(--d-fast) var(--ease) both;
+}
+@keyframes aw-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes aw-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.aw-tile {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  contain: layout paint;
+  container: tile / size;
+}
+.aw-tile--expanded {
+  cursor: default;
+}
+.aw-tile:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.7);
+  outline-offset: -2px;
+}
+
+/* The title strip: what it is, who and where, what it is doing right now. */
+.aw-tile__head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  padding: 0.8rem var(--pad) 0.75rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  transition: background var(--d-fast) var(--ease);
+}
+.aw-tile[role="button"]:hover .aw-tile__head {
+  background: var(--surface-2);
+}
+.aw-tile__top {
+  display: flex;
+  align-items: baseline;
+  gap: 1.2rem;
+}
+.aw-tile__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-tile:not(.aw-tile--working) .aw-tile__title {
+  color: var(--text-dim);
+}
+.aw-state {
+  flex: none;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.aw-tile--working .aw-state {
+  color: var(--live);
+}
+.aw-tile--finished .aw-state {
+  color: var(--success);
+}
+.aw-tile--failed .aw-state {
+  color: var(--danger);
+}
+.aw-ago {
+  margin-left: 0.6rem;
+  font-weight: 400;
+  color: var(--text-quiet);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.aw-tile__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 1.1rem;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 1rem;
+  color: var(--text-quiet);
+}
+.aw-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  overflow: hidden;
+}
+.aw-where__project {
+  flex: none;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.aw-where__branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+}
+/* Who it is, the same slots in the same order on every pane: sign-in · model · project and branch · parent. */
+.aw-ids {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  overflow: hidden;
+}
+.aw-id {
+  flex: none;
+  white-space: nowrap;
+}
+.aw-id + .aw-id::before {
+  content: "·";
+  margin: 0 0.6rem;
+  color: var(--text-quiet);
+}
+/* project and branch are a flex row of their own: its gap already follows the dot */
+.aw-id.aw-where::before {
+  margin-right: 0.05rem;
+}
+.aw-id--who {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.aw-id--rel {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-ref {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+/* Pane numbers (1–9 opens that pane) and family hues. */
+.aw-num {
+  flex: none;
+  align-self: baseline;
+  min-width: 1.1ch;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-quiet);
+}
+.aw-fam-1 { --fam: var(--fam-1); }
+.aw-fam-2 { --fam: var(--fam-2); }
+.aw-fam-3 { --fam: var(--fam-3); }
+.aw-fam-4 { --fam: var(--fam-4); }
+.aw-fam-5 { --fam: var(--fam-5); }
+.aw-fam-6 { --fam: var(--fam-6); }
+.aw-tile--fam .aw-tile__head {
+  box-shadow: inset 0 3px 0 var(--fam);
+}
+.aw-tile--fam .aw-num,
+.aw-ref[class*="aw-fam-"] {
+  color: var(--fam);
+}
+.aw-stat {
+  flex: none;
+}
+.aw-counts {
+  display: inline-flex;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+}
+.aw-plus {
+  color: var(--success);
+}
+.aw-minus {
+  color: var(--danger);
+}
+.aw-tile__now {
+  font-size: 1.12rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-tile:not(.aw-tile--working) .aw-tile__now {
+  color: var(--text-dim);
+}
+
+/* ── the edits ── */
+.aw-tile__body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8rem), transparent);
+}
+.aw-tile--finished .aw-tile__body,
+.aw-tile--stopped .aw-tile__body {
+  opacity: 0.7;
+}
+.aw-tile--expanded .aw-tile__body {
+  overflow: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+.aw-tile--expanded .aw-code,
+.aw-tile--expanded .aw-cmd__line,
+.aw-tile--expanded .aw-cmd__out {
+  user-select: text;
+  cursor: text;
+}
+.aw-hunk + .aw-hunk {
+  border-top: 1px solid var(--hairline);
+}
+/* Another edit to the same file: a dashed line where the file skips ahead, no second file name. */
+.aw-hunk + .aw-hunk--more {
+  border-top-style: dashed;
+  padding-top: 0.45rem;
+}
+.aw-hunk__file {
+  display: flex;
+  align-items: baseline;
+  padding: 0.45rem var(--pad) 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  white-space: nowrap;
+  color: var(--text-quiet);
+}
+.aw-hunk__dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+.aw-hunk__name {
+  flex: none;
+  color: var(--text);
+}
+.aw-hunk__new {
+  flex: none;
+  margin-left: 0.9rem;
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--success);
+}
+.aw-hunk__file .aw-counts {
+  flex: none;
+  margin-left: auto;
+  padding-left: 1rem;
+}
+.aw-code {
+  padding-bottom: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.62;
+  color: var(--code-text);
+}
+.aw-line {
+  display: flex;
+  min-width: 0;
+}
+.aw-line--add {
+  background: var(--add-bg);
+}
+.aw-line--del {
+  background: var(--del-bg);
+}
+.aw-line--ctx .aw-line__text {
+  opacity: 0.8;
+}
+.aw-line__no {
+  flex: none;
+  width: calc(var(--pad) + 2.4em);
+  padding-right: 0.8em;
+  text-align: right;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.aw-line__mark {
+  flex: none;
+  width: 1.3em;
+}
+.aw-line--add .aw-line__mark {
+  color: var(--success);
+}
+.aw-line--del .aw-line__mark {
+  color: var(--danger);
+}
+.aw-line__text {
+  flex: 1;
+  min-width: 0;
+  padding-right: var(--pad);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-line--more {
+  padding-left: calc(var(--pad) + 3.7em);
+  color: var(--text-quiet);
+  font-family: var(--font-ui);
+  font-size: 0.98rem;
+}
+/* Syntax: weight for keywords, one warm tone for literals, the accent for what is being called or defined. */
+.hl-kw,
+.hl-tag {
+  color: var(--code-strong);
+  font-weight: 600;
+}
+.hl-str,
+.hl-num {
+  color: var(--code-warm);
+}
+.hl-com {
+  color: var(--code-com);
+  font-style: italic;
+}
+.hl-fn,
+.hl-attr {
+  color: var(--code-fn);
+}
+
+/* ── the terminal: the latest command, its status, the tail of its output ── */
+.aw-term {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.7rem var(--pad) 0.8rem;
+  border-top: 1px solid var(--hairline);
+}
+.aw-cmd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 0;
+}
+.aw-cmd__head {
+  display: flex;
+  align-items: baseline;
+  gap: 1.2rem;
+  min-width: 0;
+}
+.aw-cmd__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.12rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-cmd__status {
+  flex: none;
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.aw-cmd--running .aw-cmd__status {
+  color: var(--live);
+}
+.aw-cmd--ok .aw-cmd__status {
+  color: var(--success);
+}
+.aw-cmd--failed .aw-cmd__status {
+  color: var(--danger);
+}
+.aw-cmd__line,
+.aw-cmd__out {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+.aw-cmd__line {
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-prompt {
+  margin-right: 0.7em;
+  color: var(--text-faint);
+}
+.aw-cmd__out {
+  /* Shrinks to what fits and keeps the newest lines: flex-end clips from the top. */
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  margin: 0;
+  padding-left: 1.3em;
+  color: var(--text-quiet);
+}
+.aw-cmd__out > div {
+  flex: none;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-older {
+  display: flex;
+  align-items: baseline;
+  gap: 1.2rem;
+  min-width: 0;
+  font-size: 1.02rem;
+  color: var(--text-quiet);
+}
+.aw-older__text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aw-older__code {
+  flex: none;
+  color: var(--danger);
+}
+.aw-term__none {
+  color: var(--text-quiet);
+}
+
+/* A pane with no edits to show is its agent's terminal: the output takes the room the diff would have. */
+.aw-tile--noedits .aw-term {
+  flex: 1;
+  min-height: 0;
+  border-top: 0;
+  overflow: hidden;
+}
+.aw-tile--noedits .aw-cmd {
+  flex: 0 1 auto;
+}
+.aw-tile--noedits .aw-cmd__out {
+  color: var(--text-dim);
+}
+.aw-tile--noedits .aw-older {
+  flex: none;
+}
+.aw-tile--expanded .aw-term {
+  max-height: 45%;
+}
+.aw-tile--expanded.aw-tile--noedits .aw-term {
+  max-height: none;
+}
+
+/* Short panes (three rows, small screens): the diff matters most, so the command keeps its status line and the
+   last two lines of output, and the byline and older commands give way. */
+@container tile (max-height: 26rem) {
+  .aw-tile:not(.aw-tile--noedits) .aw-cmd__line,
+  .aw-tile:not(.aw-tile--noedits) .aw-older {
+    display: none;
+  }
+  .aw-tile:not(.aw-tile--noedits) .aw-cmd__out {
+    max-height: calc(2 * 1.55em);
+  }
+  .aw-tile__head {
+    padding-block: 0.6rem 0.55rem;
+    gap: 0.12rem;
+  }
+  .aw-term {
+    padding-block: 0.5rem 0.6rem;
+  }
+}
+
+/* ── empty and other states ── */
+.aw-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 2rem 2rem 8vh;
+  text-align: center;
+}
+.aw-empty--error {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+}
+.aw-empty h1 {
+  margin: 0;
+  font-size: 2.3rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.aw-empty p {
+  margin: 0;
+  text-wrap: balance;
+  max-width: 36rem;
+  color: var(--text-dim);
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.aw-empty .aw-empty__hint {
+  margin-top: 1rem;
+  color: var(--text-quiet);
+  font-size: 1.05rem;
+}
+.aw-button {
+  margin-top: 1rem;
+  padding: 0.55rem 1.3rem;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.aw-button:hover {
+  background: var(--elevated);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-slot,
+  .aw-slot--leaving,
+  .aw-zoom {
+    animation: none;
+  }
+}

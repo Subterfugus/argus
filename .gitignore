@@ -1,0 +1,34 @@
+node_modules/
+dist/
+build/
+target/
+*.log
+.env
+.env.*
+# Android
+android/.gradle/
+android/local.properties
+android/**/build/
+android/.idea/
+android/dev/shots/
+*.keystore
+*.jks
+# Tauri
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/resources/core/
+# models are downloaded at runtime
+models/
+.DS_Store
+desktop/src-tauri/resources/android/Argus.apk
+desktop/src-tauri/resources/android/apk.json
+
+# Agent worktrees made by Claude Code
+.claude/worktrees/
+core/test-results.xml
+
+# Kotlin compiler daemon session files
+android/.kotlin/
+
+# Private working notes (never committed; see CLAUDE.md)
+info.private.md

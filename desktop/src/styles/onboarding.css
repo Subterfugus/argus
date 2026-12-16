@@ -1,0 +1,635 @@
+.dash--onboarding {
+  background: var(--bg);
+}
+.onb {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 38px;
+}
+.onb__stage {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 32px 32px;
+}
+.onb__orb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-top: 4px;
+  transition: margin var(--d-slow) var(--ease);
+}
+.onb__orb--welcome,
+.onb__orb--done {
+  margin-top: 6vh;
+}
+.onb__card {
+  width: min(640px, 100%);
+  display: grid;
+  gap: 20px;
+}
+.onb__card.enter-fwd {
+  animation: onb-fwd 360ms var(--ease);
+}
+.onb__card.enter-back {
+  animation: onb-back 360ms var(--ease);
+}
+@keyframes onb-fwd {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes onb-back {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+.onb__head {
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+/* "Optional" over a step's title: plain words, no badge. */
+.onb__optional {
+  color: var(--text-quiet);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.onb__head h1 {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.onb__head p {
+  color: var(--text-dim);
+  line-height: 1.65;
+  max-width: 54ch;
+  margin: 0 auto;
+}
+
+.onb__welcome {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 18px;
+  margin-top: -8px;
+}
+.onb__display {
+  font-family: var(--font-serif);
+  font-size: 46px;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.onb__lede {
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1.65;
+  max-width: 44ch;
+  margin-bottom: 10px;
+}
+.onb__needs {
+  color: var(--text-quiet);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 48ch;
+  margin-top: -14px;
+  margin-bottom: 8px;
+}
+.onb__problem {
+  color: var(--warm);
+  font-size: 13px;
+}
+
+.onb__fields {
+  display: grid;
+  grid-template-columns: 1fr 180px;
+  gap: 12px;
+}
+.onb__field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.onb__field .select {
+  min-width: 0;
+  width: 100%;
+}
+.onb__field input {
+  height: 36px !important;
+  font-size: 15px;
+}
+
+.onb__rate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-block: 1px solid var(--hairline);
+  color: var(--text-dim);
+}
+.voice-groups.is-compact .voices {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+
+.onb__mic {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+.onb__mic .select {
+  width: min(380px, 100%);
+}
+.onb__mic .meter {
+  width: min(380px, 100%);
+  height: 28px;
+}
+.onb__ways {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  color: var(--text-dim);
+}
+.onb__ways li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.onb__ways strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.onb__summary {
+  list-style: none;
+  margin: 4px 0 14px;
+  padding: 6px 0;
+  display: grid;
+  gap: 0;
+  width: min(420px, 100%);
+  border-block: 1px solid var(--hairline);
+}
+.onb__summary li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  color: var(--text-dim);
+}
+.onb__summary li + li {
+  border-top: 1px solid var(--hairline);
+}
+.onb__say {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.onb__foot {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 28px 20px;
+  border-top: 1px solid var(--hairline);
+}
+.onb__foot > :first-child {
+  justify-self: start;
+}
+.onb__foot > :last-child {
+  justify-self: end;
+}
+.onb__progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 6px;
+}
+.onb__progress li {
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  transition: background-color var(--d-slow) var(--ease), width var(--d-slow) var(--ease);
+}
+.onb__progress li.is-done {
+  background: rgba(var(--accent-rgb), 0.45);
+}
+.onb__progress li.is-current {
+  width: 36px;
+  background: var(--accent);
+}
+
+.onb .pair {
+  margin-top: 4px;
+}
+.onb .presets {
+  margin-top: 4px;
+}
+
+/* ───────── Brains (onboarding brain step + Settings → Models) ───────── */
+/* One row per brain, split by hairlines: radio, icon, name and model, what it uses; its state or action on the right. */
+.brains {
+  display: grid;
+  border-bottom: 1px solid var(--hairline);
+}
+.brain {
+  border-top: 1px solid var(--hairline);
+}
+.brain__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px 0;
+}
+.brain__pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.brain__pick {
+  cursor: pointer;
+  border-radius: var(--r);
+}
+button.brain__pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.brain.is-locked button.brain__pick {
+  cursor: default;
+}
+.brain__radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-control-hover);
+  transition: border var(--d-fast) var(--ease);
+}
+.brain.is-locked .brain__radio {
+  opacity: 0.4;
+}
+.brain__radio.is-on {
+  border: 5px solid var(--accent);
+}
+.brain__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: var(--text-dim);
+}
+.brain.is-selected .brain__icon {
+  color: var(--accent);
+}
+.brain__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.brain__text strong {
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.brain__model {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.brain__text > span {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.brain__aside {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.brain__ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--success);
+}
+.brain__busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+}
+.brain__act {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.brain__err {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--warm);
+}
+/* Under the name: indented to the name's left edge (radio 16 + gap 12 + icon 20 + gap 12). */
+.brain__local {
+  display: grid;
+  gap: 8px;
+  padding: 0 0 14px 60px;
+}
+.brain:not(:has(.brain__radio)) .brain__local {
+  padding-left: 32px;
+}
+.brain__local .segmented {
+  justify-self: start;
+}
+.brain__note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.brain > .brain__note {
+  padding: 0 0 12px 60px;
+}
+.brain:not(:has(.brain__radio)) > .brain__note {
+  padding-left: 32px;
+}
+.brain__note.is-warn {
+  color: var(--warm);
+}
+.brain__hw {
+  margin: 0;
+  color: var(--text-quiet);
+  font-size: 12.5px;
+  font-family: var(--font-mono);
+}
+/* Settings → Models → Claude: several subscriptions, used top to bottom */
+.claude-accts {
+  display: grid;
+  gap: 8px;
+  padding: 0 0 14px 32px;
+}
+.claude-accts__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 8px;
+}
+.claude-acct {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 0;
+}
+.claude-acct + .claude-acct {
+  border-top: 1px solid var(--hairline);
+}
+.claude-acct__order {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--hairline-strong);
+  color: var(--text-quiet);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.claude-acct.is-current .claude-acct__order {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.claude-acct__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.claude-acct__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 520;
+  min-width: 0;
+}
+.claude-acct__current {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--accent);
+}
+.claude-acct__rename {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+  padding: 2px 6px;
+  width: min(220px, 100%);
+  outline: none;
+}
+.claude-acct__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.claude-acct__status.is-ok {
+  color: var(--text-dim);
+}
+.claude-acct__status.is-warn {
+  color: var(--warm);
+}
+.claude-acct__actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.claude-acct__actions .icon-btn:disabled {
+  opacity: 0.25;
+}
+.claude-acct__ask {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-right: 4px;
+}
+.claude-accts__foot {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.claude-accts__adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* An API key row: what it answers and its effort, under the status line */
+.claude-acct__opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.claude-acct__opts .select select {
+  font-size: 12.5px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.claude-acct__key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+}
+.claude-acct__key .text-input {
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
+}
+/* Settings → Models → Claude: paste an API key */
+.claude-key {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-block: 1px solid var(--hairline);
+}
+.claude-key__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.claude-key__input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.claude-key__err {
+  margin: 0;
+  color: var(--warm);
+  font-size: 12.5px;
+}
+.claude-key__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.claude-key__spacer {
+  flex: 1;
+}
+.claude-key .brain__note {
+  margin: 0;
+}
+.install__err {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warm);
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .brain__row {
+    flex-wrap: wrap;
+  }
+  .brain__aside {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .brain__local,
+  .brain > .brain__note {
+    padding-left: 0;
+  }
+}
+.onb__hint {
+  margin: -6px 0 0;
+  text-align: center;
+  color: var(--text-quiet);
+  font-size: 13px;
+}
+
+/* A short window (the dashboard's minimum is 960×640): the orb is smaller (Onboarding's useShortWindow) and the
+   spacing tighter, so a step's words and choices fit above the footer without scrolling. */
+@media (max-height: 760px) {
+  .onb {
+    padding-top: 30px;
+  }
+  .onb__stage {
+    padding-bottom: 12px;
+  }
+  .onb__orb--welcome,
+  .onb__orb--done {
+    margin-top: 2vh;
+  }
+  .onb__card {
+    gap: 14px;
+  }
+  .onb__head {
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .onb__head h1 {
+    font-size: 26px;
+  }
+  .onb__display {
+    font-size: 40px;
+  }
+  .onb__welcome {
+    gap: 14px;
+  }
+  .onb__foot {
+    padding: 12px 28px 14px;
+  }
+  /* Pairing: the code beside the steps, so the phone's part fits; the laptop code follows below it. */
+  .onb .pair {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    column-gap: 24px;
+    row-gap: 14px;
+  }
+  .onb .pair__qr {
+    grid-row: 1 / span 2;
+  }
+  .onb .pair__steps {
+    align-self: end;
+  }
+  .onb .pair__manual {
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    column-gap: 32px;
+  }
+  .onb .pair > :not(.pair__qr, .pair__steps, .pair__manual, .pair__error) {
+    grid-column: 1 / -1;
+  }
+}

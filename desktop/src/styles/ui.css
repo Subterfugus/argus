@@ -1,0 +1,854 @@
+/* Shared controls. Calm on purpose: a filled primary, an outlined secondary, a quiet ghost; hairline inputs;
+   small radii; no glows, gradients or 3D keycaps. Every action still reads as a button (it has an edge or a fill). */
+
+/* ───────── Buttons ───────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r);
+  border: 1px solid transparent;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--d-fast) var(--ease),
+    border-color var(--d-fast) var(--ease),
+    color var(--d-fast) var(--ease);
+}
+.btn > svg {
+  flex: none;
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+.btn.is-loading {
+  opacity: 0.8;
+}
+.btn:focus-visible {
+  border-radius: var(--r);
+}
+.btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+  gap: 6px;
+}
+.btn--lg {
+  height: 38px;
+  padding: 0 18px;
+  font-size: 14.5px;
+}
+/* Filled: the one main action of a page, dialog or row. */
+.btn--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 86%, white);
+}
+/* Not available yet (nothing typed, not connected): an empty outline, not a murky fill. */
+.btn--primary:disabled:not(.is-loading),
+.btn--warm:disabled:not(.is-loading) {
+  opacity: 1;
+  background: transparent;
+  border-color: var(--hairline-strong);
+  color: var(--text-quiet);
+}
+/* Outlined: every other action. */
+.btn--secondary {
+  background: transparent;
+  border-color: var(--line-control);
+  color: var(--text);
+}
+.btn--secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--line-control-hover);
+}
+/* Quiet: a lighter edge for minor actions (Skip, Cancel, Forget); with only an icon it has no edge at all. */
+.btn--ghost {
+  border-color: var(--hairline-strong);
+  color: var(--text-dim);
+}
+.btn--ghost:hover:not(:disabled) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--line-control);
+}
+.btn--ghost:not(:has(.btn__label)) {
+  border-color: transparent;
+  width: 32px;
+  padding: 0;
+}
+.btn--sm.btn--ghost:not(:has(.btn__label)) {
+  width: 28px;
+}
+/* Outlined in red: removes or revokes something. */
+.btn--danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: rgba(242, 139, 130, 0.45);
+}
+.btn--danger:hover:not(:disabled) {
+  background: var(--danger-dim);
+  border-color: var(--danger);
+}
+/* Filled amber: approving something Argus asked about. */
+.btn--warm {
+  background: var(--warm);
+  color: var(--on-warm);
+}
+.btn--warm:hover:not(:disabled) {
+  background: #f7d6a3;
+}
+.btn .kbd {
+  height: 18px;
+  min-width: 16px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.16);
+  color: inherit;
+}
+.btn--ghost .kbd,
+.btn--secondary .kbd {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r);
+  color: var(--text-dim);
+  transition:
+    background-color var(--d-fast) var(--ease),
+    color var(--d-fast) var(--ease);
+  flex: none;
+}
+.icon-btn--sm {
+  width: 28px;
+  height: 28px;
+}
+.icon-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+.icon-btn:focus-visible {
+  border-radius: var(--r);
+}
+.icon-btn.is-active {
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+.icon-btn.is-danger {
+  color: var(--danger);
+}
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
+  flex: none;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ───────── Form controls ───────── */
+.switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--line-control);
+  transition: background-color var(--d-med) var(--ease), border-color var(--d-med) var(--ease);
+  flex: none;
+}
+.switch:hover:not(:disabled) {
+  border-color: var(--line-control-hover);
+}
+.switch__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform var(--d-med) var(--ease), background-color var(--d-med) var(--ease);
+}
+.switch.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.switch.is-on .switch__thumb {
+  transform: translateX(16px);
+  background: var(--on-accent);
+}
+.switch:disabled {
+  opacity: 0.4;
+}
+.switch:focus-visible {
+  border-radius: 999px;
+}
+
+/* A row of choices: one outlined strip, the chosen one filled. */
+.segmented {
+  display: inline-flex;
+  height: 32px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+.segmented__opt {
+  height: 100%;
+  padding: 0 12px;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
+}
+.segmented__opt + .segmented__opt {
+  border-left: 1px solid var(--line-control);
+}
+.segmented--sm {
+  height: 28px;
+}
+.segmented--sm .segmented__opt {
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.segmented__opt:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+.segmented__opt.is-selected {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+.segmented__opt:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+.text-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.text-input input,
+.text-area,
+.select select {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--line-control);
+  border-radius: var(--r);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  transition: border-color var(--d-fast) var(--ease);
+}
+.text-input input,
+.text-area {
+  user-select: text;
+}
+.text-input.has-icon input {
+  padding-left: 32px;
+}
+.text-input__icon {
+  position: absolute;
+  left: 10px;
+  display: grid;
+  color: var(--text-quiet);
+  pointer-events: none;
+}
+.text-area {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 80px;
+}
+.text-input input:hover,
+.text-area:hover,
+.select select:hover {
+  border-color: var(--line-control-hover);
+}
+.text-input input:focus,
+.text-area:focus,
+.select select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.select select:focus-visible {
+  outline: none;
+}
+.text-input input:disabled,
+.select select:disabled {
+  opacity: 0.5;
+}
+
+.select {
+  position: relative;
+  display: inline-flex;
+  min-width: 200px;
+  max-width: 100%;
+}
+.select select {
+  appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.select select option {
+  background: var(--elevated);
+  color: var(--text);
+}
+.select__chev {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 260px;
+}
+.slider input {
+  flex: 1;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+.slider input::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) 0 var(--pct), rgba(255, 255, 255, 0.16) var(--pct) 100%);
+}
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 0;
+}
+.slider input:focus-visible {
+  outline: none;
+}
+.slider input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.slider__value {
+  min-width: 48px;
+  text-align: right;
+  color: var(--text-dim);
+}
+
+.progress {
+  position: relative;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  flex: 1;
+}
+.progress__bar {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 400ms var(--ease);
+}
+.progress--success .progress__bar {
+  background: var(--success);
+}
+.progress.is-indeterminate .progress__bar {
+  width: 30%;
+  animation: indeterminate 1.4s var(--ease) infinite;
+}
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* ───────── Keycaps (the "?" list, the palette, hotkey settings) ───────── */
+.kbd-combo {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 4px;
+}
+
+/* ───────── Field ───────── */
+.field-error {
+  color: var(--danger);
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+/* ───────── Skeleton ───────── */
+.skeleton {
+  display: grid;
+  gap: 9px;
+  padding: 4px 0;
+}
+.skeleton__line {
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.04));
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+.skeleton--right {
+  justify-items: end;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* ───────── Empty ───────── */
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 56px 24px;
+  max-width: 440px;
+  margin: 0 auto;
+}
+/* In a page's flow (under a section heading): on the page's left edge. */
+.empty--left {
+  justify-items: start;
+  text-align: left;
+  max-width: none;
+  margin: 0;
+  padding: 16px 0 8px;
+}
+.empty--left .empty__title {
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+.empty__art {
+  display: grid;
+  place-items: center;
+  color: var(--text-quiet);
+  margin-bottom: 4px;
+}
+.empty__title {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.empty__body {
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+.empty__action {
+  margin-top: 10px;
+}
+
+/* ───────── Badge / dot: plain coloured words, no boxes ───────── */
+.badge {
+  display: inline;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-quiet);
+}
+.badge--accent {
+  color: var(--accent);
+}
+.badge--warm {
+  color: var(--warm);
+}
+.badge--success {
+  color: var(--success);
+}
+.badge--danger {
+  color: var(--danger);
+}
+
+/* ───────── Modal ───────── */
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(4, 5, 7, 0.66);
+  animation: fade-in var(--d-fast) var(--ease);
+}
+.modal {
+  max-width: 100%;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--elevated);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-float);
+  animation: pop-in var(--d-med) var(--ease);
+}
+.modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 14px 0 24px;
+}
+.modal__head h2 {
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.modal__body {
+  padding: 14px 24px 24px;
+  overflow: auto;
+}
+/* The one-time warnings (components/Warnings.tsx): one or two plain sentences. */
+.warn-once {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+}
+.modal__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 24px 16px;
+  border-top: 1px solid var(--hairline);
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* ───────── Toasts ───────── */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  display: grid;
+  gap: 8px;
+  width: 340px;
+  pointer-events: none;
+}
+/* On a chat the corner holds the composer's mic, Stop and Send: the stack starts above it instead of over them. */
+body:has(.composer-wrap) .toasts:not(.toasts--inline) {
+  bottom: 92px;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px 12px 14px;
+  background: var(--elevated);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-float);
+  animation: toast-in var(--d-med) var(--ease);
+}
+.toast__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.toast--success .toast__icon {
+  color: var(--success);
+}
+.toast--warning .toast__icon {
+  color: var(--warm);
+}
+.toast--error .toast__icon {
+  color: var(--danger);
+}
+.toast__text {
+  flex: 1;
+  min-width: 0;
+}
+.toast__title {
+  font-weight: 500;
+}
+.toast__body {
+  color: var(--text-dim);
+  font-size: 13px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+/* Toast actions are small outlined buttons. */
+.toast__action {
+  flex: none;
+  align-self: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-control);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 13px;
+}
+.toast__action:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--line-control-hover);
+}
+.toast__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.toast__close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--text-quiet);
+  border-radius: var(--r);
+  flex: none;
+}
+.toast__close:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ───────── Core banner: one flat strip under the title bar ───────── */
+.core-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 12px 4px 16px;
+  margin: 0 16px 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+  color: var(--text);
+  font-size: 13px;
+  animation: banner-in var(--d-med) var(--ease);
+}
+.core-banner > svg {
+  flex: none;
+  color: var(--text-dim);
+}
+.core-banner--warn {
+  border-bottom-color: rgba(244, 201, 135, 0.35);
+}
+.core-banner--warn svg {
+  color: var(--warm);
+}
+.core-banner--error {
+  border-bottom-color: rgba(242, 139, 130, 0.4);
+}
+.core-banner--error > svg {
+  color: var(--danger);
+}
+.core-banner__title {
+  font-weight: 500;
+  flex: none;
+}
+.core-banner__detail {
+  color: var(--text-dim);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An error says what to do ('Restore a backup to start again'): it wraps rather than being cut off. */
+.core-banner--error {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-bottom: 6px;
+}
+.core-banner--error .core-banner__detail {
+  flex: 1 1 360px;
+  white-space: normal;
+  text-wrap: pretty;
+  padding: 4px 0;
+  line-height: 1.45;
+}
+.core-banner .btn {
+  margin-left: auto;
+}
+@keyframes banner-in {
+  from {
+    opacity: 0;
+  }
+}
+.empty__body {
+  max-width: 46ch;
+}
+
+/* Restart core / Open logs */
+.core-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.core-banner .core-actions {
+  margin-left: auto;
+}
+.core-banner .core-actions .btn {
+  margin-left: 0;
+}
+.core-actions__note {
+  color: var(--text-dim);
+  font-size: 12px;
+  padding: 0 6px;
+}
+
+/* ───────── Folded text: "More" / "Less" after the first sentence ───────── */
+.more-text__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+  margin-left: -2px;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--accent);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.more-text__toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.more-text__toggle svg {
+  transition: transform var(--d-fast) var(--ease);
+}
+.more-text__toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.more-text__toggle:focus-visible {
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.more-text__block {
+  margin-top: 8px;
+}
+.more-text__block > ol,
+.more-text__block > ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+/* ───────── Menu: a few actions under a "…" button ───────── */
+.menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 190px;
+  padding: 4px;
+  display: grid;
+  background: var(--elevated);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-float);
+  animation: pop-in var(--d-fast) var(--ease);
+}
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+.menu__item:hover,
+.menu__item:focus {
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+.menu__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.menu__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text-dim);
+}
+.menu__item.is-danger,
+.menu__item.is-danger .menu__icon {
+  color: var(--danger);
+}
+.menu-btn[aria-expanded="true"] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}

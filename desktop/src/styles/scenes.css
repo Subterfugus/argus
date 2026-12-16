@@ -1,0 +1,228 @@
+/* Themes (Settings → Appearance → Theme): a palette swap on <html data-scene> plus an accent glow.
+   "void" is the original look and stays untouched. */
+:root {
+  --accent-rgb: 143, 211, 255;
+  --scene-void: #04060a;
+  --scene-backdrop: linear-gradient(transparent, transparent);
+}
+
+:root[data-scene="sakura"] {
+  --bg: #0b0508;
+  --surface: #120a0e;
+  --surface-2: #1f1219;
+  --elevated: #26161f;
+  --hairline: rgba(255, 170, 205, 0.09);
+  --hairline-strong: rgba(255, 170, 205, 0.17);
+  --text: #fff3f8;
+  --text-dim: #e0b8c9;
+  --text-quiet: #c49aad;
+  --text-faint: #8a6273;
+  --accent: #ff8fbb;
+  --accent-rgb: 255, 143, 187;
+  --accent-dim: rgba(255, 143, 187, 0.15);
+  --on-accent: #2a0616;
+  --scene-void: #0d0609;
+  --scene-backdrop: radial-gradient(ellipse at 85% -10%, rgba(255, 143, 187, 0.07), transparent 55%);
+}
+
+:root[data-scene="aurora"] {
+  --bg: #040a0a;
+  --surface: #071010;
+  --surface-2: #0d1918;
+  --elevated: #12211f;
+  --hairline: rgba(160, 255, 220, 0.08);
+  --hairline-strong: rgba(160, 255, 220, 0.15);
+  --text: #ecfaf5;
+  --text-dim: #a3c4b9;
+  --text-quiet: #86a99c;
+  --text-faint: #557268;
+  --accent: #7cf2c8;
+  --accent-rgb: 124, 242, 200;
+  --accent-dim: rgba(124, 242, 200, 0.14);
+  --on-accent: #03140e;
+  --scene-void: #030807;
+  --scene-backdrop: radial-gradient(ellipse at 50% -25%, rgba(63, 208, 201, 0.1), transparent 62%);
+}
+
+:root[data-scene="frost"] {
+  --bg: #070a10;
+  --surface: #0a0f17;
+  --surface-2: #111824;
+  --elevated: #172030;
+  --hairline: rgba(190, 220, 255, 0.08);
+  --hairline-strong: rgba(190, 220, 255, 0.15);
+  --text: #eef4fb;
+  --text-dim: #a8b6c8;
+  --text-quiet: #8999ad;
+  --text-faint: #5b697b;
+  --accent: #a9d8ff;
+  --accent-rgb: 169, 216, 255;
+  --accent-dim: rgba(169, 216, 255, 0.14);
+  --on-accent: #06121b;
+  --scene-void: #05080d;
+  --scene-backdrop: linear-gradient(180deg, rgba(169, 216, 255, 0.06), transparent 45%);
+}
+
+:root[data-scene="embers"] {
+  --bg: #0b0705;
+  --surface: #110b08;
+  --surface-2: #1a120d;
+  --elevated: #231812;
+  --hairline: rgba(255, 200, 160, 0.08);
+  --hairline-strong: rgba(255, 200, 160, 0.15);
+  --text: #fbf1e8;
+  --text-dim: #cfb4a1;
+  --text-quiet: #ae9480;
+  --text-faint: #77604e;
+  --accent: #ffa463;
+  --accent-rgb: 255, 164, 99;
+  --accent-dim: rgba(255, 164, 99, 0.14);
+  --on-accent: #1d0d02;
+  --scene-void: #0a0604;
+  --scene-backdrop: radial-gradient(ellipse at 50% 125%, rgba(255, 120, 48, 0.14), transparent 60%);
+}
+
+:root[data-scene="deepspace"] {
+  --bg: #07060d;
+  --surface: #0b0914;
+  --surface-2: #13101f;
+  --elevated: #1a1629;
+  --hairline: rgba(200, 185, 255, 0.08);
+  --hairline-strong: rgba(200, 185, 255, 0.15);
+  --text: #f1effb;
+  --text-dim: #b3abcc;
+  --text-quiet: #958dae;
+  --text-faint: #625a7d;
+  --accent: #b49dff;
+  --accent-rgb: 180, 157, 255;
+  --accent-dim: rgba(180, 157, 255, 0.14);
+  --on-accent: #120a2a;
+  --scene-void: #05040a;
+  --scene-backdrop: radial-gradient(ellipse at 18% 22%, rgba(150, 110, 255, 0.1), transparent 50%),
+    radial-gradient(ellipse at 86% 78%, rgba(255, 120, 200, 0.06), transparent 50%);
+}
+
+/* ── the glow: inputs rest in a soft accent haze, bloom on focus, and a light circles the edge ── */
+@property --glow-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+:root:not([data-scene="void"]) .home__command {
+  position: relative;
+  transition: border-color 0.45s ease, box-shadow 0.45s ease, background-color 0.45s ease;
+}
+:root:not([data-scene="void"]) .home__command {
+  box-shadow: 0 4px 22px rgba(var(--orb-rgb, var(--accent-rgb)), 0.14);
+}
+:root:not([data-scene="void"]) .home__command:focus-within {
+  box-shadow: 0 0 0 4px rgba(var(--orb-rgb, var(--accent-rgb)), 0.12), 0 10px 36px rgba(var(--orb-rgb, var(--accent-rgb)), 0.32);
+}
+:root:not([data-scene="void"]) .home__command:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1.5px solid transparent;
+  background: conic-gradient(
+      from var(--glow-angle),
+      var(--accent),
+      color-mix(in srgb, var(--accent) 10%, white) 16%,
+      rgba(var(--accent-rgb), 0.3) 36%,
+      rgba(var(--accent-rgb), 0.3) 64%,
+      color-mix(in srgb, var(--accent) 10%, white) 84%,
+      var(--accent)
+    )
+    border-box;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: glow-orbit 4.5s linear infinite;
+}
+@keyframes glow-orbit {
+  to {
+    --glow-angle: 360deg;
+  }
+}
+
+/* The popup's edge takes a little of the theme's accent (no halo). */
+:root:not([data-scene="void"]) .overlay {
+  border-color: rgba(var(--accent-rgb), 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-scene="void"]) .home__command:focus-within::after {
+    animation: none;
+  }
+}
+
+/* ── Settings → Appearance → Theme: each theme's preview with its name under it; the chosen one is ringed ── */
+.scene-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px 16px;
+  padding-top: 6px;
+}
+.scene-card {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  color: var(--text-dim);
+  text-align: left;
+  border-radius: var(--r);
+  transition: color var(--d-fast) var(--ease);
+}
+.scene-card:hover {
+  color: var(--text);
+}
+.scene-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.scene-card.is-on {
+  color: var(--text);
+}
+.scene-card__art {
+  position: relative;
+  display: block;
+  height: 96px;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 30%, var(--card-glow), transparent 70%), var(--card-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: box-shadow var(--d-fast) var(--ease);
+}
+.scene-card:hover .scene-card__art {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.scene-card.is-on .scene-card__art {
+  box-shadow: inset 0 0 0 2px var(--card-accent);
+}
+.scene-card__orb {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 34px;
+  height: 34px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--card-accent) 22%, transparent) 0 58%, var(--card-accent) 72%, transparent 76%);
+  box-shadow: 0 0 18px -2px var(--card-accent);
+  opacity: 0.9;
+}
+.scene-card__pill {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  width: 58%;
+  height: 13px;
+  translate: -50% 0;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--card-accent) 45%, transparent);
+  box-shadow: 0 3px 14px -2px color-mix(in srgb, var(--card-accent) 40%, transparent);
+}
+.scene-card__name {
+  font-size: 13.5px;
+  font-weight: 500;
+}

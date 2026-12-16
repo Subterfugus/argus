@@ -1,0 +1,149 @@
+{
+  "about": [
+    "Offline list edits replayed by the phone, checked on both sides (1.19 review, finding 3).",
+    "android ListReplayTableTest: the phone's queue (ListSync.enqueue / next / applied, a fake PC) sends exactly `sent`, and,",
+    "with no `pc` steps, ends showing `final`. core/test/lists.test.ts: `sent` replayed through the real lists.* handlers",
+    "(new phone, 1.19.0 phone, phone clock an hour fast or slow, every request sent twice) ends at `final`.",
+    "Items are named by their text when the phone acted; in `sent`, by the text they had when they reached the PC (a start",
+    "item's, or the add's). `at` = when the phone made the change, in steps; `pc` = changes made on the PC before the phone",
+    "reconnected, at a time in the same steps (1.5 = between the phone's first and second change)."
+  ],
+  "cases": [
+    {
+      "name": "create offline, then check it",
+      "start": { "Shopping": [["Eggs", false]] },
+      "phone": [["add", "Shopping", "Milk"], ["done", "Shopping", "Milk", true]],
+      "sent": [
+        { "op": ["add", "Shopping", "Milk"], "at": 1 },
+        { "op": ["done", "Shopping", "Milk", true], "at": 2 }
+      ],
+      "final": { "Shopping": [["Eggs", false], ["Milk", true]] }
+    },
+    {
+      "name": "rename, then check",
+      "start": { "Shopping": [["Pasta", false]] },
+      "phone": [["text", "Shopping", "Pasta", "Penne"], ["done", "Shopping", "Penne", true]],
+      "sent": [
+        { "op": ["text", "Shopping", "Pasta", "Penne"], "at": 1 },
+        { "op": ["done", "Shopping", "Pasta", true], "at": 2 }
+      ],
+      "final": { "Shopping": [["Penne", true]] }
+    },
+    {
+      "name": "check, then rename",
+      "start": { "Shopping": [["Pasta", false]] },
+      "phone": [["done", "Shopping", "Pasta", true], ["text", "Shopping", "Pasta", "Penne"]],
+      "sent": [
+        { "op": ["done", "Shopping", "Pasta", true], "at": 1 },
+        { "op": ["text", "Shopping", "Pasta", "Penne"], "at": 2 }
+      ],
+      "final": { "Shopping": [["Penne", true]] }
+    },
+    {
+      "name": "add, rename, check, add, remove, check in one offline session",
+      "start": { "Shopping": [["Pasta", false], ["Rice", false]] },
+      "phone": [
+        ["add", "Shopping", "Milk"],
+        ["text", "Shopping", "Milk", "Oat milk"],
+        ["done", "Shopping", "Oat milk", true],
+        ["add", "Shopping", "Bread"],
+        ["remove", "Shopping", "Rice"],
+        ["done", "Shopping", "Pasta", true]
+      ],
+      "sent": [
+        { "op": ["add", "Shopping", "Oat milk"], "at": 1 },
+        { "op": ["done", "Shopping", "Oat milk", true], "at": 3 },
+        { "op": ["add", "Shopping", "Bread"], "at": 4 },
+        { "op": ["remove", "Shopping", "Rice"], "at": 5 },
+        { "op": ["done", "Shopping", "Pasta", true], "at": 6 }
+      ],
+      "final": { "Shopping": [["Pasta", true], ["Oat milk", true], ["Bread", false]] }
+    },
+    {
+      "name": "two lists",
+      "start": { "Shopping": [["Pasta", false]], "Hardware": [["Nails", false]] },
+      "phone": [
+        ["done", "Shopping", "Pasta", true],
+        ["add", "Hardware", "Screws"],
+        ["done", "Hardware", "Screws", true],
+        ["done", "Hardware", "Nails", true],
+        ["add", "Shopping", "Milk"]
+      ],
+      "sent": [
+        { "op": ["done", "Shopping", "Pasta", true], "at": 1 },
+        { "op": ["add", "Hardware", "Screws"], "at": 2 },
+        { "op": ["done", "Hardware", "Screws", true], "at": 3 },
+        { "op": ["done", "Hardware", "Nails", true], "at": 4 },
+        { "op": ["add", "Shopping", "Milk"], "at": 5 }
+      ],
+      "final": { "Shopping": [["Pasta", true], ["Milk", false]], "Hardware": [["Nails", true], ["Screws", true]] }
+    },
+    {
+      "name": "a list made offline, then filled",
+      "start": { "Shopping": [] },
+      "phone": [
+        ["create", "Packing"],
+        ["add", "Packing", "Socks"],
+        ["done", "Packing", "Socks", true],
+        ["add", "Packing", "Charger"],
+        ["text", "Packing", "Charger", "Phone charger"]
+      ],
+      "sent": [
+        { "op": ["create", "Packing"], "at": 1 },
+        { "op": ["add", "Packing", "Socks"], "at": 2 },
+        { "op": ["done", "Packing", "Socks", true], "at": 3 },
+        { "op": ["add", "Packing", "Phone charger"], "at": 4 }
+      ],
+      "final": { "Shopping": [], "Packing": [["Socks", true], ["Phone charger", false]] }
+    },
+    {
+      "name": "added and removed offline: never reaches the PC",
+      "start": { "Shopping": [["Pasta", false]] },
+      "phone": [["add", "Shopping", "Milk"], ["done", "Shopping", "Milk", true], ["remove", "Shopping", "Milk"]],
+      "sent": [],
+      "final": { "Shopping": [["Pasta", false]] }
+    },
+    {
+      "name": "the PC renamed it between the phone's two changes: its rename stays, the phone's later tick goes on",
+      "start": { "Shopping": [["Pasta", false]] },
+      "phone": [["text", "Shopping", "Pasta", "Penne"], ["done", "Shopping", "Penne", true]],
+      "pc": [{ "at": 1.5, "do": ["text", "Shopping", "Pasta", "Rigatoni"] }],
+      "sent": [
+        { "op": ["text", "Shopping", "Pasta", "Penne"], "at": 1 },
+        { "op": ["done", "Shopping", "Pasta", true], "at": 2 }
+      ],
+      "final": { "Shopping": [["Rigatoni", true]] }
+    },
+    {
+      "name": "the PC changed it after both: the PC's version stays",
+      "start": { "Shopping": [["Pasta", false]] },
+      "phone": [["text", "Shopping", "Pasta", "Penne"], ["done", "Shopping", "Penne", true]],
+      "pc": [{ "at": 3, "do": ["text", "Shopping", "Pasta", "Rigatoni"] }],
+      "sent": [
+        { "op": ["text", "Shopping", "Pasta", "Penne"], "at": 1 },
+        { "op": ["done", "Shopping", "Pasta", true], "at": 2 }
+      ],
+      "final": { "Shopping": [["Rigatoni", false]] }
+    },
+    {
+      "name": "the PC removed it before the phone's tick: it stays removed",
+      "start": { "Shopping": [["Pasta", false], ["Rice", false]] },
+      "phone": [["done", "Shopping", "Pasta", true], ["done", "Shopping", "Rice", true]],
+      "pc": [{ "at": 0.5, "do": ["remove", "Shopping", "Pasta"] }],
+      "sent": [
+        { "op": ["done", "Shopping", "Pasta", true], "at": 1 },
+        { "op": ["done", "Shopping", "Rice", true], "at": 2 }
+      ],
+      "final": { "Shopping": [["Rice", true]] }
+    },
+    {
+      "name": "put back offline, ticked again on the PC later: the PC's tick stays (a 1.19.0 phone reopens it)",
+      "modes": ["new", "fast", "slow", "twice"],
+      "start": { "Shopping": [["Milk", true]] },
+      "phone": [["add", "Shopping", "Milk"]],
+      "pc": [{ "at": 2, "do": ["done", "Shopping", "Milk", false] }, { "at": 2.5, "do": ["done", "Shopping", "Milk", true] }],
+      "sent": [{ "op": ["add", "Shopping", "Milk"], "at": 1 }],
+      "final": { "Shopping": [["Milk", true]] }
+    }
+  ]
+}

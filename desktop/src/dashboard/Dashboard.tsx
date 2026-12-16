@@ -1,0 +1,390 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { AppWindow, BookOpen, Brain, CalendarClock, CalendarDays, Code2, Copy, Keyboard, MessageSquare, Minus, Orbit, Settings2, Smartphone, Square, Wallet, X } from "lucide-react";
+import { create } from "zustand";
+import { Orb, describe } from "@/orb/Orb";
+import { useOrbCssVars } from "@/orb/palettes";
+import { useSceneAttr } from "@/scenes/scenes";
+import { CoreBanner, Toasts } from "@/components/shell";
+import { CommandPalette } from "@/components/Palette";
+import { ShortcutsOverlay, openShortcuts } from "@/components/Shortcuts";
+import { OneTimeWarnings } from "@/components/Warnings";
+import { ConfirmCard } from "@/components/chat";
+import { CallBanner } from "@/components/CallBanner";
+import { FactCheckBanner, ReadAloudBanner } from "@/components/ListenBanners";
+import { cx } from "@/components/ui";
+import { windowControls } from "@/lib/native";
+import { useJarvis } from "@/lib/store";
+import { GO_EVENT, takeOpenView, useBrowsesElsewhere } from "@/lib/appBrowser";
+import BrowserPage from "@/browser/Browser";
+import { startBrowser, useBrowser } from "@/browser/state";
+import { useAsk } from "@/browser/askStore";
+import { takePendingOpen } from "@/lib/away";
+import { startHotkeyStatus } from "@/lib/hotkeys";
+import { startChecklist } from "@/lib/setupChecklist";
+import { useGuide } from "@/lib/guide";
+import { ChatView } from "./Chat";
+import { HomeView } from "./Home";
+import { MemoryView } from "./Memory";
+import { ActivityView } from "./Activity";
+import { CalendarView } from "./Calendar";
+import { CodingView } from "./Coding";
+import { DevicesView } from "./Devices";
+import { MoneyView } from "./Money";
+import { SettingsView } from "./settings/Settings";
+import { GuideView } from "./Guide";
+import { openJarvisBrowser } from "./settings/Browser";
+import { Onboarding } from "@/onboarding/Onboarding";
+
+/** "guide" and "browser" are pages without a place among the numbered ones (Ctrl+1–9): the guide sits at the foot of
+ *  the rail (F1), the browser under Conversations. */
+export type ViewId = "home" | "chat" | "activity" | "calendar" | "memory" | "coding" | "devices" | "money" | "settings" | "guide" | "browser";
+
+export const NAV: { id: ViewId; label: string; icon: typeof Brain }[] = [
+  { id: "home", label: "Home", icon: Orbit },
+  { id: "chat", label: "Conversations", icon: MessageSquare },
+  { id: "activity", label: "Activity", icon: CalendarClock },
+  { id: "calendar", label: "Calendar", icon: CalendarDays },
+  { id: "memory", label: "Memory", icon: Brain },
+  { id: "coding", label: "Coding", icon: Code2 },
+  { id: "devices", label: "Devices", icon: Smartphone },
+  { id: "money", label: "Money", icon: Wallet },
+  { id: "settings", label: "Settings", icon: Settings2 },
+];
+
+/** The dashboard always opens on Home (the sphere); `?view=` is for deep links and screenshots. */
+function initialView(): ViewId {
+  const q = new URLSearchParams(location.search).get("view");
+  if (q && (q === "guide" || q === "browser" || NAV.some((n) => n.id === q))) return q as ViewId;
+  return "home";
+}
+
+export const useNav = create<{
+  view: ViewId;
+  settingsSection: string | null;
+  /** Latest request to show a Settings section (and maybe one setting on it). Counted, so asking for the section
+   *  already open (or the same one twice) still jumps there. */
+  settingsRequest: { section: string; setting?: string; n: number } | null;
+  /** The conversation open in Chats (its approvals show inline there). */
+  chatSelected: string | null;
+  /** Latest request to show a conversation (null id = a new chat); Chats follows it. */
+  chatRequest: { id: string | null; n: number; messageId?: string } | null;
+  go: (v: ViewId, section?: string, setting?: string) => void;
+  /** Open Conversations on this chat (or a new one). */
+  openChat: (id: string | null, messageId?: string) => void;
+}>((set, get) => ({
+  view: initialView(),
+  chatSelected: null,
+  chatRequest: null,
+  settingsSection: new URLSearchParams(location.search).get("section"),
+  settingsRequest: null,
+  go: (view, section, setting) =>
+    set({
+      view,
+      settingsSection: section ?? null,
+      ...(section ? { settingsRequest: { section, ...(setting ? { setting } : {}), n: (get().settingsRequest?.n ?? 0) + 1 } } : {}),
+    }),
+  openChat: (id, messageId) => {
+    try {
+      if (id) sessionStorage.setItem("jarvis.chat.selected", id);
+      else sessionStorage.removeItem("jarvis.chat.selected");
+    } catch {
+      /* ignore */
+    }
+    set({ view: "chat", settingsSection: null, chatRequest: { id, n: (get().chatRequest?.n ?? 0) + 1, ...(messageId ? { messageId } : {}) } });
+  },
+}));
+
+export default function Dashboard() {
+  useOrbCssVars();
+  useSceneAttr();
+  const setup = useJarvis((s) => s.setup);
+  const forceOnboarding = new URLSearchParams(location.search).get("onboarding") === "1";
+  const onboarding = forceOnboarding || (setup != null && !setup.onboarded);
+  return (
+    <div className={cx("dash", onboarding && "dash--onboarding")}>
+      {onboarding ? <Onboarding /> : <Shell />}
+      {/* After the page in the DOM (it's drawn on top anyway), so Tab reaches the page before minimize/close. */}
+      <Titlebar />
+      <Toasts />
+    </div>
+  );
+}
+
+function Titlebar() {
+  const [ctl, setCtl] = useState<Awaited<ReturnType<typeof windowControls>> | null>(null);
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    void windowControls().then((c) => {
+      setCtl(c);
+      void c.isMaximized().then(setMaximized);
+      off = c.onResized(() => void c.isMaximized().then(setMaximized));
+    });
+    return () => off?.();
+  }, []);
+  return (
+    <header className="titlebar" data-tauri-drag-region>
+      <div className="titlebar__drag" data-tauri-drag-region />
+      <div className="titlebar__controls">
+        <button className="wc" aria-label="Minimize" onClick={() => ctl?.minimize()}>
+          <Minus size={15} strokeWidth={1.4} />
+        </button>
+        <button className="wc" aria-label={maximized ? "Restore" : "Maximize"} onClick={() => ctl?.toggleMaximize()}>
+          {maximized ? <Copy size={12} strokeWidth={1.4} style={{ transform: "scaleX(-1)" }} /> : <Square size={11} strokeWidth={1.4} />}
+        </button>
+        <button className="wc wc--close" aria-label="Close" onClick={() => ctl?.close()}>
+          <X size={16} strokeWidth={1.3} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function Shell() {
+  const view = useNav((s) => s.view);
+  const go = useNav((s) => s.go);
+
+  useEffect(() => {
+    startChecklist();
+    startHotkeyStatus();
+    startBrowser();
+  }, []);
+  usePageRequests(go);
+  // The guide is fetched once connected, so the palette can offer its chapters and the page opens at once.
+  const conn = useJarvis((s) => s.conn);
+  useEffect(() => {
+    if (conn === "connected") void useGuide.getState().load();
+  }, [conn]);
+
+  // A "reply ready" notification was just shown: opening Argus goes to that chat.
+  useEffect(() => {
+    const check = () => {
+      const id = takePendingOpen();
+      if (id) useNav.getState().openChat(id);
+    };
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1" && !e.defaultPrevented && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        go("guide");
+        return;
+      }
+      if (e.defaultPrevented || e.isComposing || !e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const n = Number(e.key);
+      const item = NAV[n - 1];
+      if (item) {
+        e.preventDefault();
+        go(item.id);
+      } else if (e.key === ",") {
+        e.preventDefault();
+        go("settings");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go]);
+
+  let content: ReactNode;
+  switch (view) {
+    case "home":
+      content = <HomeView />;
+      break;
+    case "chat":
+      content = <ChatView />;
+      break;
+    case "activity":
+      content = <ActivityView />;
+      break;
+    case "calendar":
+      content = <CalendarView />;
+      break;
+    case "memory":
+      content = <MemoryView />;
+      break;
+    case "coding":
+      content = <CodingView />;
+      break;
+    case "devices":
+      content = <DevicesView />;
+      break;
+    case "money":
+      content = <MoneyView />;
+      break;
+    case "settings":
+      content = <SettingsView />;
+      break;
+    case "guide":
+      content = <GuideView />;
+      break;
+    case "browser":
+      content = <BrowserView />;
+      break;
+  }
+
+  return (
+    <div className={cx("shell", view === "home" && "shell--home")}>
+      <Rail view={view} go={go} />
+      <main className="main" aria-label={NAV.find((n) => n.id === view)?.label ?? (view === "browser" ? "Browser" : "Guide")}>
+        <CoreBanner />
+        <CallBanner />
+        <FactCheckBanner />
+        <ReadAloudBanner />
+        <div className="main__view" key={view}>
+          {content}
+        </div>
+        <ConfirmDock view={view} />
+      </main>
+      <CommandPalette />
+      <ShortcutsOverlay />
+      <OneTimeWarnings />
+    </div>
+  );
+}
+
+function Rail({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
+  const voiceState = useJarvis((s) => s.voiceState);
+  const conn = useJarvis((s) => s.conn);
+  const settings = useJarvis((s) => s.settings);
+  const name = settings?.persona.name || "Argus";
+  const st = conn === "connected" ? voiceState : "disconnected";
+  // A PC connected to a main PC has no browser of its own to open: Argus browses on the main PC.
+  const noBrowser = !!useBrowsesElsewhere();
+  // Argus working in the built-in browser: one quiet dot beside the item, whatever page is open.
+  const browsing = useBrowser().agent.active;
+  return (
+    <nav className="rail" aria-label="Sections">
+      <div className="rail__brand" data-tauri-drag-region>
+        <button className="rail__orb-btn" onClick={() => go("home")} aria-label="Home">
+          <Orb size={44} className="rail__orb" />
+        </button>
+        <div className="rail__brand-text" data-tauri-drag-region>
+          <span className="rail__name">{name}</span>
+          <span className={cx("rail__state", `is-${st}`)}>{capitalize(describe(st))}</span>
+        </div>
+      </div>
+      <ul className="rail__nav" role="list">
+        {NAV.map((n, i) => {
+          const Icon = n.icon;
+          return [
+            <li key={n.id}>
+              <button
+                className={cx("rail__item", view === n.id && "is-active")}
+                aria-current={view === n.id ? "page" : undefined}
+                onClick={() => go(n.id)}
+                title={`${n.label} (Ctrl+${i + 1})`}
+              >
+                <Icon size={17} strokeWidth={1.7} />
+                <span>{n.label}</span>
+              </button>
+            </li>,
+            // The browser (1.19): a page with no Ctrl+number, so the others keep theirs. Through openJarvisBrowser, which
+            // opens Argus's Chrome instead when the built-in browser is switched off. Not on a PC connected to a main PC.
+            n.id === "chat" && !noBrowser && (
+              <li key="browser">
+                <button
+                  className={cx("rail__item", view === "browser" && "is-active")}
+                  aria-current={view === "browser" ? "page" : undefined}
+                  onClick={() => void openJarvisBrowser()}
+                  title={browsing ? `Browser: ${name} is working in it` : "Browser"}
+                >
+                  <AppWindow size={17} strokeWidth={1.7} />
+                  <span>Browser</span>
+                  {browsing && <span className="rail__dot" aria-label={`${name} is working in it`} />}
+                </button>
+              </li>
+            ),
+          ];
+        })}
+      </ul>
+      <div className="rail__foot">
+        <button className={cx("rail__item rail__item--quiet", view === "guide" && "is-active")} aria-current={view === "guide" ? "page" : undefined} onClick={() => go("guide")} title="How everything works (F1)">
+          <BookOpen size={17} strokeWidth={1.7} />
+          <span>Guide</span>
+        </button>
+        {/* The keys live in the "?" list (and in each item's tooltip), not on the rail. */}
+        <button className="rail__item rail__item--quiet" onClick={openShortcuts} title="Keyboard shortcuts (?)">
+          <Keyboard size={17} strokeWidth={1.7} />
+          <span>Keyboard shortcuts</span>
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+/**
+ * Approvals that the current page doesn't show inline (Home shows all of them, Chats shows the open
+ * conversation's). The popup stays away while this window is in front, so this is where they appear.
+ */
+function ConfirmDock({ view }: { view: ViewId }) {
+  const confirms = useJarvis((s) => s.confirms);
+  const chatSelected = useNav((s) => s.chatSelected);
+  // The Browser page's Ask panel shows its own chat's cards.
+  const ask = useAsk();
+  const shown =
+    view === "home"
+      ? []
+      : view === "chat"
+        ? confirms.filter((c) => c.conversationId !== chatSelected)
+        : view === "browser" && ask.open
+          ? confirms.filter((c) => c.conversationId !== ask.conversationId)
+          : confirms;
+  if (!shown.length) return null;
+  return (
+    <aside className="confirm-dock" aria-label="Waiting for your approval">
+      {shown.map((c) => (
+        <ConfirmCard key={c.confirmId} req={c} autoFocus={false} />
+      ))}
+    </aside>
+  );
+}
+
+/** Another window asked for a page (the tray's "Open the browser" from the popup), or this window did (the rail,
+ *  Ctrl+K, Settings: `openBrowserWindow`). */
+function usePageRequests(go: (v: ViewId) => void) {
+  useEffect(() => {
+    const take = () => {
+      const v = takeOpenView();
+      if (v === "browser") go("browser");
+    };
+    const onGo = (e: Event) => {
+      const d = (e as CustomEvent<unknown>).detail;
+      if (d === "browser") go("browser");
+      // A toast's "Open chat" (store.ts, a notice about one chat).
+      else if (d && typeof d === "object" && typeof (d as { chat?: unknown }).chat === "string") useNav.getState().openChat((d as { chat: string }).chat);
+    };
+    take();
+    window.addEventListener("focus", take);
+    window.addEventListener("storage", take);
+    window.addEventListener(GO_EVENT, onGo);
+    return () => {
+      window.removeEventListener("focus", take);
+      window.removeEventListener("storage", take);
+      window.removeEventListener(GO_EVENT, onGo);
+    };
+  }, [go]);
+}
+
+/** The Browser page, or why there is none here. */
+function BrowserView() {
+  const elsewhere = useBrowsesElsewhere();
+  const off = useJarvis((s) => s.settings?.browser?.app === false);
+  const name = useJarvis((s) => s.settings?.persona.name || "Argus");
+  if (elsewhere || off)
+    return (
+      <div className="page">
+        <h1 className="view-title">Browser</h1>
+        <p className="dim">{elsewhere ?? `The built-in browser is switched off: ${name} works in Argus's Chrome instead. Switch it back on in Settings → Browser.`}</p>
+      </div>
+    );
+  return <BrowserPage />;
+}
+
+function capitalize(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

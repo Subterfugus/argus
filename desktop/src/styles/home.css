@@ -1,0 +1,443 @@
+/* ───────── Home: the sphere, a command line, nothing else ───────── */
+.shell--home {
+  grid-template-columns: 1fr;
+}
+.shell--home .rail {
+  display: none;
+}
+.shell--home .main {
+  --void: var(--scene-void, #04060a);
+  --ice-line: rgba(var(--orb-rgb, 143, 211, 255), 0.12);
+  background:
+    radial-gradient(circle at 50% 46%, rgba(var(--orb-rgb, 143, 211, 255), 0.08), transparent 42%),
+    radial-gradient(ellipse at 50% 125%, rgba(var(--orb-rgb, 143, 211, 255), 0.05), transparent 60%),
+    var(--scene-backdrop),
+    var(--void);
+}
+
+.home {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0 32px 34px;
+}
+
+/* ── corner menu ── */
+.home__menu {
+  position: fixed;
+  top: 4px;
+  left: 6px;
+  z-index: 40;
+}
+.home__menu-btn {
+  width: 34px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  color: var(--text-faint);
+  transition: color var(--d-fast) var(--ease), background-color var(--d-fast) var(--ease);
+}
+.home__menu-btn:hover,
+.home__menu-btn.is-open {
+  color: var(--text);
+  background: rgba(var(--orb-rgb, 143, 211, 255), 0.07);
+}
+.home__menu-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px;
+  min-width: 220px;
+  border: 1px solid var(--ice-line, rgba(var(--orb-rgb, 143, 211, 255), 0.12));
+  border-radius: var(--r-md);
+  background: rgba(10, 14, 20, 0.92);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-pop);
+  animation: home-menu-in var(--d-fast) var(--ease);
+  transform-origin: top left;
+}
+@keyframes home-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+}
+.home__menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.home__menu-item > span:not(.kbd-combo) {
+  flex: 1;
+  text-align: left;
+}
+.home__menu-item:hover,
+.home__menu-item:focus-visible {
+  color: var(--text);
+  background: rgba(var(--orb-rgb, 143, 211, 255), 0.07);
+}
+.home__menu-item .kbd-combo {
+  opacity: 0.6;
+}
+
+/* ── center column ── */
+.home__center {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.home__core {
+  position: relative;
+  flex: none;
+  display: block;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: width var(--d-slow) var(--ease), height var(--d-slow) var(--ease);
+}
+.home__core:disabled {
+  cursor: default;
+}
+.home__core:focus-visible {
+  outline: 2px solid rgba(var(--orb-rgb, 143, 211, 255), 0.5);
+  outline-offset: -12%;
+}
+.home__core .orb,
+.home__core .dial {
+  transition: transform 260ms var(--ease), filter 260ms var(--ease);
+}
+.home__core:not(:disabled):hover .dial {
+  filter: brightness(1.35);
+}
+.home__core:not(:disabled):active .home__orb {
+  transform: scale(0.985);
+}
+.home__core-inner {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 720px;
+  height: 720px;
+  transform-origin: 0 0;
+  transition: transform var(--d-slow) var(--ease);
+}
+.home__orb {
+  position: absolute;
+  inset: 0;
+}
+
+/* Always two lines tall, so a status or a transcript never moves the sphere; a long transcript shows its newest
+   words (the overflow goes off the top). */
+.home__state {
+  flex: none;
+  margin: 0 0 14px;
+  max-width: 560px;
+  height: 48px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-dim);
+  text-align: center;
+  text-wrap: balance;
+}
+.home__state.is-problem {
+  color: var(--warm);
+}
+.home__transcript {
+  font-size: 18px;
+  color: var(--text);
+}
+.home__transcript.is-partial {
+  opacity: 0.72;
+}
+
+.home__caption {
+  flex: 0 1 auto;
+  min-height: 0;
+  width: min(600px, 100%);
+  overflow-y: auto;
+  margin-bottom: 18px;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+}
+.home__you {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  color: var(--text-quiet);
+}
+.home__reply .md {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.home__caption .confirm {
+  margin-top: 10px;
+}
+.home__caption-actions {
+  display: flex;
+  gap: 18px;
+  margin-top: 10px;
+}
+.home__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+  transition: color var(--d-fast) var(--ease);
+}
+.home__link:hover {
+  color: var(--text);
+}
+
+.home__command {
+  flex: none;
+  width: min(520px, 100%);
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 5px 5px 5px 20px;
+  border: 1px solid var(--ice-line);
+  border-radius: 24px;
+  background: rgba(var(--orb-rgb, 143, 211, 255), 0.02);
+  transition: border-color var(--d-med) var(--ease), box-shadow var(--d-med) var(--ease), background-color var(--d-med) var(--ease);
+}
+.home__command:focus-within {
+  border-color: rgba(var(--orb-rgb, 143, 211, 255), 0.38);
+  background: rgba(var(--orb-rgb, 143, 211, 255), 0.035);
+  box-shadow: 0 0 0 4px rgba(var(--orb-rgb, 143, 211, 255), 0.05), 0 0 36px -8px rgba(var(--orb-rgb, 143, 211, 255), 0.28);
+}
+.home__command textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 24px;
+  user-select: text;
+}
+.home__command textarea::placeholder {
+  color: var(--text-faint);
+}
+.home__btn {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--text-quiet);
+}
+.home__btn--send {
+  background: var(--orb, var(--accent));
+  color: var(--on-accent);
+}
+.home__btn--send:hover {
+  filter: brightness(1.12);
+  color: var(--on-accent);
+}
+
+/* ── dial ── */
+.dial {
+  position: absolute;
+  inset: 0;
+  --lvl: 0;
+  pointer-events: none;
+  transition: opacity var(--d-slow) var(--ease);
+}
+.dial__layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+}
+.dial__inner {
+  fill: none;
+  stroke: rgba(var(--orb-rgb, 143, 211, 255), 0.1);
+  stroke-width: 1;
+}
+.dial__ticks {
+  fill: none;
+  stroke: var(--orb, var(--accent));
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  opacity: calc(0.2 + var(--lvl) * 0.75);
+  transition: stroke 400ms var(--ease);
+}
+.dial__arc {
+  fill: none;
+  stroke: var(--orb, var(--accent));
+  stroke-linecap: round;
+  transition: stroke 400ms var(--ease), opacity 400ms var(--ease);
+}
+.dial__arc--a {
+  stroke-width: 1.5;
+  stroke-dasharray: 70 290;
+  opacity: 0.55;
+}
+.dial__arc--b {
+  stroke-width: 3;
+  stroke-dasharray: 14 346;
+  stroke-dashoffset: -176;
+  opacity: 0.4;
+}
+.dial__arc--c {
+  stroke-width: 1;
+  stroke-dasharray: 36 54;
+  opacity: 0.22;
+}
+.dial__sweep,
+.dial__counter {
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+.dial__sweep {
+  animation: dial-spin 48s linear infinite;
+}
+.dial__counter {
+  animation: dial-spin 90s linear infinite reverse;
+}
+@keyframes dial-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.home.is-listening .dial__ticks {
+  opacity: calc(0.4 + var(--lvl) * 0.6);
+}
+.home.is-thinking .dial__sweep,
+.home.is-transcribing .dial__sweep {
+  animation-duration: 5s;
+}
+.home.is-thinking .dial__counter {
+  animation-duration: 12s;
+}
+.home.is-thinking .dial__arc--a {
+  opacity: 0.85;
+}
+.home.is-speaking .dial__arc--a {
+  opacity: calc(0.55 + var(--lvl) * 0.45);
+}
+.home.is-off .dial,
+.home.is-disconnected .dial {
+  opacity: 0.35;
+}
+.home.is-off .dial__sweep,
+.home.is-off .dial__counter,
+.home.is-disconnected .dial__sweep,
+.home.is-disconnected .dial__counter {
+  animation-play-state: paused;
+}
+.home.is-warm .dial__ticks,
+.home.is-warm .dial__arc {
+  stroke: var(--warm);
+}
+
+/* Always-on listening: one closed hairline ring outside the dial that breathes slowly. While the sphere is held, the
+   ring draws round from twelve o'clock (switching on) or is taken away (switching off). A stroke and nothing else. */
+.dial__always,
+.dial__hold {
+  fill: none;
+  stroke: var(--orb, var(--accent));
+  stroke-width: 1.25;
+  stroke-linecap: butt;
+  stroke-dasharray: 360;
+  stroke-dashoffset: 360;
+  opacity: 0;
+  transition: opacity 400ms var(--ease), stroke 400ms var(--ease);
+}
+.home.is-always .dial__always {
+  stroke-dashoffset: 0;
+  opacity: 0.5;
+  animation: dial-breathe 6s ease-in-out infinite;
+}
+@keyframes dial-breathe {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+.home__core.is-holding .dial__hold {
+  opacity: 0.9;
+  transition: none;
+  /* A click doesn't show it: the ring starts after a short delay and is full when the hold switches. */
+  animation: dial-hold-draw 580ms linear 120ms both;
+}
+.home.is-always .home__core.is-holding .dial__always {
+  opacity: 0;
+  animation: none;
+  transition: none;
+}
+.home.is-always .home__core.is-holding .dial__hold {
+  animation-name: dial-hold-erase;
+}
+@keyframes dial-hold-draw {
+  from {
+    stroke-dashoffset: 360;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes dial-hold-erase {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -360;
+  }
+}
+.home.is-warm .dial__always,
+.home.is-warm .dial__hold {
+  stroke: var(--warm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dial__sweep,
+  .dial__counter {
+    animation: none;
+  }
+  .home.is-always .dial__always {
+    animation: none;
+  }
+  .home__core,
+  .home__core-inner {
+    transition: none;
+  }
+}
+
+
+/* Core is down: typing still works (the text waits), only Send is off. */
+.home__command.is-offline {
+  border-style: dashed;
+}
+
+/* ── local model: what's loaded, one-click unload ── */
+.home__model {
+  position: fixed;
+  top: 4px;
+  left: 46px;
+  z-index: 40;
+  height: 30px;
+}

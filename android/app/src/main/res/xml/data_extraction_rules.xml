@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the app's own preferences (theme, sphere colour, options) leave the phone in a backup or a
+     device transfer. The pairing token (secure.xml), this phone's device id (device.xml), cached chats,
+     lists, calendar, places, the parking spot, message history and the outbox stay on the phone: they
+     come back from the PC after pairing. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

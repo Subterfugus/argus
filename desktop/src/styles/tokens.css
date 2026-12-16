@@ -1,0 +1,239 @@
+/* Shared design tokens — must match android/ (docs/ARCHITECTURE.md "Refined minimal"). */
+:root {
+  --bg: #0a0b0d;
+  --surface: #111317;
+  --surface-2: #171a1f;
+  --elevated: #1d2026;
+  --hairline: rgba(255, 255, 255, 0.07);
+  --hairline-strong: rgba(255, 255, 255, 0.12);
+  --text: #eceef1;
+  --text-dim: #a1a7af;
+  --text-faint: #646a73;
+  --accent: #8fd3ff;
+  --accent-dim: rgba(var(--accent-rgb), 0.14);
+  --warm: #f4c987;
+  --warm-dim: rgba(244, 201, 135, 0.12);
+  --danger: #f28b82;
+  --danger-dim: rgba(242, 139, 130, 0.12);
+  --success: #8bd3a8;
+  --success-dim: rgba(139, 211, 168, 0.12);
+
+  /* Text on accent fills */
+  --on-accent: #06121b;
+  --on-warm: #1d1305;
+
+  /* text-faint is reserved for non-essential decoration; this is the minimum for small readable text */
+  --text-quiet: #8a9099;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  /* Controls and floating surfaces (buttons, inputs, menus, dialogs, toasts): one small radius. */
+  --r: 6px;
+  /* The edge of a control (outlined buttons, inputs, switches), and on hover. */
+  --line-control: rgba(255, 255, 255, 0.2);
+  --line-control-hover: rgba(255, 255, 255, 0.32);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --d-fast: 180ms;
+  --d-med: 240ms;
+  --d-slow: 320ms;
+
+  /* Words people read (page titles, headings, replies, notes) are set in an editorial serif; controls, labels and
+     dense lists in Windows' own UI face; code, paths and numbers that must line up in a plain mono (same as the wall). */
+  --font-serif: "Newsreader Variable", "Newsreader", Georgia, "Times New Roman", serif;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, monospace;
+  /* Conversations and every reply (Home's caption and the popup too) keep the sans they had before 1.13: the owner
+     asked for it back (2026-11-29). Don't swap it for the serif again without asking. */
+  --font-chat: "Geist Variable", "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  --shadow-pop: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 48px -12px rgba(0, 0, 0, 0.7),
+    0 4px 14px -4px rgba(0, 0, 0, 0.5);
+  /* What floats (menus, dialogs, toasts): a soft drop, no glow. */
+  --shadow-float: 0 12px 32px -12px rgba(0, 0, 0, 0.7), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 60px -18px rgba(0, 0, 0, 0.8),
+    0 8px 22px -10px rgba(0, 0, 0, 0.55);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+/* The app window never scrolls as a whole; only its panes do. clip (unlike hidden) also blocks
+   focus/scrollIntoView from shifting the window. */
+body:not(.is-overlay) #root {
+  overflow: clip;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+/* Overlay window is transparent; only its panel paints. */
+body.is-overlay,
+body.is-overlay #root {
+  background: transparent;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+/* Words people read: page titles and section headings are serif. */
+.serif {
+  font-family: var(--font-serif);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+button:disabled {
+  cursor: default;
+}
+
+a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(var(--accent-rgb), 0.4);
+}
+a:hover {
+  text-decoration-color: var(--accent);
+}
+
+/* Browser surfaces carry the design too. */
+::selection {
+  background: rgba(var(--accent-rgb), 0.28);
+  color: #fff;
+}
+input,
+textarea {
+  caret-color: var(--accent);
+}
+::placeholder {
+  color: var(--text-quiet);
+  opacity: 1;
+}
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.16);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  letter-spacing: -0.01em;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.dim {
+  color: var(--text-dim);
+}
+.quiet {
+  color: var(--text-quiet);
+}
+.selectable {
+  user-select: text;
+  cursor: auto;
+}
+/* Content worth copying (an error, a path, a merchant, a place) is selectable; the chrome around it (rail,
+   buttons, tabs, labels) stays unselectable so clicks and drags don't highlight it. */
+:is(.msg__error, .empty__body, .act-row__title, .act-row__meta, .act-row__prompt, .log__meta, .money__merchant, .t3-row__title, .feed__name, .feed__meta, .watch-row__target, .watch-row__meta, .held__body, .proj__notes, .row__hint code) {
+  user-select: text;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.orb {
+  flex: none;
+  pointer-events: none;
+}

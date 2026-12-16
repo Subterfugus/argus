@@ -1,0 +1,77 @@
+/* The computer-use banner: one quiet line, a hairline edge, Stop as the only control. No glow, no pill. */
+body.is-computer {
+  background: var(--surface);
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+.cb {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r);
+  font: 400 13px/1 var(--font-ui);
+  color: var(--text);
+}
+
+.cb-what {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.35; /* room for descenders under overflow: hidden */
+  white-space: nowrap;
+}
+
+.cb-who {
+  flex: none;
+  font-weight: 600;
+}
+
+.cb-task {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+/* Status is a coloured word: the working blue while it acts, warm while it waits for the user. */
+.cb-phase {
+  flex: none;
+  color: var(--text-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.cb--acting .cb-phase {
+  color: #8fd3ff; /* the agent wall's fixed "working" blue, not the orb colour */
+}
+.cb--asking .cb-phase {
+  color: var(--warm);
+}
+.cb-steps {
+  color: var(--text-quiet);
+}
+
+.cb-stop {
+  flex: none;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--danger);
+  font: 600 13px/1 var(--font-ui);
+  cursor: pointer;
+}
+.cb-stop:hover {
+  background: var(--danger-dim);
+}
+.cb-stop:focus-visible {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}

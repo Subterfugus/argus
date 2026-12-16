@@ -1,0 +1,163 @@
+# Builds the Windows installer and installs it on throwaway runners, the way it reaches people: on a PC with nothing,
+# and over Jarvis (the app's name until 1.20, from the v1.18.2 release). scripts/installer-test.ps1 holds every
+# check and says which failed. No secrets, no signing, no APK (JARVIS_SKIP_APK=1), and nothing is published: the
+# installer is kept as an artifact for 3 days. Never run that script on a PC with the real app.
+name: Installer
+
+on:
+  pull_request:
+    paths:
+      - desktop/src-tauri/**
+      - core/scripts/bundle.mjs
+      - core/scripts/build.mjs
+      - core/scripts/latin1.mjs
+      - core/src/satellite/update.ts
+      - core/src/updates.ts
+      - scripts/bundle-apk.mjs
+      - scripts/installer-test.ps1
+      - .github/workflows/installer.yml
+      - package.json
+  workflow_dispatch:
+    inputs:
+      arm:
+        description: Also try a clean install on a Windows on Arm runner (windows-11-arm; may not be offered to this repo)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Install core
+        run: npm ci
+        working-directory: core
+
+      - name: Install desktop
+        run: npm ci
+        working-directory: desktop
+
+      # npm run build: the APK step (skipped), core's bundle with this Node as the app's node.exe (it checks the
+      # bundle starts), then `tauri build`, which makes the NSIS installer.
+      - name: Build
+        env:
+          JARVIS_SKIP_APK: "1"
+        run: |
+          $env:JARVIS_NODE_EXE = (Get-Command node).Source
+          npm run build
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: argus-installer
+          path: desktop/src-tauri/target/release/bundle/nsis/*_x64-setup.exe
+          retention-days: 3
+          if-no-files-found: error
+
+  install:
+    name: Install (${{ matrix.scenario }})
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [clean, upgrade]
+    steps:
+      - uses: actions/checkout@v5
+
+      # The script reads jarvis.db with node:sqlite.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: argus-installer
+          path: installer
+
+      # Only the private repo has Jarvis's own releases; elsewhere the upgrade job says so and does nothing.
+      - name: Download Jarvis 1.18.2
+        id: old
+        if: matrix.scenario == 'upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.18.2 --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            "::notice::No v1.18.2 release in this repo, so the upgrade from Jarvis isn't tested here."
+            "missing=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          gh release download v1.18.2 --repo "${{ github.repository }}" --pattern "Jarvis_1.18.2_x64-setup.exe" --dir old
+
+      - name: Install and check
+        if: steps.old.outputs.missing != 'true'
+        run: |
+          $setup = (Get-ChildItem installer -Filter *_x64-setup.exe | Select-Object -First 1).FullName
+          $old = if ('${{ matrix.scenario }}' -eq 'upgrade') { (Get-ChildItem old -Filter *.exe | Select-Object -First 1).FullName } else { '' }
+          ./scripts/installer-test.ps1 -Scenario ${{ matrix.scenario }} -Installer $setup -OldInstaller $old -LogDir "$env:RUNNER_TEMP/installer-logs"
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-logs-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/installer-logs
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The x64 installer on Windows on Arm (x64 emulation), only when asked for: the runner label may not exist for this
+  # repo, and a job waiting for a runner that never comes would hold the whole run.
+  install-arm:
+    name: Install (clean, Windows on Arm)
+    if: github.event_name == 'workflow_dispatch' && inputs.arm
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v7
+        with:
+          name: argus-installer
+          path: installer
+      - name: Install and check
+        run: |
+          $setup = (Get-ChildItem installer -Filter *_x64-setup.exe | Select-Object -First 1).FullName
+          ./scripts/installer-test.ps1 -Scenario clean -Installer $setup -LogDir "$env:RUNNER_TEMP/installer-logs"
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-logs-arm
+          path: ${{ runner.temp }}/installer-logs
+          retention-days: 7
+          if-no-files-found: ignore

@@ -1,0 +1,98 @@
+# The checks `npm run release:check` makes on the main PC (info.md → Releasing), plus the phone's unit tests,
+# on a Windows runner for every push to main and every pull request. Nothing here signs, builds an installer,
+# or touches a release: the APK signature check is skipped (no APK in a checkout), and no secrets are used.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  core:
+    name: Typecheck and core tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            desktop/package-lock.json
+
+      # Some tests read dates in the PC's own zone (an all-day event read back from an .ics, an errand's
+      # "tomorrow at 8"), as on the main PC. The runner is UTC, so give it the main PC's zone.
+      - name: Time zone as on the main PC
+        run: tzutil /s "Eastern Standard Time"
+
+      - name: Install core
+        run: npm ci
+        working-directory: core
+
+      - name: Install desktop
+        run: npm ci
+        working-directory: desktop
+
+      # The ten version spots agree and What's new has this version's entry (release-check without its tests).
+      - name: Versions and What's new
+        run: node scripts/release-check.mjs --no-tests
+
+      - name: Typecheck (core + desktop)
+        run: npm run typecheck
+
+      # Same command release-check runs; --test-timeout names a hung test instead of waiting (info.md → Testing rules).
+      - name: Core tests
+        run: node --experimental-transform-types --no-warnings --test --test-timeout=90000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results.xml "test/**/*.test.ts"
+        working-directory: core
+
+      # Names the failing tests on the PR's Checks tab (annotations), so nobody has to dig through the log.
+      - name: Name the failing tests
+        if: failure()
+        run: node scripts/ci-test-annotations.mjs core/test-results.xml core/
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-test-report
+          path: core/test-results.xml
+          retention-days: 7
+          if-no-files-found: ignore
+
+  android:
+    name: Android unit tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Unit tests
+        run: .\gradlew.bat testDebugUnitTest --stacktrace
+        working-directory: android
+
+      - name: Keep the test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-test-report
+          path: android/app/build/reports/tests/
+          retention-days: 7

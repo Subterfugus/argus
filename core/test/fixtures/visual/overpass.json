@@ -1,0 +1,305 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.11 87bfad18",
+  "osm3s": {
+    "timestamp_osm_base": "2026-11-19T02:06:22Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 308684349,
+  "lat": 48.8609115,
+  "lon": 2.3014612,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-23",
+    "contact:instagram": "lalmaparis",
+    "name": "L'Alma",
+    "outdoor_seating": "yes",
+    "phone": "+33 1 45 51 56 74",
+    "ref:FR:SIRET": "48049580300011",
+    "website": "https://www.cafe-de-l-alma.com/"
+  }
+},
+{
+  "type": "node",
+  "id": 4279941115,
+  "lat": 48.8569466,
+  "lon": 2.3015767,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-26",
+    "contact:city": "Paris",
+    "contact:housenumber": "67",
+    "contact:phone": "+33 1 45 50 37 39",
+    "contact:postcode": "75007",
+    "contact:street": "Avenue de la Bourdonnais",
+    "cuisine": "coffee_shop",
+    "internet_access": "wlan",
+    "name": "Terres de Café",
+    "name:fr": "Terres de Café",
+    "opening_hours": "Mo-Fr 09:30-19:00; Sa,Su 10:00-19:00",
+    "website": "https://www.terresdecafe.com/",
+    "wheelchair": "no"
+  }
+},
+{
+  "type": "node",
+  "id": 6308575585,
+  "lat": 48.8594278,
+  "lon": 2.3018670,
+  "tags": {
+    "addr:housenumber": "3",
+    "addr:street": "Rue Dupont des Loges",
+    "amenity": "cafe",
+    "name": "Le Cairn - Coffee shop & Naturopathie",
+    "name:fr": "Le Cairn - Coffee shop & Naturopathie",
+    "opening_hours": "Mo-Sa 08:00-18:00",
+    "toilets:wheelchair": "no",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 6556321686,
+  "lat": 48.8579342,
+  "lon": 2.2999417,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-27",
+    "name": "Le Champ de Mars"
+  }
+},
+{
+  "type": "node",
+  "id": 7008116686,
+  "lat": 48.8564676,
+  "lon": 2.2929174,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-27",
+    "name": "Café Ribe",
+    "name:fr": "Café Ribe",
+    "toilets:wheelchair": "no",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 7008116687,
+  "lat": 48.8567551,
+  "lon": 2.2923773,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-27",
+    "name": "Bailli",
+    "name:fr": "Le Bailli de Suffren",
+    "toilets:wheelchair": "no",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 8660108759,
+  "lat": 48.8584070,
+  "lon": 2.2930926,
+  "tags": {
+    "addr:postcode": "75007",
+    "amenity": "cafe",
+    "name": "Fruit Stand"
+  }
+},
+{
+  "type": "node",
+  "id": 9930314317,
+  "lat": 48.8599400,
+  "lon": 2.2936558,
+  "tags": {
+    "addr:floor": "0",
+    "amenity": "cafe",
+    "check_date": "2026-10-04",
+    "level": "0",
+    "name": "Snacking Boissons"
+  }
+},
+{
+  "type": "node",
+  "id": 10600694735,
+  "lat": 48.8537595,
+  "lon": 2.2939203,
+  "tags": {
+    "amenity": "cafe",
+    "bar": "yes",
+    "check_date": "2026-08-20",
+    "name": "Le Rosco"
+  }
+},
+{
+  "type": "node",
+  "id": 12612566829,
+  "lat": 48.8577530,
+  "lon": 2.3018080,
+  "tags": {
+    "addr:city": "Paris",
+    "addr:housenumber": "3",
+    "addr:postcode": "75007",
+    "addr:street": "Rue Augereau",
+    "amenity": "cafe",
+    "contact:instagram": "constant.____",
+    "name": "Constant",
+    "opening_hours": "We-Su 08:30-18:00",
+    "ref:FR:SIRET": "93110259400013"
+  }
+},
+{
+  "type": "node",
+  "id": 12772723239,
+  "lat": 48.8592132,
+  "lon": 2.2979920,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-27",
+    "indoor_seating": "yes",
+    "name": "Café Gustave",
+    "opening_hours": "Mo-Su 07:00-23:55",
+    "outdoor_seating": "sidewalk",
+    "phone": "+33 1 47 05 04 54",
+    "ref:FR:SIRET": "53483604400030",
+    "website": "https://cafe-gustave.fr/"
+  }
+},
+{
+  "type": "node",
+  "id": 12772733515,
+  "lat": 48.8593635,
+  "lon": 2.2977663,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-27",
+    "contact:facebook": "bistrotdelatoureiffel",
+    "name": "Boulangerie de la tour Eiffel",
+    "phone": "+33 1 47 05 59 81"
+  }
+},
+{
+  "type": "node",
+  "id": 13701619401,
+  "lat": 48.8617045,
+  "lon": 2.2920047,
+  "tags": {
+    "amenity": "cafe",
+    "name": "Pancakes & Waffles"
+  }
+},
+{
+  "type": "node",
+  "id": 14112288392,
+  "lat": 48.8548853,
+  "lon": 2.2947931,
+  "tags": {
+    "amenity": "cafe"
+  }
+},
+{
+  "type": "node",
+  "id": 14112326268,
+  "lat": 48.8544935,
+  "lon": 2.2952117,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-09-04",
+    "name": "Top tea"
+  }
+},
+{
+  "type": "node",
+  "id": 14112620479,
+  "lat": 48.8573657,
+  "lon": 2.3008946,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-09-03",
+    "name": "Il Angelo"
+  }
+},
+{
+  "type": "node",
+  "id": 14112671761,
+  "lat": 48.8580974,
+  "lon": 2.3016456,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-22",
+    "cuisine": "crepe",
+    "name": "Crep' and tea",
+    "website": "https://crepandtea.fr/"
+  }
+},
+{
+  "type": "node",
+  "id": 14112760069,
+  "lat": 48.8582680,
+  "lon": 2.3021599,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-22",
+    "contact:instagram": "papoujuicebar",
+    "name": "Papou juice bar"
+  }
+},
+{
+  "type": "node",
+  "id": 14115759350,
+  "lat": 48.8584184,
+  "lon": 2.3007457,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-23",
+    "name": "Bake & Blend"
+  }
+},
+{
+  "type": "node",
+  "id": 14128778736,
+  "lat": 48.8570569,
+  "lon": 2.3007692,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-08-28",
+    "name": "Le 44",
+    "website": "https://www.le44fleurs.fr/"
+  }
+},
+{
+  "type": "node",
+  "id": 14133519594,
+  "lat": 48.8568770,
+  "lon": 2.3015942,
+  "tags": {
+    "amenity": "cafe",
+    "check_date": "2026-10-01",
+    "cuisine": "sandwich",
+    "name": "Fédération française de l'apéritif"
+  }
+},
+{
+  "type": "way",
+  "id": 1293439131,
+  "center": {
+    "lat": 48.8590338,
+    "lon": 2.2926673
+  },
+  "tags": {
+    "amenity": "cafe",
+    "building": "yes",
+    "height": "5",
+    "name": "Le Carrousel de la Tour Eiffel",
+    "roof:height": "0.5",
+    "roof:shape": "hipped"
+  }
+}
+
+  ]
+}

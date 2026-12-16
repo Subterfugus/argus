@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Halo -->
+    <path android:pathData="M54,24.47 A29.53,29.53 0 1,1 54,83.53 A29.53,29.53 0 1,1 54,24.47 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="29.53">
+                <item android:offset="0" android:color="#008FD3FF"/>
+                <item android:offset="0.48" android:color="#008FD3FF"/>
+                <item android:offset="0.62" android:color="#478FD3FF"/>
+                <item android:offset="1" android:color="#008FD3FF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner light -->
+    <path android:pathData="M54,35.58 A18.42,18.42 0 1,1 54,72.42 A18.42,18.42 0 1,1 54,35.58 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="49.78" android:centerY="47.53" android:gradientRadius="23.2">
+                <item android:offset="0" android:color="#4D8FD3FF"/>
+                <item android:offset="0.7" android:color="#0F8FD3FF"/>
+                <item android:offset="1" android:color="#008FD3FF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft glow under the ring (stands in for the SVG blur) -->
+    <path android:pathData="M54,35.58 A18.42,18.42 0 1,1 54,72.42 A18.42,18.42 0 1,1 54,35.58 Z" android:strokeWidth="9" android:strokeColor="#1A8FD3FF"/>
+    <path android:pathData="M54,35.58 A18.42,18.42 0 1,1 54,72.42 A18.42,18.42 0 1,1 54,35.58 Z" android:strokeWidth="6.6" android:strokeColor="#338FD3FF"/>
+    <!-- Ring -->
+    <path android:pathData="M54,35.58 A18.42,18.42 0 1,1 54,72.42 A18.42,18.42 0 1,1 54,35.58 Z" android:strokeWidth="4.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="39.09" android:startY="35.58" android:endX="68.91" android:endY="73.55">
+                <item android:offset="0" android:color="#FFF2FAFF"/>
+                <item android:offset="0.45" android:color="#FF8FD3FF"/>
+                <item android:offset="1" android:color="#FF3E86B8"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

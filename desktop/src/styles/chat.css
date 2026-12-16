@@ -1,0 +1,809 @@
+/* Replies: words in the chat sans (Geist, as before 1.13), code in the mono. The same pieces show on Home's
+   caption and in the popup. */
+
+/* ───────── Markdown ───────── */
+.md {
+  font-family: var(--font-chat);
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.md > * + * {
+  margin-top: 0.75em;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  margin-bottom: 0;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  font-size: 1.1em;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  margin-top: 1.2em;
+}
+.md ul,
+.md ol {
+  padding-left: 1.4em;
+}
+.md li + li {
+  margin-top: 0.3em;
+}
+.md li::marker {
+  color: var(--text-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.md strong {
+  font-weight: 620;
+}
+.md blockquote {
+  margin-left: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--hairline-strong);
+  color: var(--text-dim);
+}
+.md blockquote > * {
+  margin: 0;
+}
+.md blockquote > * + * {
+  margin-top: 0.35em;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+.md-inline {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.md-code {
+  font-family: var(--font-ui);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+.md-code__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12px;
+}
+.md-code__bar .mono {
+  color: var(--text-quiet);
+}
+.md-code__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.md-code__copy:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+.md-code pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #d5dbe3;
+}
+.md-table {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.md th,
+.md td {
+  text-align: left;
+  padding: 7px 16px 7px 0;
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+.md th {
+  font-weight: 500;
+  color: var(--text-dim);
+  border-bottom-color: var(--hairline-strong);
+}
+.md tr:last-child td {
+  border-bottom: 0;
+}
+
+/* streaming caret: a thin bar in the working colour */
+.md.is-streaming > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  vertical-align: -0.17em;
+  background: var(--accent);
+  animation: caret 1s steps(1) infinite;
+}
+.md.is-streaming > .md-code:last-child::after,
+.md.is-streaming > .md-table:last-child::after {
+  display: none;
+}
+@keyframes caret {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* ───────── Tool chips: what a reply did, each with its tick, cross or spinner ───────── */
+.tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-chat);
+}
+.tool-chip {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+  font-size: 12.5px;
+  color: var(--text-dim);
+  animation: chip-in var(--d-med) var(--ease);
+  transition: border-color var(--d-med) var(--ease), background-color var(--d-med) var(--ease);
+}
+.tool-chip.is-open {
+  flex-basis: 100%;
+}
+.tool-chip__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+}
+.tool-chip__main:not(:disabled) {
+  cursor: pointer;
+}
+.tool-chip__main:not(:disabled):hover {
+  color: var(--text);
+}
+.tool-chip__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tool-chip__icon {
+  flex: none;
+  color: var(--text-quiet);
+}
+.tool-chip__status {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.tool-chip--running {
+  border-color: rgba(var(--accent-rgb), 0.22);
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.06), rgba(var(--accent-rgb), 0.1), rgba(var(--accent-rgb), 0.06));
+  background-size: 200% 100%;
+  animation: chip-in var(--d-med) var(--ease), shimmer 2s linear infinite;
+  color: var(--text);
+}
+.tool-chip--running .tool-chip__icon,
+.tool-chip--running .tool-chip__status {
+  color: var(--accent);
+}
+.tool-chip--done .tool-chip__status {
+  color: var(--success);
+}
+.tool-chip--error {
+  border-color: rgba(242, 139, 130, 0.25);
+}
+.tool-chip--error .tool-chip__status,
+.tool-chip--error .tool-chip__icon {
+  color: var(--danger);
+}
+.tool-chip--denied {
+  opacity: 0.7;
+}
+.tool-chip--denied .tool-chip__label {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-quiet);
+}
+.tool-chip--pending-confirmation {
+  border-color: rgba(244, 201, 135, 0.3);
+  background: var(--warm-dim);
+  color: var(--warm);
+}
+.tool-chip--pending-confirmation .tool-chip__icon {
+  color: var(--warm);
+}
+.tool-chip__result {
+  display: block;
+  padding: 2px 10px 9px 29px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-chip,
+  .tool-chip--running {
+    animation: none;
+  }
+}
+
+/* ───────── Confirmation: an inline question with real buttons ───────── */
+.confirm {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--warm);
+  font-family: var(--font-ui);
+  animation: msg-in var(--d-med) var(--ease);
+}
+.confirm--dangerous {
+  border-left-color: var(--danger);
+}
+.confirm__kind {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--warm);
+}
+.confirm--dangerous .confirm__kind {
+  color: var(--danger);
+}
+.confirm__title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 560;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+}
+.confirm__detail {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--hairline);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #dfe3e8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+}
+.confirm__detail--prose {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  color: var(--text-dim, #c4c9d0);
+  max-height: none;
+}
+.confirm__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.confirm__remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.confirm__remember input {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.confirm__timer {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+/* Floating (the dock on other pages): the question needs a surface of its own. */
+.confirm-dock .confirm {
+  padding: 14px 16px 14px 18px;
+  border: 1px solid var(--hairline-strong);
+  border-left: 2px solid var(--warm);
+  border-radius: 6px;
+  background: var(--elevated);
+  box-shadow: var(--shadow-pop);
+}
+.confirm-dock .confirm--dangerous {
+  border-left-color: var(--danger);
+}
+
+/* ───────── Messages ───────── */
+.msg {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  animation: msg-in var(--d-med) var(--ease);
+}
+/* Your turn: a rounded bubble on the right, as before 1.13 (the owner asked for it back, 2026-11-29); its time
+   and actions under it. */
+.msg--user {
+  justify-items: end;
+  gap: 8px;
+}
+.msg__bubble {
+  max-width: min(560px, 85%);
+  padding: 10px 14px;
+  border-radius: 16px 16px 6px 16px;
+  background: var(--elevated);
+  border: 1px solid var(--hairline);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 22px;
+  font-size: 12px;
+  color: var(--text-quiet);
+  opacity: 0;
+  transition: opacity var(--d-fast) var(--ease);
+}
+.msg:hover .msg__meta,
+.msg:focus-within .msg__meta,
+.msg__meta:has(.picker__pop) {
+  opacity: 1;
+}
+.msg__meta .mono {
+  font-size: 11.5px;
+}
+.msg__error {
+  padding-left: 12px;
+  border-left: 2px solid var(--danger);
+  color: var(--danger);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.thinking-dots {
+  display: inline-flex;
+  gap: 5px;
+  height: 22px;
+  align-items: center;
+}
+.thinking-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.25;
+  animation: dot 1.2s var(--ease) infinite;
+}
+.thinking-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.thinking-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes dot {
+  30% {
+    opacity: 1;
+  }
+}
+
+/* ───────── Model picker ───────── */
+.picker {
+  position: relative;
+}
+.picker__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px 0 10px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-control);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 13px;
+  max-width: 300px;
+  transition: border-color var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
+}
+.picker__btn:hover:not(:disabled),
+.picker__btn[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--line-control-hover);
+}
+.picker__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+/* "Default": a quiet word after the model's name, not a pill. */
+.picker__default {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+.picker__opt--default {
+  margin-top: 2px;
+}
+.picker__opt--default .picker__opt-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.picker__chev {
+  flex: none;
+  transition: transform var(--d-fast) var(--ease);
+}
+.picker__btn[aria-expanded="true"] .picker__chev {
+  transform: rotate(180deg);
+}
+.picker__pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  width: 380px;
+  max-height: 440px;
+  display: flex;
+  flex-direction: column;
+  background: var(--elevated);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+  animation: pop-in var(--d-med) var(--ease);
+  transform-origin: top right;
+}
+.picker--end .picker__pop {
+  right: 0;
+}
+.picker--start .picker__pop {
+  left: 0;
+}
+.picker--above .picker__pop {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+/* The search keeps its height and only the list scrolls (a long list used to squeeze it and slide a row under it). */
+.picker__search {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  outline: none;
+}
+.picker__list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 8px;
+}
+.picker__group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 8px 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+.picker__group-note {
+  margin-left: auto;
+  font-weight: 400;
+  color: var(--text-quiet);
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.picker__opt.is-active {
+  background: rgba(255, 255, 255, 0.08);
+}
+.picker__opt.is-disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.picker__opt-main {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.picker__opt-label {
+  font-size: 13.5px;
+}
+.picker__opt-id {
+  font-size: 12px;
+  color: var(--text-quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker__opt-tags {
+  display: flex;
+  gap: 10px;
+  flex: none;
+}
+.picker__check {
+  width: 16px;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.picker__empty {
+  padding: 18px 10px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+/* ───────── Message actions (copy, edit, try again) ───────── */
+.msg__actions {
+  display: inline-flex;
+  gap: 2px;
+  margin: -3px 0;
+}
+.msg__action {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-quiet);
+  cursor: pointer;
+  transition: background var(--d-fast) var(--ease), color var(--d-fast) var(--ease);
+}
+.msg__action:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.msg__action:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline-offset: 1px;
+}
+.msg--user .msg__meta {
+  align-items: center;
+}
+/* A message Argus closed before answering: its actions stay visible so "Answer" can be seen. */
+.msg--unanswered .msg__meta {
+  opacity: 1;
+}
+.msg__action--text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  padding: 0 7px;
+  font: inherit;
+  color: var(--text-dim);
+}
+
+/* ───────── Queued messages (sent while Argus is still answering) ───────── */
+.msg--queued .msg__bubble {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.msg--queued .msg__meta {
+  opacity: 1;
+}
+.msg__queued {
+  color: var(--text-dim);
+}
+/* Restored from a backup (held): sends only on the owner's Send. The note and its two buttons sit under the bubble,
+   right-aligned like the rest of the user's side, and always show (not only on hover). */
+.msg__held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  max-width: min(560px, 85%);
+}
+.msg__held-note {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  text-align: right;
+}
+.msg__held-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.msg__edit {
+  width: min(560px, 85%);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px 16px 6px 16px;
+  background: var(--elevated);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.07);
+}
+.msg__edit textarea {
+  width: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.55;
+  padding: 2px 4px;
+  user-select: text;
+}
+.msg__edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ───────── Attachments on sent messages ───────── */
+.attachments {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  max-width: 100%;
+}
+/* On your own message: to the right, with the bubble. */
+.attachments--end {
+  justify-items: end;
+  max-width: min(560px, 85%);
+}
+.attachments--end .attachments__images {
+  justify-content: flex-end;
+}
+.attachments__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.attachments__img {
+  display: block;
+  max-width: 220px;
+  max-height: 160px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline-strong);
+  object-fit: cover;
+  background: var(--surface-2);
+}
+/* A file: icon, name and size on one line, no box. */
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.attachment-chip svg {
+  flex: none;
+  color: var(--text-quiet);
+}
+.attachment-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.attachment-chip__meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+.attachment-chip.is-empty .attachment-chip__meta,
+.attachment-chip.is-empty svg {
+  color: var(--warm);
+}
+.picker__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Opened from a search result: a mark in the margin beside the matching reply for a moment; your own message's
+   bubble lights up instead. */
+.msg--assistant.is-found {
+  position: relative;
+}
+.msg--user.is-found .msg__bubble {
+  animation: bubble-found 2.6s var(--ease) forwards;
+}
+@keyframes bubble-found {
+  0%,
+  55% {
+    border-color: rgba(var(--accent-rgb), 0.55);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+  }
+}
+.msg--assistant.is-found::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  animation: msg-found 2.6s var(--ease) forwards;
+}
+@keyframes msg-found {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg--user.is-found .msg__bubble,
+  .msg--assistant.is-found::before {
+    animation-duration: 0.01s;
+    animation-delay: 2.4s;
+  }
+}

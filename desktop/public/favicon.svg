@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15181D"/>
+      <stop offset="1" stop-color="#0A0B0D"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="512" cy="512" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0.48" stop-color="#8FD3FF" stop-opacity="0"/>
+      <stop offset="0.62" stop-color="#8FD3FF" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#8FD3FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="452" cy="420" r="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8FD3FF" stop-opacity="0.30"/>
+      <stop offset="0.7" stop-color="#8FD3FF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#8FD3FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="300" y1="250" x2="724" y2="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2FAFF"/>
+      <stop offset="0.45" stop-color="#8FD3FF"/>
+      <stop offset="1" stop-color="#3E86B8"/>
+    </linearGradient>
+    <filter id="blur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="1021" height="1021" rx="231" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="3"/>
+  <circle cx="512" cy="512" r="420" fill="url(#halo)"/>
+  <circle cx="512" cy="512" r="262" fill="url(#core)"/>
+  <circle cx="512" cy="512" r="262" fill="none" stroke="#8FD3FF" stroke-width="70" stroke-opacity="0.55" filter="url(#blur)"/>
+  <circle cx="512" cy="512" r="262" fill="none" stroke="url(#ring)" stroke-width="64"/>
+</svg>

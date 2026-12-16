@@ -1,0 +1,179 @@
+/* ───────── Second PC (satellite) ───────── */
+.sat-connect {
+  display: grid;
+  gap: 12px;
+  justify-self: stretch;
+  width: 100%;
+}
+.sat-connect__steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-dim);
+  line-height: 1.7;
+}
+.sat-connect__steps strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.sat-connect__input {
+  width: 100%;
+  font-size: 12.5px;
+  word-break: break-all;
+  resize: vertical;
+  min-height: 72px;
+}
+.sat-connect__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.sat-connect__actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.sat-connect__note {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+  line-height: 1.5;
+}
+
+.sat-card {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.sat-card .device--host {
+  margin-bottom: 0;
+}
+.sat-card__row {
+  flex-wrap: wrap;
+}
+
+/* "Argus 1.3.3 is ready on <main PC>": update this laptop from the main PC */
+/* An update waiting: one ruled-off line with its button, the icon in the accent (it's news). */
+.sat-update {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-block: 1px solid var(--hairline);
+}
+.sat-update__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.sat-update.is-error .sat-update__icon {
+  color: var(--warm);
+}
+.sat-update__main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.sat-update__title {
+  font-size: 14px;
+  font-weight: 500;
+}
+.sat-update__meta {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.sat-update.is-error .sat-update__meta {
+  color: var(--warm);
+}
+
+.sat-code {
+  justify-self: stretch;
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-block: 1px solid var(--hairline);
+}
+.sat-code__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sat-code__text {
+  display: block;
+  max-height: 64px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-dim);
+  word-break: break-all;
+  user-select: all;
+}
+.sat-code__note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-quiet);
+}
+.sat-code__note strong {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.sat-role {
+  display: grid;
+  gap: 12px;
+}
+.sat-role__text {
+  margin: 0;
+  color: var(--text-dim);
+  line-height: 1.55;
+  font-size: 13.5px;
+}
+
+/* Main PC or second PC: two choices side by side, each an outlined option; the chosen one has the accent edge. */
+.sat-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+.sat-choice__opt {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-control);
+  color: var(--text);
+  transition: border-color var(--d-fast, 180ms) var(--ease), background var(--d-fast, 180ms) var(--ease);
+}
+.sat-choice__opt:hover {
+  border-color: var(--line-control-hover);
+  background: rgba(255, 255, 255, 0.03);
+}
+.sat-choice__opt.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.sat-choice__opt svg {
+  color: var(--text-dim);
+}
+.sat-choice__opt.is-selected svg {
+  color: var(--accent);
+}
+.sat-choice__title {
+  font-weight: 500;
+}
+.sat-choice__body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+@media (max-width: 640px) {
+  .sat-choice {
+    grid-template-columns: 1fr;
+  }
+}
