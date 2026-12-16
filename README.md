@@ -128,3 +128,7 @@ tool-calling cases, with experts offloaded to RAM (see `docs/research.md` §1b).
 is snapshotted to disk, so a reload answers in about 7 s.
 
 </details>
+
+## Licence
+
+Argus is under the [MIT License](LICENSE). Code and data from other projects: [third-party notices](THIRD_PARTY_NOTICES.md).
