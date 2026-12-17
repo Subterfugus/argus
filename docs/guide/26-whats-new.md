@@ -4,6 +4,20 @@ group: Under the hood
 summary: What each version added, newest first.
 ---
 
+## 1.21.0
+
+- **Activity.** Recent actions fill the page. Expand a row for details, Undo or Open chat. Search history or choose a source. Repeated alerts stay together. The main PC shows recent coding requests and a shortcut to fix a disconnected microphone.
+- **[Calendar](guide:calendar-mail).** See the week across the window, including overlapping events and phone alarms. Switch between Day, Week and Month or show just the calendars you need.
+- **[Money](guide:money).** Pick a day on the spending chart, search the register or review uncategorized charges. Budgets and bills have their own tabs.
+- **[Microphone & speakers](guide:voice).** Check your input level, test the microphone and choose what Argus does if your preferred mic disconnects.
+
+- **[Automations](guide:reminders#automations).** Ask Argus to act when a download finishes, an app comes to the front, a game starts, you arrive or leave, an agent changes state, or new mail arrives. Open **Activity → Automations** on the main PC to preview rules, see what ran and make changes.
+- **Chats.** Edits use the chat's current model. You can follow up on a browser answer when another model takes over. Opening a chat after a phone message shows the earlier conversation too.
+- **Sending.** If the desktop loses confirmation, you can return to the draft and retry it. The [phone's Outbox](guide:phone) lets you review items that can't go through. Pending messages and edits stay with the PC you paired with.
+- **Reminders and calls.** Changing the hour keeps an every-other-week reminder on the right week. Paused timers remember edits, and a phone snooze survives a dropped connection without ringing twice. Queued follow-ups can resume after a restart. Stopped call tasks report that they stopped.
+- **Mail.** Argus catches up on busy inboxes and retries messages it couldn't read. You can page through results across accounts and ask about a past day without including today's mail.
+- **Settings and backups.** Failed settings changes roll back. After a [restore](guide:backups), Argus tells you if paired devices or remembered approvals came from the backup.
+
 ## 1.20.0
 
 ### Jarvis is now Argus

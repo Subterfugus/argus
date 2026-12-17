@@ -317,6 +317,7 @@ test("satellite: pairs over pinned TLS, relays RPCs/events, runs its tools for t
     assert.equal(remoteOn, 1, "own remote listener closed");
     const saved = loadSatellite(lapDir)!;
     assert.equal(saved.config.fp, tls.fingerprint);
+    assert.equal(st.mainId, [tls.fingerprint, saved.config.pairedAt].join(":"));
     assert.ok(saved.token.length > 30);
     const dev = mainAuth.listDevices((id) => mainHub.deviceOnline(id));
     assert.equal(dev.length, 1);

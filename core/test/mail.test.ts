@@ -456,6 +456,105 @@ test("new mail: listeners get every message's text, the owner's rule archives a 
   assert.equal(acct.provider, "google");
 });
 
+test("a mail burst survives restart, retries failed fetches and only applies each rule once", async (t) => {
+  const { dir, web, svc } = gmailSetup();
+  web.on("GET", /calendarList\?/, { items: [] });
+  web.on("GET", /\/profile$/, { historyId: "1" });
+  svc.setConfig({ triage: false });
+  svc.addRule({ from: "shop.example.com", action: "archive" });
+  await svc.poll();
+  const ids = Array.from({ length: 33 }, (_, i) => String(i + 1));
+  const messagesAdded = ids.map((id) => ({ message: { id, labelIds: ["INBOX"] } }));
+  web.on("GET", /\/history\?/, (u) => json({ historyId: "2", history: u.searchParams.get("startHistoryId") === "1" ? [{ messagesAdded }] : [] }));
+  let attempts = 0;
+  web.on("GET", /\/messages\/\d+\?format=full/, (u) => {
+    const id = u.pathname.split("/").pop()!;
+    if (id === "2" && !attempts++) return json({}, 500);
+    if (id === "33") return json({}, 404);
+    return json(gmailMsg(id, { from: "Shop <order@shop.example.com>" }));
+  });
+  web.on("POST", /batchModify/, json({}));
+  const got: string[] = [];
+  t.after(onNewMail((m) => void got.push(m.id)));
+  await svc.poll();
+  assert.equal(got.length, 29);
+  assert.equal(svc.status()[0].state, "error");
+  const restarted = new MailService({ dataDir: dir, log: quiet, zone: () => ZONE, classify: () => null, fetch: web.fetchImpl, now: () => NOW });
+  web.on("POST", /oauth2\.googleapis\.com\/token/, { access_token: "tok2", expires_in: 3600 });
+  await restarted.poll();
+  await restarted.poll();
+  assert.equal(attempts, 2);
+  assert.equal(web.calls.filter((x) => x.url.includes("/messages/33?")).length, 1);
+  assert.deepEqual(got.sort(), ids.slice(0, 32).sort());
+  assert.equal(restarted.rules()[0].hits, 32);
+  assert.equal(restarted.status()[0].state, "ok");
+});
+
+test("large Gmail and Outlook change sets continue past the per-poll page limit", async () => {
+  const g = gmailSetup();
+  let gmailPages = 0;
+  g.web.on("GET", /\/history\?/, (u) => {
+    assert.equal(u.searchParams.get("startHistoryId"), "90");
+    assert.equal(u.searchParams.get("pageToken"), gmailPages ? String(gmailPages) : null);
+    gmailPages++;
+    return json({ historyId: "100", nextPageToken: gmailPages < 11 ? String(gmailPages) : undefined,
+      history: [{ messagesAdded: [{ message: { id: String(gmailPages), labelIds: ["INBOX"] } }] }] });
+  });
+  const first = await g.p.changes("90");
+  assert.equal(first.added.length, 10);
+  assert.deepEqual(await g.p.changes(first.cursor), { cursor: "100", added: ["11"] });
+  const m = graphSetup();
+  let pages = 0;
+  m.web.on("GET", /\/delta\?page=/, () => {
+    ++pages;
+    return json({ value: [gm(String(pages), { receivedDateTime: new Date(NOW + (pages === 1 ? 600_000 : 0)).toISOString() })],
+      ...(pages <= 20 ? { "@odata.nextLink": GRAPH + "/delta?page=" + (pages + 1) } : { "@odata.deltaLink": GRAPH + "/end" }) });
+  });
+  const batch = await m.p.changes(JSON.stringify({ link: GRAPH + "/delta?page=1", since: NOW }));
+  assert.equal(batch.added.length, 20);
+  const end = await m.p.changes(batch.cursor);
+  assert.deepEqual(end.added, ["21"]);
+  assert.equal(JSON.parse(end.cursor).since, NOW + 600_000);
+});
+
+test("search retains interleaved results, the original query and unique continuations", async () => {
+  const { svc, web } = gmailSetup();
+  svc.store.add("microsoft", "second@example.com", { accessToken: "mtok", refreshToken: "r", expiresAt: NOW + 3600_000 });
+  const [email] = mailTools(svc);
+  const search = async (args: Record<string, unknown>) => (await email.run({ action: "search", ...args }, ctx()) as { text: string }).text;
+  web.on("GET", /\/messages\?/, (u) => {
+    if (u.href.startsWith(GRAPH)) {
+      return json({ value: [2, 4, 6, 8, 10, 12].map((i) => gm(String(i), { subject: "Item " + i, receivedDateTime: new Date(NOW - 1000 * i).toISOString() })) });
+    }
+    return json({ messages: [1, 3, 5, 7, 9, 11].map((id) => ({ id: String(id) })) });
+  });
+  web.on("GET", /\/messages\/\d+\?format=metadata/, (u) => {
+    const id = u.pathname.split("/").pop()!;
+    return json(gmailMsg(id, { subject: "Item " + id, date: NOW - Number(id) * 1000 }));
+  });
+  const first = await search({ query: "Item" });
+  const second = await search({ page: first.match(/More: page (\S+)/)![1] });
+  assert.deepEqual([...(first + second).matchAll(/Item (\d+)/g)].map((m) => Number(m[1])), Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.doesNotMatch(second, /More: page/);
+  web.on("GET", /\/messages\?/, (u) => json({ messages: [{ id: "1" }], nextPageToken: u.searchParams.get("pageToken") ? undefined : "N" }));
+  const handles: string[] = [];
+  for (let i = 0; i < 53; ++i) handles.push((await search({ query: "term" + i, account: "gmail" })).match(/More: page (\S+)/)![1]);
+  assert.equal(new Set(handles).size, handles.length);
+  await assert.rejects(search({ page: handles[0] }), /expired/);
+  await search({ page: handles.at(-1) });
+  assert.match(web.calls.at(-2)!.url, /term52.*pageToken=N/);
+});
+
+test("mail triage uses both ends of yesterday and refuses an unrecognized window", async () => {
+  const { svc, web } = gmailSetup();
+  web.on("GET", /\/messages\?/, { messages: [] });
+  const [email] = mailTools(svc);
+  await email.run({ action: "triage", when: "yesterday" }, ctx());
+  const q = new URL(web.calls.at(-1)!.url).searchParams.get("q");
+  assert.equal(q, `in:inbox is:unread after:${Date.UTC(2026, 10, 22) / 1000} before:${Date.UTC(2026, 10, 23) / 1000}`);
+  await assert.rejects(async () => email.run({ action: "triage", when: "gibberish" }, ctx()), /Couldn't read/);
+});
+
 test("joinNoticeSources: each notice goes back to the source that raised it", () => {
   const told: string[] = [];
   const a = { due: () => [{ key: "date:1" } as any], markTold: (k: string) => void told.push(`a:${k}`) };

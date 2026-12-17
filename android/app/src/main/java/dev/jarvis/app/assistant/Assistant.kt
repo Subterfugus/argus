@@ -80,10 +80,10 @@ data class LocalConfirm(
 )
 
 /** A request held while the phone reaches the PC ([OfflineRouting.WAIT_MS] at most). */
-data class PendingAsk(val text: String, val conversationId: String?, val desktopName: String, val voice: Boolean)
+data class PendingAsk(val text: String, val conversationId: String?, val desktopName: String, val voice: Boolean, val owner: String?)
 
 /** An offline answer whose question can be sent to the PC later ("Send when PC is back"). */
-data class HoldOffer(val userMessageId: String, val text: String, val threadId: String, val source: String, val askedAt: Long)
+data class HoldOffer(val userMessageId: String, val text: String, val threadId: String, val source: String, val askedAt: Long, val owner: String)
 
 /**
  * The phone-side conversation brain: routes requests to core (online) or the on-device
@@ -232,7 +232,30 @@ class Assistant(
     private val topic = ArrayDeque<Pair<Long, String>>()
 
     init {
-        store.onEvent = { ev -> scope.launch { onCoreEvent(ev) } }
+        store.onEvent = { ev ->
+            scope.launch { if (ev.session == null || ev.session === client.connected) onCoreEvent(ev) }
+        }
+        scope.launch {
+            var previous = client.owner
+            client.pairing.collect { pairing ->
+                if (previous == pairing?.owner) return@collect
+                previous = pairing?.owner
+                // Forget only local tracking. Never send cancellation RPCs for A through B.
+                _pending.value = emptyList()
+                _holdOffers.value = emptyMap()
+                _localConfirm.value = null
+                waitJob?.cancel()
+                waitJob = null
+                dispatchJob?.cancel()
+                watchdog?.cancel()
+                followers.clear()
+                doneMessages.clear()
+                topic.clear()
+                ownTurns.clear()
+                updateInFlight()
+                newConversation()
+            }
+        }
         // A chat this phone is waiting on stays cached, so its reply has somewhere to land.
         store.keepThread = { id -> ownTurns.owns(id, System.currentTimeMillis()) }
         restoreHeld()
@@ -768,17 +791,17 @@ class Assistant(
      */
     private fun submitWhenConnected(text: String, voice: Boolean, pcName: String) {
         val chat = store.currentId.value
-        _pending.value = _pending.value + PendingAsk(text, chat, pcName, voice)
+        _pending.value = _pending.value + PendingAsk(text, chat, pcName, voice, client.owner)
         _phase.value = Phase.THINKING
         if (waitJob?.isActive == true) return
         client.reconnectNow()
         waitJob = scope.launch {
             withTimeoutOrNull(OfflineRouting.WAIT_MS) { client.state.first { OfflineRouting.settled(it) } }
-            val asks = _pending.value
+            val asks = _pending.value.filter { it.owner == client.owner }
             _pending.value = emptyList()
             waitJob = null
-            if (asks.isEmpty()) return@launch
             _phase.value = Phase.IDLE
+            if (asks.isEmpty()) return@launch
             // Each goes to the chat it was typed in, even if the screen moved on meanwhile.
             if (!isOnline) {
                 for (ask in asks) submitOffline(ask.text, ask.voice, OfflineRouting.target(ask.conversationId))
@@ -789,7 +812,7 @@ class Assistant(
             dispatchJob = coroutineContext[Job]
             var started: String? = null
             asks.forEachIndexed { i, ask ->
-                if (holdForOldPc(ask.text, ask.voice)) return@forEachIndexed
+                if (ask.owner != client.owner || holdForOldPc(ask.text, ask.voice)) return@forEachIndexed
                 val chat = ask.conversationId ?: started
                 var accepted: String? = null
                 val job = submitOnline(ask.text, ask.voice, chat, follow = i > 0, onAccepted = { accepted = it.conversationId })
@@ -863,6 +886,7 @@ class Assistant(
         if (OfflineRouting.route(client.state.value) == OfflineRouting.Route.ONLINE) {
             submitOnline(text, voice = false, files = files)
         } else {
+            if (client.owner == null) return notice("Pair with your PC before sending files.")
             holdShare(text, files, store.currentId.value)
             _notices.tryEmit("Your PC is out of reach. That will be sent when it's back.")
         }
@@ -1022,6 +1046,7 @@ class Assistant(
             }
             onFailed(message) // a share's sheet waits on this even when something else is on screen now
         }
+        val destination = client.owner
         _sendingCount.update { it + 1 }
         return scope.launch {
             var resends = 0
@@ -1029,9 +1054,18 @@ class Assistant(
             var sent = false
             while (true) {
                 try {
-                    val res = client.rpc(method, params, timeoutMs)
+                    val session = client.connected
+                    if (destination == null || destination != client.owner) {
+                        fail("The paired PC changed. Check the original PC before sending again.")
+                        return@launch
+                    }
+                    val res = client.rpc(method, params, timeoutMs, session?.takeIf { it.owner == destination })
                         ?.let { WireJson.decodeFromJsonElement(ChatSendResult.serializer(), it) }
                         ?: throw IllegalStateException("Empty reply from PC")
+                    if (destination != client.owner) {
+                        fail("The paired PC changed. Check the original PC for the reply.")
+                        return@launch
+                    }
                     if (t.cancelled) return@launch // cancelTurn already told core (by request id)
                     t.conversationId = res.conversationId
                     t.userMessageId = res.userMessageId
@@ -1044,6 +1078,10 @@ class Assistant(
                     doneMessages[res.assistantMessageId]?.let { onReplyDone(it) }
                     return@launch
                 } catch (e: Exception) {
+                    if (destination != client.owner) {
+                        fail("The paired PC changed. Check the original PC before sending again.")
+                        return@launch
+                    }
                     if (e is NotConnectedException && !sent) {
                         // Never left the phone, so nothing ran on the PC: handle it elsewhere.
                         ownTurns.dropped(t.id)
@@ -1131,9 +1169,11 @@ class Assistant(
      * there (the PC stores a reply only once it's complete).
      */
     private suspend fun recoverReplies() {
+        val session = client.connected ?: return
         val waiting = ownTurns.awaiting(System.currentTimeMillis())
         if (waiting.isEmpty()) return
         for ((chat, entries) in waiting.groupBy { it.conversationId.orEmpty() }) {
+            if (client.connected !== session) return
             if (chat.isEmpty()) continue
             val messages = store.fetchThread(chat) ?: continue
             for (e in entries) {
@@ -1264,6 +1304,7 @@ class Assistant(
         store.setCurrent(target)
         _phase.value = Phase.THINKING
         val pairing = client.state.value
+        val destination = client.owner
         val pcName = desktopName(pairing)
         _sendingCount.update { it + 1 }
         scope.launch {
@@ -1272,13 +1313,16 @@ class Assistant(
             } finally {
                 _sendingCount.update { it - 1 }
             }
+            if (client.owner != destination) return@launch
             val answer = r.getOrElse { OfflineResponse.Reply("Something went wrong on the phone: ${it.message}", ok = false) }
             if (report) launch(Dispatchers.IO) { runCatching { PhoneAlarms.sync(app) } }
             when (answer) {
                 is OfflineResponse.Reply -> {
                     val replyId = replyLocal(answer.text, answer.ok, voice, target)
                     // Something only the PC can do: offer to send it when the PC is back (only if the user asks).
-                    if (answer.holdable) _holdOffers.update { it + (replyId to HoldOffer(asked.id, text, target, source, now)) }
+                    if (answer.holdable && destination != null && destination == client.owner) {
+                        _holdOffers.update { it + (replyId to HoldOffer(asked.id, text, target, source, now, destination)) }
+                    }
                 }
                 is OfflineResponse.Confirm -> {
                     _phase.value = Phase.IDLE
@@ -1351,6 +1395,7 @@ class Assistant(
     fun holdForPc(replyId: String) {
         val o = _holdOffers.value[replyId] ?: return
         _holdOffers.update { it - replyId }
+        if (o.owner != client.owner) return
         outbox.hold(
             HeldMessage(
                 id = UUID.randomUUID().toString().replace("-", ""),
@@ -1360,6 +1405,7 @@ class Assistant(
                 text = o.text,
                 source = o.source,
                 createdAt = o.askedAt,
+                owner = o.owner,
                 locked = lockedNow(),
             ),
         )
@@ -1369,6 +1415,7 @@ class Assistant(
 
     /** A share made while the PC was out of reach: held in [chat] (else the phone's own thread) until it's back. */
     fun holdShare(text: String, files: List<AttachmentUpload>, chat: String? = null) {
+        val destination = client.owner ?: return notice("Pair with your PC before holding files.")
         val pcChat = chat?.takeIf { it != ChatStore.LOCAL_ID }
         val m = HeldMessage(
             id = UUID.randomUUID().toString().replace("-", ""),
@@ -1379,6 +1426,7 @@ class Assistant(
             source = Sources.PHONE_SHARE,
             createdAt = System.currentTimeMillis(),
             fileNames = files.map { it.name },
+            owner = destination,
         )
         outbox.hold(m, files)
         store.addLocal(bubble(m))
@@ -1445,11 +1493,11 @@ class Assistant(
 
     /** Sends what the user held, in order (on reconnect, and when something is held while connected). */
     fun flushOutbox() {
-        if (outbox.state.value.items.none { it.state == HeldState.HELD }) return
+        if (outbox.state.value.items.none { it.state == HeldState.HELD && it.belongsTo(client.owner) }) return
         scope.launch {
             outbox.flush(
                 heldSender ?: ::sendHeld,
-                onUnanswered = { m -> showUnanswered(m) },
+                onUnanswered = { m -> if (m.belongsTo(client.owner)) showUnanswered(m) },
             ) { m, r ->
                 // In a PC chat the PC's copy of the message takes the held bubble's place.
                 if (m.threadId == r.conversationId) store.removeLocal(m.threadId, m.localMessageId)
@@ -1484,11 +1532,11 @@ class Assistant(
     }
 
     private suspend fun sendHeld(m: HeldMessage, files: List<AttachmentUpload>): SendOutcome {
-        if (!isOnline) return SendOutcome.Unreachable
+        val session = client.connected?.takeIf { m.belongsTo(it.owner) } ?: return SendOutcome.Unreachable
         // Held over the lock screen, or the phone is locked now: the PC answers it as a locked phone's ask. A PC that
         // can't enforce that gets it only once the phone is unlocked (it stays held until then).
         val locked = m.locked || lockedNow()
-        if (lockedNow() && (client.state.value as? ConnState.Connected)?.lockedTurns != true) return SendOutcome.Unreachable
+        if (lockedNow() && !session.lockedTurns) return SendOutcome.Unreachable
         val p = prefs.prefs.value
         val params = buildJsonObject {
             m.conversationId?.let { put("conversationId", it) }
@@ -1507,9 +1555,10 @@ class Assistant(
         ownTurns.started(m.id, System.currentTimeMillis(), m.text, fromOutbox = true)
         updateInFlight()
         return try {
-            val res = client.rpc(Methods.CHAT_SEND, params, if (files.isEmpty()) 20_000 else 90_000)
+            val res = client.rpc(Methods.CHAT_SEND, params, if (files.isEmpty()) 20_000 else 90_000, session)
                 ?.let { WireJson.decodeFromJsonElement(ChatSendResult.serializer(), it) }
                 ?: throw IllegalStateException("Empty reply from PC")
+            if (!m.belongsTo(client.owner)) return SendOutcome.Accepted(res.conversationId, res.assistantMessageId)
             ownTurns.accepted(m.id, res.conversationId, res.assistantMessageId, System.currentTimeMillis())
             doneMessages[res.assistantMessageId]?.let { ownDone(it) }
             SendOutcome.Accepted(res.conversationId, res.assistantMessageId)
@@ -1536,6 +1585,7 @@ class Assistant(
     private fun restoreHeld() {
         outbox.expire()
         for (m in outbox.state.value.items) {
+            if (!m.belongsTo(client.owner)) continue
             if (store.threads.value[m.threadId].orEmpty().none { it.id == m.localMessageId }) store.addLocal(bubble(m))
         }
         scope.launch {

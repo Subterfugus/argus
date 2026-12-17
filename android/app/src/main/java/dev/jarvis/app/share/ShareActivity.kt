@@ -145,6 +145,8 @@ private fun ShareSheet(intent: Intent, onDismiss: () -> Unit, onOpenConversation
     val content by produceState<SharedContent?>(null, intent) {
         value = withContext(Dispatchers.IO) { runCatching { ShareReader.read(intent, cr, ctx.packageName) }.getOrDefault(SharedContent("", "", emptyList())) }
     }
+    val destination = rememberSaveable { g.client.owner.orEmpty() }
+    fun stillPaired() = destination == g.client.owner
     val screened = remember(content) { content?.let { ShareRules.screen(it.files) } }
     val files = screened?.first.orEmpty()
     val notes = screened?.second.orEmpty()
@@ -171,6 +173,10 @@ private fun ShareSheet(intent: Intent, onDismiss: () -> Unit, onOpenConversation
             state = SendState.Busy(if (files.isEmpty()) "Holding…" else "Preparing ${if (files.size == 1) "file" else "${files.size} files"}…")
             val text = ShareRules.messageText(lastWhat, c)
             val uploads = prepare(text) ?: return@launch
+            if (!stillPaired()) {
+                state = SendState.Failed("The pairing changed. Check the paired PC and share again.")
+                return@launch
+            }
             g.assistant.holdShare(text, uploads)
             val pc = (g.client.state.value as? ConnState.Offline)?.desktopName?.ifBlank { null } ?: "your PC"
             state = SendState.Held("Sends when $pc is back. The reply comes as a notification.")
@@ -198,7 +204,7 @@ private fun ShareSheet(intent: Intent, onDismiss: () -> Unit, onOpenConversation
                     state = if (st is ConnState.Rejected) {
                         SendState.Failed("This phone needs to pair with your PC again.")
                     } else {
-                        SendState.Failed("Your PC is out of reach.", canHold = true)
+                        SendState.Failed("Your PC is out of reach.", canHold = stillPaired())
                     }
                     return@launch
                 }
@@ -206,12 +212,16 @@ private fun ShareSheet(intent: Intent, onDismiss: () -> Unit, onOpenConversation
             state = SendState.Busy(if (files.isEmpty()) "Sending…" else "Preparing ${if (files.size == 1) "file" else "${files.size} files"}…")
             val text = ShareRules.messageText(what, c)
             val uploads = prepare(text) ?: return@launch
+            if (!stillPaired()) {
+                state = SendState.Failed("The pairing changed. Check the paired PC and share again.")
+                return@launch
+            }
             state = SendState.Busy("Sending…")
             g.assistant.submitShare(
                 text, uploads,
                 onAccepted = { id -> onOpenConversation(id) },
                 onFailed = { msg -> state = SendState.Failed(msg) },
-                onUnreachable = { state = SendState.Failed("Your PC is out of reach.", canHold = true) },
+                onUnreachable = { state = SendState.Failed("Your PC is out of reach.", canHold = stillPaired()) },
             )
         }
     }

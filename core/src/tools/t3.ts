@@ -121,8 +121,19 @@ export class T3Service {
   private seen = new Map<string, T3Thread>();
 
   private remember(ts: T3Thread[]): void {
-    for (const t of ts) this.seen.set(t.id, t);
+    // Listings are newest first. Evict the oldest observations when the cache fills up.
+    for (const t of ts.slice().reverse()) {
+      this.seen.delete(t.id);
+      this.seen.set(t.id, t);
+    }
     while (this.seen.size > 400) this.seen.delete(this.seen.keys().next().value!);
+  }
+
+  /** Use the existing agent watch. Opening Activity mustn't launch a T3 process for every project. */
+  waiting(now = Date.now()): T3Thread[] {
+    return [...this.seen.values()]
+      .filter((t) => t.status === "waiting" && t.updatedAt != null && now - t.updatedAt < 48 * 3600_000)
+      .sort((a, b) => b.updatedAt! - a.updatedAt!);
   }
 
   /** "“Fix the login bug” in Argus" for a confirmation card: from the last listing, else asked of T3 (null if unknown). */
@@ -220,6 +231,10 @@ export class T3Service {
       targets.map(async (p) => {
         try {
           const raw = (await t3(["thread", "list", "--project", checkT3Id(p.id, "project")])) as RawThread[];
+          const present = new Set(raw.map(t => t.threadId));
+          for (const [id, t] of this.seen) {
+            if (t.projectId === p.id && !present.has(id)) this.seen.delete(id);
+          }
           for (const t of raw) {
             all.push({
               id: t.threadId,
@@ -273,7 +288,9 @@ export class T3Service {
   }
 
   async send(threadId: string, message: string, signal?: AbortSignal): Promise<void> {
+    const before = this.seen.get(threadId);
     await t3(["thread", "send", checkT3Id(threadId, "thread id"), "-"], { input: message, timeoutMs: 60_000, signal });
+    if (before?.status === "waiting" && this.seen.get(threadId) === before) this.seen.delete(threadId);
   }
 }
 

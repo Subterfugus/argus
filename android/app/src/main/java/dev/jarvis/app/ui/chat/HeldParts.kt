@@ -1,5 +1,20 @@
 package dev.jarvis.app.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import dev.jarvis.app.calendar.CalState
+import dev.jarvis.app.lists.ListsState
+import dev.jarvis.app.lists.OpKind
+import dev.jarvis.app.assistant.HeldMessage
+import dev.jarvis.app.share.ShareReader
+import dev.jarvis.app.share.ShareRules
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,8 +71,108 @@ fun HoldOfferChip(reply: ChatMessage, modifier: Modifier = Modifier) {
 fun HeldCaption(question: ChatMessage, modifier: Modifier = Modifier) {
     val g = LocalContext.current.graph
     val box by g.outbox.state.collectAsStateWithLifecycle()
-    val conn by g.client.state.collectAsStateWithLifecycle()
     val held = box.items.firstOrNull { it.localMessageId == question.id } ?: return
+    HeldActions(held, modifier)
+}
+
+/** Still reachable if the original chat is gone or the user has paired another PC. */
+@Composable
+fun OutboxReview() {
+    val g = LocalContext.current.graph
+    val box by g.outbox.state.collectAsStateWithLifecycle()
+    val pairing by g.secure.pairing.collectAsStateWithLifecycle()
+    var revision by remember { mutableStateOf(0) }
+    val held by produceState(emptyList<HeldEdits>(), pairing?.owner, revision) {
+        value = withContext(Dispatchers.IO) {
+            g.lists.heldChanges().map { (record, s) ->
+                HeldEdits("List", listChanges(s)) { g.lists.discardChanges(record, s) }
+            } + g.calendar.heldChanges().map { (record, s) ->
+                HeldEdits("Calendar", calendarChanges(s)) { g.calendar.discardChanges(record, s) }
+            }
+        }
+    }
+    if (box.items.isEmpty() && held.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        dev.jarvis.app.ui.components.SectionLabel("Outbox")
+        for (changes in held) key(changes) { HeldChanges(changes) { revision++ } }
+        for (item in box.items) key(item.id) {
+            Column {
+                if (item.text.isNotBlank()) Text(item.text, style = JType.body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (item.fileNames.isNotEmpty()) Text(item.fileNames.joinToString(), style = JType.small)
+                HeldActions(item)
+            }
+        }
+    }
+}
+
+private class HeldEdits(val type: String, val changes: List<String>, val discard: () -> Unit)
+
+private fun listChanges(state: ListsState) = state.ops.map { op ->
+    val list = state.server.find { it.id == op.listId }
+    val listName = list?.name ?: state.ops.find { it.listId == op.listId && it.name != null }?.name ?: op.listId
+    val item = op.text ?: list?.items?.find { it.id == op.itemId }?.text ?: op.itemId
+    val action = when (op.kind) {
+        OpKind.DONE -> if (op.done == true) "Check" else "Uncheck"
+        OpKind.TEXT -> "Edit"
+        else -> op.kind.replaceFirstChar { it.uppercase() }
+    }
+    listOfNotNull(listName, action, item).joinToString(" · ")
+}
+
+private fun calendarChanges(state: CalState): List<String> {
+    val format = java.text.DateFormat.getDateTimeInstance()
+    fun time(at: Long) = format.format(java.util.Date(at))
+    return state.ops.map { op ->
+        val old = state.server.find { it.eventId == op.eventId }
+        val f = op.fields
+        listOfNotNull(
+            op.kind.replaceFirstChar { it.uppercase() }, op.scope, f.title ?: old?.title ?: op.eventId,
+            (f.start ?: op.occurrence ?: old?.start)?.let(::time), f.end?.let { "Ends ${time(it)}" },
+            f.location, f.notes, f.allDay?.let { if (it) "All day" else "Timed" },
+            f.alerts?.let { "Alerts in minutes ${it.joinToString()}" }, f.repeat?.freq,
+            "Stop repeating".takeIf { f.stopRepeat },
+        ).joinToString(" · ")
+    }
+}
+
+@Composable
+private fun HeldChanges(held: HeldEdits, done: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("${held.type} changes held on this phone (${held.changes.size})", style = JType.body)
+        Text("The original pairing is unavailable. Check the PC before re-entering these changes.", style = JType.caption)
+        if (open) {
+            SelectionContainer { Text(held.changes.joinToString("\n"), style = JType.small) }
+            if (confirm) Text("Remove these saved changes from this phone?", style = JType.caption)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CaptionAction(if (confirm) "Cancel" else "Close") { if (confirm) confirm = false else open = false }
+                CaptionAction(if (confirm) "Confirm discard" else "Discard changes") {
+                    if (!confirm) confirm = true
+                    else scope.launch {
+                        withContext(Dispatchers.IO) { held.discard() }
+                        done()
+                    }
+                }
+            }
+        } else CaptionAction("Review changes") { open = true }
+    }
+}
+
+@Composable
+private fun HeldActions(held: HeldMessage, modifier: Modifier = Modifier) {
+    val g = LocalContext.current.graph
+    val conn by g.client.state.collectAsStateWithLifecycle()
+    val pairing by g.secure.pairing.collectAsStateWithLifecycle()
+    if (!held.belongsTo(pairing?.owner)) {
+        Column(modifier) {
+            val reason = if (held.owner == null) "Original PC unknown." else "From a different pairing."
+            Text("$reason This message won’t be sent. Share it again to choose a new destination.", style = JType.caption)
+            CaptionAction("Cancel") { g.assistant.cancelHeld(held.id) }
+        }
+        return
+    }
     val pcName = when (val c = conn) {
         is ConnState.Offline -> c.desktopName
         is ConnState.Connecting -> c.desktopName
@@ -65,6 +180,10 @@ fun HeldCaption(question: ChatMessage, modifier: Modifier = Modifier) {
         is ConnState.Rejected -> c.desktopName
         is ConnState.Connected -> c.desktopName
         ConnState.Unpaired -> null
+    }
+    if (held.state == HeldState.MISSING_FILES) {
+        Reattach(held, modifier)
+        return
     }
     val waiting = held.state == HeldState.HELD
     // Not sent: warm. Sent but maybe unanswered is no failure: quiet, like a waiting one.
@@ -91,6 +210,37 @@ fun HeldCaption(question: ChatMessage, modifier: Modifier = Modifier) {
                 CaptionAction("Send again") { g.assistant.sendHeldAgain(held.id) }
                 CaptionAction("Dismiss") { g.assistant.cancelHeld(held.id) }
             }
+        }
+    }
+}
+
+@Composable
+private fun Reattach(held: HeldMessage, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val g = ctx.graph
+    val scope = rememberCoroutineScope()
+    var error by remember(held.id) { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (picked, warnings) = ShareRules.screen(uris.map { describe(ctx, it) })
+                    if (warnings.isNotEmpty()) return@runCatching false
+                    val files = ShareReader.uploads(ctx.contentResolver, picked, held.text.length)
+                    g.outbox.reattach(held.id, files)
+                }.getOrDefault(false)
+            }
+            if (ok) g.assistant.flushOutbox()
+            else error = "Choose the original files in the order shown."
+        }
+    }
+    Column(modifier.padding(top = 6.dp)) {
+        Text(error ?: OutboxRules.caption(held, null), style = JType.caption.copy(color = J.warm))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CaptionAction("Reattach") {
+                runCatching { picker.launch(PICK_TYPES) }.onFailure { error = "No file picker available." }
+            }
+            CaptionAction("Cancel") { g.assistant.cancelHeld(held.id) }
         }
     }
 }

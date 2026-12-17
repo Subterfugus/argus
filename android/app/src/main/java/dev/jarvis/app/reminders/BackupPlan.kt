@@ -174,8 +174,8 @@ object BackupPlan {
     }
 
     /** Snooze on a notification while the PC is out of reach: a phone-only one-off, synced to core later. */
-    fun snoozeLocally(s: BackupState, timerId: String, kind: String, label: String, conversationId: String?, at: Long, localId: String): BackupState {
-        val key = "phone-$localId~$at"
+    fun snoozeLocally(s: BackupState, request: SnoozeRequest, kind: String, label: String, conversationId: String?): BackupState {
+        val (timerId, at, key) = request
         // A reminder made on this phone isn't on core to snooze: the snoozed copy is handed over as a new one.
         val phoneMade = timerId.startsWith("phone-")
         val item = BackupItem(

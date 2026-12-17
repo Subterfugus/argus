@@ -68,6 +68,7 @@ class ComposerFiles internal constructor(
     suspend fun send(ctx: Context, text: String) {
         val g = ctx.graph
         if (files.isEmpty()) return g.assistant.submit(text, voice = false)
+        val destination = g.client.owner
         val picked = files.toList()
         val uploads = try {
             withContext(Dispatchers.Default) { ShareReader.uploads(ctx.contentResolver, picked, text.length) }
@@ -76,6 +77,10 @@ class ComposerFiles internal constructor(
             return
         } catch (e: OutOfMemoryError) {
             g.assistant.notice("That's too big to send from the phone.")
+            return
+        }
+        if (destination == null || destination != g.client.owner) {
+            g.assistant.notice("Check the paired PC before sending files.")
             return
         }
         files.clear()
@@ -133,14 +138,14 @@ fun rememberComposerFiles(): ComposerFiles {
 }
 
 /** What the picker offers: what Argus can read (the share sheet's types). */
-private val PICK_TYPES = arrayOf(
+internal val PICK_TYPES = arrayOf(
     "image/*", "text/*", "application/pdf",
     "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 )
 
-private fun describe(ctx: Context, uri: Uri): SharedFile {
+internal fun describe(ctx: Context, uri: Uri): SharedFile {
     var name = "File"
     var size = -1L
     runCatching {

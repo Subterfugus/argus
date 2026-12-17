@@ -126,13 +126,13 @@ object Backups {
     }
 
     /** Snooze pressed while the PC is out of reach: a phone-only alarm, handed to core when it's back. */
-    fun snoozeLocally(ctx: Context, timerId: String, title: String, body: String, conversationId: String?, minutes: Int) {
+    fun snoozeLocally(ctx: Context, request: SnoozeRequest, title: String, body: String, conversationId: String?) {
         val kind = if (title == "Timer done") TimerKinds.TIMER else TimerKinds.REMINDER
         val label = snoozeLabel(title, body)
-        val at = System.currentTimeMillis() + minutes * 60_000L
+        val timerId = request.timerId
         val local = timerId.startsWith(TEST_PREFIX)
         update(ctx) {
-            val s = BackupPlan.snoozeLocally(it, timerId, kind, label, conversationId, at, UUID.randomUUID().toString().take(12))
+            val s = BackupPlan.snoozeLocally(it, request, kind, label, conversationId)
             if (local) s.copy(items = s.items.map { i -> if (i.local && i.timerId == timerId) i.copy(syncFrom = null, create = false) else i }) else s
         }
     }
@@ -202,18 +202,9 @@ object Backups {
         }
         for (item in BackupPlan.snoozesToSync(load(ctx), System.currentTimeMillis())) {
             val from = item.syncFrom ?: continue
-            val minutes = ((item.dueAt - System.currentTimeMillis() + 59_999) / 60_000).coerceIn(1, 1440)
+            val request = SnoozeRequest(from, item.dueAt, item.key)
             try {
-                g.client.rpc(
-                    Methods.TIMERS_SNOOZE,
-                    buildJsonObject {
-                        put("id", from)
-                        put("minutes", minutes)
-                        put("at", item.dueAt)
-                        put("key", item.key)
-                    },
-                    10_000,
-                )
+                g.client.rpc(Methods.TIMERS_SNOOZE, request.params(), 10_000)
                 update(ctx) { BackupPlan.snoozeSynced(it, item.key) }
             } catch (e: RpcException) {
                 Log.i(TAG, "core refused an offline snooze; keeping it on the phone: ${e.message}")

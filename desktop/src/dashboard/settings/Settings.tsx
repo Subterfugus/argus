@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ListChecks, Search, X } from "lucide-react";
+import { ArrowRight, Check, ListChecks, Search, X } from "lucide-react";
 import { Button, MoreText, Skeleton, cx } from "@/components/ui";
 import { useJarvis } from "@/lib/store";
 import { neededItems, refreshChecklist, remaining, skipItem, useChecklist, useNeeded, type ChecklistRow } from "@/lib/setupChecklist";
@@ -226,7 +226,14 @@ export function SettingsView() {
       </nav>
       <div className="settings__body" key={current.id} ref={bodyRef}>
         <div className="settings__inner">
-          <h2 className="settings__title">{current.label}</h2>
+          {current.id === "audio" || current.id === "voice" ? (
+            <div className="settings__title audio-title">
+              <h2>{current.label}</h2>
+              <button className="audio-link" onClick={() => setSection(current.id === "audio" ? "voice" : "audio")}>
+                {current.id === "audio" ? "Voice settings" : "Microphone & speakers"} <ArrowRight size={14} />
+              </button>
+            </div>
+          ) : <h2 className="settings__title">{current.label}</h2>}
           {main && !current.here && current.id !== "setup" && (
             <p className={cx("settings__where", locked && "is-locked")}>
               {locked

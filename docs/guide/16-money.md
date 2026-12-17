@@ -1,27 +1,37 @@
 ---
 title: Money
 group: Work for you
-summary: A private record of spending, bills, budgets and receipts that never leaves your PC.
+summary: Review spending, bills, budgets and receipts on your PC.
 ---
 
-Argus keeps a ledger of what you spend. It lives only on your PC. Argus doesn't connect to your bank; it learns about transactions from the sources you give it.
+Argus keeps your ledger on your PC. If you use a second PC connected to your main one, both show the ledger on the main PC. Argus uses the records you provide without signing in to your bank.
+
+## The Money page
+
+Use the arrows beside **Money** to move between months. Select the month name to compare six months of spending or return to **This month**. The total includes purchases and fees in your home currency, less refunds. Income, transfers, card payments and other currencies stay out of that total.
+
+Select a bar to see just that day's transactions. Select it again to show the whole month. Under **Transactions**, search by merchant, category, source, note, card or amount. Select a column heading to sort. The amount at the bottom follows your filter.
+
+Open a transaction to see where it came from, change its category, tag it for taxes or remove it. A category change on a purchase also applies to other purchases from that merchant. Select the flag beside **to review** to check unusual charges across all months. Choose **It's fine** to dismiss a flag.
 
 ## Getting transactions in
 
-- **Tell it.** “I spent 14 dollars on lunch.” “Add an expense: 60 for petrol.”
-- **Card and bank alerts from your phone.** Turn on [Settings → Money & my details](settings:money/Card%20and%20bank%20alerts%20from%20my%20phone) and the phone app forwards those notifications. It's off until you turn it on.
-- **Email.** Receipts and bank alerts from a connected email account are read automatically.
-- **A statement.** “Import this statement” with the path to a CSV or OFX file from your bank, or **Import statement** on the Money page.
-- **A receipt.** Attach or point to a photo or PDF; it's filed under Documents → Argus → Receipts (Documents → Jarvis on a PC that had Argus before it was renamed), or the folder set in [Settings → Money & my details](settings:money/Receipts%20folder).
-- **Add expense** on the Money page.
+- **Add expense** lets you enter a purchase by hand. For money back, choose **Refund** under **Type**.
+- **Tell Argus** “I spent 14 dollars on lunch” or “Add 60 for petrol.”
+- **Card and bank alerts from your phone** are off by default. Turn them on in [Settings → Money & my details](settings:money/Card%20and%20bank%20alerts%20from%20my%20phone) to forward those notifications.
+- **Email** receipts and bank alerts from a connected account are read automatically.
+- **Import statement** accepts a CSV, OFX or QFX file. You can also say “Import this statement” and give Argus the file path.
+- **Receipts** shows recent receipts once you've filed one. Attach a photo or PDF in chat or give Argus its file path. Files go under Documents → Argus → Receipts (Documents → Jarvis on older installations) or the folder set in [Settings → Money & my details](settings:money/Receipts%20folder).
 
 ## Importing statements
 
-You can import the same file again, or files whose dates overlap. Charges Argus already has aren't added twice, and a pending charge becomes posted when a later file says so, also when the amount changed (a tip, or a fuel pump's $1 check). Accounts stay apart when the files name them. OFX files usually do; many CSV files don't. Amounts in different currencies are kept apart, except a card used abroad: a pending alert in the other currency and the charge that posts in yours for about the same at the same shop are one charge, in your currency.
+You can import the same statement again or use files whose dates overlap. Argus matches existing charges and updates a pending charge when it posts, even if the final amount includes a tip or replaces a fuel pump's $1 hold. Accounts stay separate when the files identify them. OFX files usually include this information and many CSV files omit it.
 
-Some CSV files have one amount column and nothing that says whether a plain 25.00 was spent or received. Argus then shows you one row from the file and asks "Was this money you spent, or money you received?" (**Spent** or **Received** on the Money page; in a chat it asks you the same). Nothing is imported until you answer, and it asks again each time you import such a file. A file that does say (OFX, separate money in and money out columns, a debit or credit column, "CR" after an amount or a + before it) never asks.
+Argus keeps currencies separate. When you use a card abroad, a pending alert in the local currency can match a charge posted in your home currency at the same shop. The posted charge then counts once in your home currency.
 
-If you answer wrong, import the same file again and give the other answer: those charges are turned round, not doubled. A charge that another file, an alert or you yourself gave the direction of stays the way that said.
+If Argus needs help identifying the CSV columns, choose the date, description and amount columns. When a file leaves the direction of payments unclear, Argus shows one row and asks whether you **Spent** or **Received** the money. This happens each time you import that kind of file. The import waits for your answer.
+
+If you picked the wrong direction, import the file again and give the other answer. Argus corrects the affected rows without adding them twice. Charges whose direction was established separately by another file, an alert or your own entry keep their original direction.
 
 ## Asking
 
@@ -30,20 +40,18 @@ If you answer wrong, import the same file again and give the other answer: those
 - “What subscriptions am I paying for?”
 - “What's due this week?”
 
-## The Money page
-
-The month at a glance, then: **Worth a look** (charges that seem unusual), **By category**, **Budgets**, **Month by month**, **Bills and subscriptions**, **Receipts**, and **Transactions** with a filter.
-
 ## Bills
 
-“I pay 45 for internet on the 12th of every month.” Argus reminds you when a bill is due and includes it in the briefing.
+Open **Bills** to see upcoming payments and subscriptions, including ones Argus found from repeated charges. Choose **Add bill** to enter a schedule, or say “I pay 45 for internet on the 12th of every month.” Argus reminds you when a bill is due and includes it in the briefing.
 
 ## Budgets
 
-“Set a food budget of 400 a month.” Argus tells you once when you reach 80% and once at the limit. “Food” covers groceries and eating out together; a category of your own (“Pets”) works too.
+In **Categories & budgets**, select a category to set or change a monthly limit. Choose **Set a budget** for a category you haven't spent money on yet. Argus tells you once when you reach 80% and once at the limit.
+
+Try “Set a food budget of 400 a month.” Food covers groceries and dining together. You can also ask for a category of your own, such as Pets.
 
 ## Forms and letters
 
-Argus can fill in a PDF form from your saved details: “fill in this form” with the file's path. The filled copy goes to Documents → Argus → Drafts (Documents → Jarvis on a PC that had Argus before it was renamed) for you to check.
+Say “Fill in this form” and give Argus the PDF's file path. Argus uses your saved details and puts a copy in Documents → Argus → Drafts (Documents → Jarvis on older installations) for you to check.
 
-Your details (name, address and the like) are kept in [Settings → Money & my details](settings:money). It refuses to store card numbers, bank account numbers, ID numbers, passwords and PINs.
+Your details, such as your name and address, are in [Settings → Money & my details](settings:money). Argus refuses to store card numbers, bank account numbers, ID numbers, passwords and PINs there.

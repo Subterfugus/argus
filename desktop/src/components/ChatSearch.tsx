@@ -17,8 +17,10 @@ export interface ChatSearch {
 export function useChatSearch(query: string, opts: { limit?: number; delay?: number } = {}): ChatSearch {
   const q = query.trim();
   const conn = useJarvis((s) => s.conn);
-  const [state, setState] = useState<{ q: string; hits: ConversationSearchHit[] }>({ q: "", hits: [] });
-  const [unsupported, setUnsupported] = useState(false);
+  const source = useJarvis((s) => s.chatSource);
+  const [state, setState] = useState<{ source: string; q: string; hits: ConversationSearchHit[] }>({ source, q: "", hits: [] });
+  const [unsupportedSource, setUnsupported] = useState<string | null>(null);
+  const unsupported = unsupportedSource === source;
   const active = q.length >= SEARCH_MIN && !unsupported && conn === "connected";
   const { limit = 30, delay = 220 } = opts;
 
@@ -27,20 +29,21 @@ export function useChatSearch(query: string, opts: { limit?: number; delay?: num
     let stale = false;
     const t = setTimeout(() => {
       rpc("conversations.search", { query: q, limit })
-        .then((hits) => !stale && setState({ q, hits }))
+        .then((hits) => !stale && setState({ source, q, hits }))
         .catch((e) => {
           if (stale) return;
-          if (/unknown method|not found|unsupported/i.test(e instanceof Error ? e.message : String(e))) setUnsupported(true);
-          setState({ q, hits: [] });
+          if (/unknown method|not found|unsupported/i.test(e instanceof Error ? e.message : String(e))) setUnsupported(source);
+          setState({ source, q, hits: [] });
         });
     }, delay);
     return () => {
       stale = true;
       clearTimeout(t);
     };
-  }, [q, active, limit, delay]);
+  }, [q, active, limit, delay, source]);
 
   if (!active) return { hits: [], pending: false, unsupported };
+  if (state.source !== source) return { hits: [], pending: true, unsupported };
   // While the next reply is on its way the previous results stay up (no flicker between keystrokes).
   return { hits: state.hits, pending: state.q !== q, unsupported };
 }

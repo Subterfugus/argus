@@ -17,7 +17,8 @@ class OutboxTest {
     private val dir: File = Files.createTempDirectory("outbox").toFile()
     private val t0 = 1_800_000_000_000L
     private var now = t0
-    private fun box() = Outbox(dir) { now }
+    private var owner: String? = "A"
+    private fun box() = Outbox(dir, { owner }) { now }
 
     private fun held(id: String, at: Long, text: String = id, chat: String? = "c1", files: List<String> = emptyList()) =
         HeldMessage(id, "phone-$id", chat ?: ChatStore.LOCAL_ID, chat, text, "phone-text", at, fileNames = files)
@@ -35,8 +36,12 @@ class OutboxTest {
         val b = box()
         assertEquals(listOf("a", "b"), b.state.value.items.map { it.id })
         assertEquals(null, b.state.value.items[1].conversationId)
-        assertEquals("pic.jpg", b.files("a").single().name)
-        assertTrue(b.files("b").isEmpty())
+        runBlocking {
+            assertEquals(2, b.flush({ m, files ->
+                assertEquals(if (m.id == "a") listOf("pic.jpg") else emptyList(), files.map { it.name })
+                SendOutcome.Accepted("c", null)
+            }))
+        }
     }
 
     @Test
@@ -232,5 +237,122 @@ class OutboxTest {
         assertFalse("still waiting", o.sendAgain("a", "a2"))
         assertFalse("unknown", o.sendAgain("x", "x2"))
         assertEquals("a", o.state.value.items.single().id)
+    }
+
+    private val doc = AttachmentUpload("report.txt", "text/plain", "dGVzdA==")
+
+    @Test
+    fun `restart with a different pairing never sends held shares and reconnect to the original works`() = runBlocking {
+        box().hold(held("a", t0, chat = null), listOf(doc))
+        owner = null
+        assertEquals(0, box().flush({ _, _ -> error("Unpaired") }))
+        owner = "B"
+        val b = box()
+        b.hold(held("b", t0 + 1, chat = null))
+        assertEquals(1, b.flush({ item, files ->
+            assertEquals("b", item.id)
+            assertTrue(files.isEmpty())
+            SendOutcome.Accepted("new", null)
+        }))
+        owner = "A"
+        assertEquals(1, box().flush({ item, files ->
+            assertEquals("a", item.id)
+            assertEquals(listOf(doc), files)
+            SendOutcome.Accepted("original", null)
+        }))
+    }
+
+    @Test
+    fun `an old manifest without ownership cannot be adopted by the current pairing`() = runBlocking {
+        val old = held("legacy", t0, chat = null)
+        box().update { OutboxRules.hold(it, old) }
+        val reopened = box()
+        assertEquals(0, reopened.flush({ _, _ -> error("Unknown origin") }))
+        assertEquals(old, reopened.state.value.items.single())
+        now += OutboxRules.HOLD_MS
+        reopened.expire()
+        assertFalse(reopened.sendAgain("legacy", "other"))
+        reopened.cancel("legacy")
+        assertTrue(box().state.value.items.isEmpty())
+    }
+
+    @Test
+    fun `a pairing switch during a flush stops before the next send`() = runBlocking {
+        val b = box()
+        b.hold(held("a", t0))
+        b.hold(held("b", t0 + 1))
+        assertEquals(1, b.flush({ _, _ ->
+            owner = "B"
+            SendOutcome.Accepted("chat", null)
+        }))
+        assertEquals("b", b.state.value.items.single().id)
+    }
+
+    @Test
+    fun `missing malformed incomplete or substituted payloads require reattachment and never send just text`() = runBlocking {
+        for ((n, invalid) in listOf(null, "{", "[]", "changed data").withIndex()) {
+            val id = "broken$n"
+            box().hold(held(id, t0, chat = null), listOf(doc))
+            val path = File(dir, "outbox/$id.json")
+            when (invalid) {
+                null -> assertTrue(path.delete())
+                "changed data" -> path.writeText(path.readText().replace(doc.dataBase64, "AAAA"))
+                else -> path.writeText(invalid)
+            }
+            val b = box()
+            assertEquals(0, b.flush({ _, _ -> error("Corrupt file reached callback") }))
+            assertEquals(HeldState.MISSING_FILES, box().state.value.items.single().state)
+            assertFalse(b.reattach(id, listOf(doc.copy(name = "wrong.txt"))))
+            assertFalse(b.reattach(id, listOf(doc, doc)))
+            assertTrue(b.reattach(id, listOf(doc)))
+            assertEquals(1, box().flush({ m, files ->
+                assertEquals(id, m.id)
+                assertEquals(listOf(doc), files)
+                SendOutcome.Accepted("chat", null)
+            }))
+        }
+    }
+
+    @Test
+    fun `valid JSON with the wrong expected name or count is held for review while later sends proceed`() = runBlocking {
+        val b = box()
+        b.hold(held("wrong", t0, files = listOf("other.txt")), listOf(doc))
+        b.hold(held("short", t0, files = listOf(doc.name, doc.name)), listOf(doc))
+        b.hold(held("plain", t0))
+        assertEquals(1, b.flush({ m, files ->
+            assertEquals("plain", m.id)
+            assertTrue(files.isEmpty())
+            SendOutcome.Accepted("chat", null)
+        }))
+        assertEquals(listOf("wrong", "short"), box().state.value.items.filter { it.state == HeldState.MISSING_FILES }.map { it.id })
+    }
+
+    @Test
+    fun `interruption before manifest replacement on send again leaves original payload usable`() = runBlocking {
+        val b = box()
+        b.hold(held("old", t0), listOf(doc))
+        b.flush({ _, _ -> SendOutcome.Refused("No") })
+        val obstacle = File(dir, "outbox.json.tmp").apply { mkdir() }
+        assertTrue(runCatching { b.sendAgain("old", "new") }.isFailure)
+        assertTrue(obstacle.delete())
+        assertTrue(box().sendAgain("old", "retry"))
+        assertEquals(1, box().flush({ m, files ->
+            assertEquals("retry", m.id)
+            assertEquals(listOf(doc), files)
+            SendOutcome.Accepted("chat", null)
+        }))
+        assertFalse(File(dir, "outbox/old.json").exists())
+
+        val lost = box()
+        lost.hold(held("refused", t0), listOf(doc))
+        lost.flush({ _, _ -> SendOutcome.Refused("No") })
+        assertTrue(File(dir, "outbox/refused.json").delete())
+        assertFalse(lost.sendAgain("refused", "replacement"))
+        assertTrue(box().reattach("replacement", listOf(doc)))
+        assertEquals(1, box().flush({ m, files ->
+            assertEquals("replacement", m.id)
+            assertEquals(listOf(doc), files)
+            SendOutcome.Accepted("chat", null)
+        }))
     }
 }

@@ -19,7 +19,6 @@ import dev.jarvis.app.net.NotifyEvent
 import dev.jarvis.app.net.RpcException
 import dev.jarvis.app.net.TimerInfo
 import dev.jarvis.app.net.WireJson
-import dev.jarvis.app.net.isConnected
 import dev.jarvis.app.reminders.BackupPlan
 import dev.jarvis.app.reminders.Backups
 import dev.jarvis.app.service.Notifications
@@ -136,6 +135,23 @@ object Places {
         if (s.fences.any { it.fresh }) scope.launch { runCatching { check(ctx, highAccuracy = false) } }
     }
 
+    /**
+     * automations.places (fetched after connecting, or pushed): this phone's event-automation fences on the pairing
+     * [owner]. Watched with the reminders' fences, reported with timers.placeFired, never shown on the phone.
+     */
+    fun onCoreAutomations(ctx: Context, list: List<TimerInfo>, owner: String) {
+        val me = ctx.graph.prefs.deviceId
+        val client = ctx.graph.client
+        // Checked under the state's lock: a pairing change after this is followed by onOwner, which clears it.
+        val s = update(ctx) { if (client.owner == owner) PlacePlan.mirrorAutomations(it, list, me, owner) else PlacePlan.forOwner(it, client.owner) }
+        if (s.fences.any { it.fresh }) scope.launch { runCatching { check(ctx, highAccuracy = false) } }
+    }
+
+    /** The pairing changed (or went): another PC's automation fences and their unsent reports go. */
+    fun onOwner(ctx: Context, owner: String?) {
+        update(ctx) { PlacePlan.forOwner(it, owner) }
+    }
+
     // ── fixes ──
 
     /** Take one fix and run it through the fences. */
@@ -159,8 +175,9 @@ object Places {
             out.state
         }
         if (fire.isEmpty()) return
-        for (f in fire) post(ctx, f)
-        Log.i(TAG, "${fire.size} place reminder(s) went off")
+        // An automation is the PC's to act on: no notice here, only the report below.
+        for (f in fire) if (!f.automation) post(ctx, f)
+        Log.i(TAG, "${fire.size} place fence(s) went off")
         scope.launch { runCatching { sync(ctx) } }
     }
 
@@ -184,10 +201,11 @@ object Places {
     /** Tell core what went off here. Safe to call on every connect; stops at the first sign the PC is gone. */
     suspend fun sync(ctx: Context) = syncMutex.withLock {
         val g = ctx.graph
-        if (!g.client.state.value.isConnected) return@withLock
-        for (r in load(ctx).fired.filter { !it.sent }) {
+        // The connection to the paired PC: an automation's report goes only to the pairing it came from.
+        val session = g.client.connected ?: return@withLock
+        for (r in PlacePlan.unsent(load(ctx), session.owner)) {
             try {
-                g.client.rpc(Methods.TIMERS_PLACE_FIRED, buildJsonObject { put("id", r.id); put("at", r.at) }, 10_000)
+                g.client.rpc(Methods.TIMERS_PLACE_FIRED, buildJsonObject { put("id", r.id); put("at", r.at) }, 10_000, session)
             } catch (e: RpcException) {
                 Log.i(TAG, "timers.placeFired refused: ${e.message}") // an older core, or the reminder is gone
             } catch (e: Exception) {

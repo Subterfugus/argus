@@ -82,7 +82,7 @@ const APP_ALIASES: Record<string, string[]> = {
 const norm = (s: string) => s.toLowerCase().replace(/\.exe$/, "").replace(/[^a-z0-9+ ]+/g, " ").replace(/\s+/g, " ").trim();
 
 /** Is the app in front (a process name like "Spotify.exe") the one the reminder names? */
-export function appMatches(name: string, front: string | null | undefined): boolean {
+export function appMatches(name: string, front: string | null | undefined, exact = false): boolean {
   if (!front) return false;
   const want = norm(name);
   const got = norm(front);
@@ -90,7 +90,7 @@ export function appMatches(name: string, front: string | null | undefined): bool
   if ((APP_ALIASES[want] ?? []).includes(got)) return true;
   const a = want.replace(/ /g, "");
   const b = got.replace(/ /g, "");
-  return a === b || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b));
+  return a === b || (!exact && ((a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b))));
 }
 
 /** Is this sender ("Sam Jones", "Mom") the person the reminder names ("Sam", "mom")? */

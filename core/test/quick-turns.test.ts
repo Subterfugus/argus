@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { test } from "node:test";
 import type { ChatMessage, LightDevice, LightsStatus } from "@jarvis/protocol";
 import { Core } from "../src/core.ts";
+import { historyTranscript, type TurnInput } from "../src/providers/types.ts";
 import { lightsTools, type LightsProvider, type LightsSetParams } from "../src/lights/index.ts";
 import type { Client } from "../src/server.ts";
 import { defineTool, type ToolDef } from "../src/tools/types.ts";
@@ -59,12 +60,10 @@ function makeCore(devices = bedroom(), dead?: Set<string>) {
   (core.hub as { emitTo: unknown }).emitTo = () => {};
   (core.audio as { toast: unknown }).toast = () => {};
   (core.audio as { overlay: unknown }).overlay = () => {};
-  let modelTurns = 0;
-  const contexts: string[] = [];
+  const inputs: TurnInput[] = [];
   (core.providers.claude as { info: unknown }).info = async () => ({ available: true });
   core.providers.claude.runTurn = async (i, h) => {
-    modelTurns++;
-    contexts.push(String(i.context));
+    inputs.push(i);
     h.onDelta("model answer");
     return { text: "model answer" };
   };
@@ -75,8 +74,8 @@ function makeCore(devices = bedroom(), dead?: Set<string>) {
     done,
     created,
     doneAt,
-    modelTurns: () => modelTurns,
-    contexts,
+    modelTurns: () => inputs.length,
+    inputs,
     async close() {
       core.timers.dispose();
       core.chat.cancelAll();
@@ -236,11 +235,11 @@ test("a model that resumes its own session is told what quick commands did since
     await until(() => t.done.length === 2);
     t.core.chat.send({ text: "and how bright were they?", source: "desktop-text", conversationId: r.conversationId }, null);
     await until(() => t.done.length === 3);
-    assert.match(t.contexts[1]!, /Done without you since your last reply: "lights off" → "Lights off\."/);
+    assert.match(t.inputs[1]!.context, /Done without you since your last reply: "lights off" → "Lights off\."/);
     // Told once.
     t.core.chat.send({ text: "thanks", source: "desktop-text", conversationId: r.conversationId }, null);
     await until(() => t.done.length === 4);
-    assert.doesNotMatch(t.contexts[2]!, /Done without you/);
+    assert.doesNotMatch(t.inputs[2]!.context, /Done without you/);
   } finally {
     await t.close();
   }
@@ -297,7 +296,7 @@ test("a quick turn still calls off a waiting reminder call, but leaves held noti
     t.core.chat.send({ text: "anything else?", source: "phone-voice", conversationId: r.conversationId }, null);
     await until(() => t.done.length === 2);
     assert.equal(taken, 1);
-    assert.match(t.contexts[0]!, /HELD: Mom called/);
+    assert.match(t.inputs[0]!.context, /HELD: Mom called/);
   } finally {
     await t.close();
   }
@@ -322,7 +321,12 @@ test("quick commands are still told to the chat's own session after a turn that 
     deps.agentTurn = agentTurn;
     t.core.chat.send({ text: "and how bright were they?", source: "desktop-text", conversationId: r.conversationId }, null);
     await until(() => t.done.length === 4);
-    assert.match(t.contexts[2]!, /Done without you since your last reply: "lights off" → "Lights off\."/);
+    // Both models now start fresh and receive the quick exchange in history, exactly once.
+    for (const input of t.inputs.slice(1, 3)) {
+      assert.equal(input.session, undefined);
+      assert.match(historyTranscript(input.history), /User: lights off\nAssistant: Lights off\./);
+      assert.doesNotMatch(input.context, /Done without you/);
+    }
   } finally {
     await t.close();
   }

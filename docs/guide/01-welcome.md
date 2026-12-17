@@ -22,7 +22,8 @@ The rail on the left has the pages:
 
 - **Home** is the sphere and a box to type in. That's all it is, on purpose.
 - **Conversations** holds every chat, including the ones Argus starts itself (research results, calls, texts).
-- **Activity** shows what's running: timers and reminders, research jobs, things Argus is watching for you, and what it did recently.
+- **Activity** opens on **History**. Search recent actions or choose a filter, then expand a row for details and any available **Undo** or **Open chat** action. **Show older** searches further back. Other tabs keep reminders, lists, errands, watchers, goals and automations in reach.
+- At the top of History, **Needs attention** can show a microphone problem or a recent [coding agent request](guide:coding) on the main PC. Choose **View request** to check that the agent is still waiting and read its latest message before replying.
 - **Calendar**, **Memory**, **Coding**, **Devices** and **Money** each have their own chapter here.
 - **Guide** is this.
 - **Settings** is where everything is switched on, off, or changed. It has a search box: press Ctrl+F there, or Ctrl+K anywhere, and type what you're looking for.

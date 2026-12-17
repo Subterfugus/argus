@@ -5,7 +5,6 @@ Ideas saved to come back to. Items marked **Done in 1.3** shipped in Argus 1.3.0
 ## Still open
 
 - **Email.** Summarise unread mail (Google or Outlook sign-in). Calendars shipped in 1.3 as private ICS links instead of a sign-in.
-- **Triggers** ("tell me when this download finishes"). Repeating reminders and routines shipped in 1.3.
 - **Lights: real-world check.** AiDot control shipped in 1.3 but was only tested against fake bulbs. Check rooms, colour and reconnects on the real lights, and whether the AiDot account returns room names.
 - **Wake word in a real room.** The name-based wake word and double-check were measured with synthetic voices only.
 - **Better local voices.** Option (c) below: a different local speech engine for the non-Michael voices.
@@ -28,7 +27,8 @@ Ideas saved to come back to. Items marked **Done in 1.3** shipped in Argus 1.3.0
 ## Features
 
 - **Done in 1.3.** **Stop the phone ringing by voice.** The ringing notification has a Stop button (`FinderStopReceiver`), but Argus has no tool for it. Saying "stop ringing" made Argus try `phone_shell`, which failed. Add a tool that stops it.
-- **Done in 1.3** (repeats; triggers still open). **Recurring reminders and routines.** One-time timers and reminders already exist (`set_timer` and `set_reminder` in `core/src/timers.ts`). Still missing: repeating ones ("every weekday at 8, give me the weather and my day") and triggers ("tell me when this download finishes").
+- **Done in 1.3.** Recurring reminders and routines.
+- **Implemented, pending release.** Event automations for downloads, foreground apps, games, places, T3 threads and mail. See Activity → Automations.
 - **Calendar done in 1.3** (ICS links; email still open). **Calendar and email.** Sign in to Google or Outlook once. Argus can then read your schedule, add events and summarise unread mail. Feed this into the briefing that already exists (`core/src/briefing.ts`) rather than building a new one.
 - **"What am I looking at?"** Link the existing `screenshot` tool to a question about the screen: explain an error, summarise a page, read a chart.
 - **Done in 1.3.** **Phone app parity.** The phone app has only the sphere colour, not the themes, and it lacks Settle and the Settled group.

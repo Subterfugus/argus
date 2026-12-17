@@ -48,10 +48,13 @@ export type TrayAction =
   | { action: "briefing" }
   | { action: "unload" }
   | { action: "chrome" };
+/** Per-PC policy for a missing, explicitly chosen mic. Mirrors config::InputFallback. */
+export type InputFallback = "auto" | "wait" | { device: string };
 export interface AudioStatus {
   in: "connected" | "disconnected";
   out: "connected" | "disconnected";
   inputDevice: string | null;
+  inputFallback: InputFallback;
   error: string | null;
 }
 
@@ -152,6 +155,7 @@ export const native = {
     }),
   setAudioDevices: (input: string | null, output: string | null) =>
     tryCall<void>("set_audio_devices", { input, output }, undefined),
+  setInputFallback: (fallback: InputFallback) => call<void>("set_input_fallback", { fallback }),
   setLevelStream: (enabled: boolean) => tryCall<void>("set_level_stream", { enabled }, undefined),
 
   showOverlay: (focus: boolean) => tryCall<void>("show_overlay", { focus }, undefined),

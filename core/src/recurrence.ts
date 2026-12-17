@@ -274,7 +274,7 @@ function readRepeat(raw: string, defaultTime?: string, defaultAt: number = Date.
   }
   // Weekday ranges ("Monday through Thursday", "Fri-Mon", "Mon till Wed"), with the days between, also round the
   // weekend; taken out of the text first so their "till" isn't read as an end date.
-  const rangeRe = new RegExp(String.raw`\b${WD_WORD}s?\s*(?:to|through|thru|till|until|[-–])\s*${WD_WORD}s?\b`, "g");
+  const rangeRe = new RegExp(String.raw`\b${WD_WORD}s?\s*(?:to|through|thru|till|until|[-\u2013])\s*${WD_WORD}s?\b`, "g");
   const ranged: number[] = [];
   for (const m of t.matchAll(rangeRe)) {
     const start = WD_AT[m[1].slice(0, 3)];

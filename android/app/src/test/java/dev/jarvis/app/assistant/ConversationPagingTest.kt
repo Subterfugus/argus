@@ -54,4 +54,14 @@ class ConversationPagingTest {
         s = ConversationPaging.nextPage(s, chats(100, 200))
         assertEquals(200, s.list.size)
     }
+
+    @Test
+    fun `empty and short snapshots replace old pages including the last deleted conversation`() {
+        val old = ConversationPaging.nextPage(ConversationPaging.firstPage(empty, chats(0, 100)), chats(100, 200))
+        assertEquals(empty, ConversationPaging.firstPage(old, emptyList()))
+        val result = ConversationPaging.firstPage(old, chats(0, 2))
+        assertEquals(chats(0, 2), result.list)
+        assertFalse(result.more)
+        assertEquals(result.list.last().updatedAt, result.cursor)
+    }
 }

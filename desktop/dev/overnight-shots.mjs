@@ -123,6 +123,7 @@ await step("shortcuts-overlay", async () => {
 
 await step("activity-watching", async () => {
   await open("activity");
+  await page.getByRole("button", { name: "Watchers", exact: true }).click();
   await page.waitForSelector("#act-watching", { timeout: 8000 });
   await page.locator("#act-watching").scrollIntoViewIfNeeded();
   await sleep(300);
@@ -168,14 +169,17 @@ await step("money-forms", async () => {
   await shot("money-add-expense");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.waitForSelector("text=Corner cafe", { timeout: 5000 });
+  await page.getByRole("button", { name: "Bills", exact: true }).click();
   await page.getByRole("button", { name: "Add bill" }).click();
   await page.getByLabel("Bill name").fill("Gym");
   await page.locator(".money__add-amount").fill("30");
   await shot("money-add-bill");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.waitForSelector(".act-row__title:text-is('Gym')", { timeout: 5000 });
-  await page.getByLabel(/Filter transactions/).fill("cafe");
-  await sleep(300);
+  await page.waitForSelector(".money__bill .money__name:has-text('Gym')", { timeout: 5000 });
+  await page.getByRole("button", { name: "Transactions", exact: true }).click();
+  await page.getByRole("searchbox", { name: /Filter transactions/ }).fill("cafe");
+  await page.locator(".money__record .money__name").filter({ hasText: "Corner cafe" }).waitFor();
+  if (await page.locator(".money__record").count() !== 1) throw new Error("Transaction filter left other rows visible");
   await shot("money-filter");
 });
 

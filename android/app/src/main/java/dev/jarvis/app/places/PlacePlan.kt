@@ -52,16 +52,46 @@ object PlacePlan {
         return null
     }
 
+    /** Event-automation fences (automations.places) have ids like this; core never lists them as timers. */
+    const val AUTOMATION_PREFIX = "au_"
+
+    fun isAutomation(id: String) = id.startsWith(AUTOMATION_PREFIX)
+
     /**
-     * Core's pending list replaces the fences this phone watches ([deviceId]'s place reminders). Fences already
+     * Core's pending list replaces the reminder fences this phone watches ([deviceId]'s place reminders). Fences already
      * watched keep their state; new ones start [Side.UNKNOWN] with [Fence.fresh] set (their first fix only sets
-     * the side). One-offs this phone already fired aren't taken back while core catches up.
+     * the side). One-offs this phone already fired aren't taken back while core catches up. Automation fences are
+     * left alone (they have their own list, [mirrorAutomations]), and an automation id in this list is ignored.
      */
-    fun mirror(s: PlaceState, pending: List<TimerInfo>, deviceId: String): PlaceState {
-        val prev = s.fences.associateBy { it.id }
-        val fired = s.fired.filter { it.once }.mapTo(HashSet()) { it.id }
+    fun mirror(s: PlaceState, pending: List<TimerInfo>, deviceId: String): PlaceState =
+        mirrorPart(s, pending.filter { it.place != null && it.place.deviceId == deviceId && !isAutomation(it.id) }, owner = null)
+
+    /**
+     * automations.places (a fetch or a push): the event automations this phone watches for the pairing [owner],
+     * replacing every automation fence. An empty list clears them. Fences of another pairing are dropped first, so
+     * they never fire or report. Automation fences always repeat ([Fence.every]): core removes one by leaving it out.
+     */
+    fun mirrorAutomations(s: PlaceState, pending: List<TimerInfo>, deviceId: String, owner: String): PlaceState =
+        mirrorPart(
+            forOwner(s, owner),
+            pending.filter { it.place != null && isAutomation(it.id) && (it.place.deviceId.isEmpty() || it.place.deviceId == deviceId) },
+            owner = owner,
+        )
+
+    /** Only [owner]'s automation fences and unsent automation reports survive a pairing change (null: none do). */
+    fun forOwner(s: PlaceState, owner: String?): PlaceState = s.copy(
+        fences = s.fences.filter { !it.automation || (owner != null && it.owner == owner) },
+        fired = s.fired.filter { !it.automation || (owner != null && it.owner == owner) },
+    )
+
+    /** Replace one source's fences (reminders when [owner] is null, else that pairing's automations). */
+    private fun mirrorPart(s: PlaceState, pending: List<TimerInfo>, owner: String?): PlaceState {
+        val automation = owner != null
+        val (mine, others) = s.fences.partition { it.automation == automation }
+        val prev = mine.associateBy { it.id }
+        val fired = s.fired.filter { it.once && it.automation == automation }.mapTo(HashSet()) { it.id }
         val fences = pending
-            .filter { it.place != null && it.place.deviceId == deviceId && !it.paused && it.id !in fired }
+            .filter { !it.paused && it.id !in fired }
             .map { t ->
                 val p = t.place!!
                 val old = prev[t.id]
@@ -71,15 +101,17 @@ object PlacePlan {
                     label = t.label,
                     name = p.name,
                     on = p.on,
-                    every = p.every,
+                    every = automation || p.every,
                     conversationId = t.conversationId,
                     firedAt = maxOf(base.firedAt ?: 0L, p.firedAt ?: 0L).takeIf { it > 0 },
+                    automation = automation,
+                    owner = owner,
                 )
             }
         // A one-off core no longer lists is done there: stop remembering it once core has been told.
         val listed = pending.mapTo(HashSet()) { it.id }
-        val keepFired = s.fired.filter { !it.sent || (it.once && it.id in listed) }
-        return s.copy(fences = fences, fired = keepFired)
+        val keepFired = s.fired.filter { it.automation != automation || !it.sent || (it.once && it.id in listed) }
+        return s.copy(fences = if (automation) others + fences else fences + others, fired = keepFired)
     }
 
     /**
@@ -99,7 +131,7 @@ object PlacePlan {
         var st = s.copy(fences = fences, lastFix = fix)
         for (f in fire) {
             st = if (f.every) st else st.copy(fences = st.fences.filterNot { it.id == f.id })
-            st = st.copy(fired = st.fired + Fired(f.id, now, once = !f.every))
+            st = st.copy(fired = st.fired + Fired(f.id, now, once = !f.every, automation = f.automation, owner = f.owner))
         }
         return FixOutcome(prune(st, now), fire)
     }
@@ -159,6 +191,9 @@ object PlacePlan {
         return listOfNotNull(confirm?.coerceAtLeast(now + 1_000), routine).minOrNull()
     }
 
+    /** Reports still to send on a connection to the pairing [owner]: every reminder's, only that pairing's automations. */
+    fun unsent(s: PlaceState, owner: String): List<Fired> = s.fired.filter { !it.sent && (!it.automation || it.owner == owner) }
+
     /** Core heard about these fired reports. */
     fun sent(s: PlaceState, ids: Collection<Pair<String, Long>>): PlaceState {
         val k = ids.toSet()
@@ -197,10 +232,22 @@ data class Fence(
     val firedAt: Long? = null,
     /** Just set: the next fix only says where the phone is. */
     val fresh: Boolean = false,
+    /** An event automation's fence (automations.places): reported to core, never shown as a reminder. */
+    val automation: Boolean = false,
+    /** The pairing an automation fence came from (null for reminders). */
+    val owner: String? = null,
 )
 
 @Serializable
-data class Fired(val id: String, val at: Long, val sent: Boolean = false, val once: Boolean = true)
+data class Fired(
+    val id: String,
+    val at: Long,
+    val sent: Boolean = false,
+    val once: Boolean = true,
+    val automation: Boolean = false,
+    /** For an automation: the only pairing this report may ever be sent to. */
+    val owner: String? = null,
+)
 
 @Serializable
 data class PlaceState(

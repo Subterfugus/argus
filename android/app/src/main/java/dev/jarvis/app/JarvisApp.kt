@@ -65,14 +65,14 @@ class Graph(app: Application) {
         tools = { tools.specs },
     )
     /** Chats; the list and the last ones opened are also kept on the phone (noBackupFilesDir) for reading offline. */
-    val store = ChatStore(client, dev.jarvis.app.assistant.ChatCache(app.noBackupFilesDir) { secure.pairing.value?.fp })
+    val store = ChatStore(client, dev.jarvis.app.assistant.ChatCache(app.noBackupFilesDir) { client.owner })
     /** Lists, saved on the phone and usable with the PC out of reach. */
     val lists = dev.jarvis.app.lists.ListsStore(app, client)
     /** Calendar, saved on the phone for a window around today; changes made offline sync when the PC is back. */
     val calendar = dev.jarvis.app.calendar.CalendarStore(app, client)
     val offline = OfflineAssistant(app, tools, lists, calendar)
     /** Messages the user chose to send when the PC is back. */
-    val outbox = Outbox(app.filesDir)
+    val outbox = Outbox(app.filesDir, owner = { client.owner })
     val assistant = Assistant(app, client, store, prefs, offline, outbox)
     /** Reply and approval notifications. */
     val notices = PhoneNotices(app, this, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
@@ -128,7 +128,9 @@ class JarvisApp : Application() {
             Backups.onCorePending(this, list)
             Places.onCorePending(this, list)
         }
-        graph.store.onCoreLists = { lists -> graph.lists.onServer(lists) }
+        // Event automations' place fences: watched with the reminders', never shown; tied to the pairing they came on.
+        graph.store.onCoreAutomationPlaces = { list, session -> Places.onCoreAutomations(this, list, session.owner) }
+        graph.store.onCoreLists = graph.lists::onServer
         graph.store.onCoreCalendar = { alerts -> graph.calendar.onCoreUpdated(alerts) }
         J.applyPalette(Scenes.compose(graph.prefs.prefs.value.scene, graph.prefs.prefs.value.orb))
 
@@ -220,7 +222,11 @@ class JarvisApp : Application() {
 
         // Keep the service in step with pairing changes.
         scope.launch {
-            graph.secure.pairing.collect { ConnectionService.sync(this@JarvisApp) }
+            graph.secure.pairing.collect {
+                ConnectionService.sync(this@JarvisApp)
+                // Another PC's (or no PC's) automation fences stop here, and their reports are never sent.
+                Places.onOwner(this@JarvisApp, graph.client.owner)
+            }
         }
 
         // Core-pushed notifications (reminders, timers, …) become Android notifications, unless this phone's

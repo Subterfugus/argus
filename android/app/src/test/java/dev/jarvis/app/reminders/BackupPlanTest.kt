@@ -141,7 +141,7 @@ class BackupPlanTest {
     fun `offline snooze - a phone-only alarm on time, synced to core only while far enough off, kept if core refuses`() {
         var s = BackupState()
         val at = t0 + 10 * 60_000
-        s = BackupPlan.snoozeLocally(s, "tm_a", "reminder", "Bins", null, at, "abc")
+        s = BackupPlan.snoozeLocally(s, SnoozeRequest.create("tm_a", 10, at), "reminder", "Bins", null)
         val item = s.items.single()
         assertTrue(item.local)
         assertEquals("phone-only: no grace period", at, BackupPlan.nextAlarm(s))
@@ -217,11 +217,33 @@ class BackupPlanTest {
     @Test
     fun `snoozing a phone-made reminder hands the snoozed copy over as a new reminder`() {
         val at = t0 + 30 * 60_000
-        val s = BackupPlan.snoozeLocally(BackupState(), "phone-r1", "reminder", "Call Sam", null, at, "s1")
+        val s = BackupPlan.snoozeLocally(BackupState(), SnoozeRequest.create("phone-r1", 10, at), "reminder", "Call Sam", null)
         val item = s.items.single()
         assertNull("core never knew phone-r1: nothing to snooze there", item.syncFrom)
         assertTrue(item.create)
         assertEquals(listOf(item.key), BackupPlan.remindersToHandOver(s, t0).map { it.key })
         assertTrue(BackupPlan.snoozesToSync(s, t0).isEmpty())
+    }
+
+    @Test
+    fun `lost snooze acknowledgement reuses the original key and deadline after a restart`() {
+        val run = "repeating~$t0"
+        for (absolute in listOf(null, t0 + 12_345_678L)) {
+            val tap = SnoozeRequest.create(run, 10, absolute, now = t0)
+            val first = tap.params(t0)
+            assertEquals(absolute ?: t0 + 600_000L, tap.at)
+            assertTrue(tap.key.isNotBlank())
+            val fallback = BackupPlan.snoozeLocally(BackupState(), tap, "reminder", "Bins", null)
+            val json = dev.jarvis.app.net.WireJson
+            val restored = json.decodeFromString(BackupState.serializer(), json.encodeToString(BackupState.serializer(), fallback))
+            val later = t0 + 90_000L
+            val item = BackupPlan.snoozesToSync(restored, later).single()
+            val retry = SnoozeRequest(requireNotNull(item.syncFrom), item.dueAt, item.key).params(later)
+            for (field in listOf("id", "at", "key")) {
+                assertTrue(first.containsKey(field))
+                assertEquals(first[field], retry[field])
+            }
+            assertTrue(SnoozeRequest.create(run, 10, absolute, t0).key != tap.key)
+        }
     }
 }

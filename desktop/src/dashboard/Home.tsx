@@ -7,7 +7,7 @@ import { IconButton, Kbd, Spinner, cx } from "@/components/ui";
 import { lastExchange } from "@/lib/exchange";
 import { isTauri, native } from "@/lib/native";
 import { levels, onCoreEvent, rpc, sendingCount, setDraftText, toast, useJarvis, watchConversation } from "@/lib/store";
-import { TurnIds } from "@/lib/turnId";
+import { sendDraft } from "@/lib/sendDraft";
 import { continueTarget } from "@/lib/continue";
 import { toggleAlwaysOn, useLongPress } from "@/lib/alwayson";
 import { NAV, useNav } from "./Dashboard";
@@ -51,10 +51,7 @@ export function HomeView() {
 
   const text = useJarvis((s) => s.drafts[HOME_DRAFT]?.text ?? "");
   const setText = (v: string) => setDraftText(HOME_DRAFT, v);
-  const [sending, setSending] = useState(false);
-  const sendPending = useRef(false);
-  const turnIds = useRef(new TurnIds());
-  const draftVersion = useRef(0);
+  const sending = useJarvis((s) => !!s.drafts[HOME_DRAFT]?.delivery?.pending);
   const conversationVersion = useRef(0);
   const pttHold = useRef<number | " " | "Enter" | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -117,26 +114,12 @@ export function HomeView() {
 
 
   const send = async () => {
-    const value = text.trim();
     // While a reply is running in this exchange, core queues the message and sends it when the reply ends.
-    if (!value || sendPending.current || conn !== "connected") return;
-    const draft = draftVersion.current;
+    if (!text.trim() || sending || conn !== "connected") return;
     const selection = conversationVersion.current;
-    sendPending.current = true;
-    setSending(true);
     const updatedAt = Math.max(conv?.updatedAt ?? 0, exchange.user?.createdAt ?? 0);
-    const continueId = continueTarget(conversationId, updatedAt);
-    try {
-      const res = await rpc("chat.send", { conversationId: continueId, text: value, source: "desktop-text", clientTurnId: turnIds.current.next(value) });
-      turnIds.current.done();
-      if (conversationVersion.current === selection) setConversationId(res.conversationId);
-      if (draftVersion.current === draft) setText("");
-    } catch (e) {
-      toast({ title: "Message not sent", body: e instanceof Error ? e.message : String(e), level: "error" });
-    } finally {
-      sendPending.current = false;
-      setSending(false);
-    }
+    const res = await sendDraft(HOME_DRAFT, continueTarget(conversationId, updatedAt));
+    if (res && conversationVersion.current === selection) setConversationId(res.conversationId);
   };
 
   const stop = () => {
@@ -210,7 +193,6 @@ export function HomeView() {
   };
 
   const clearDraft = () => {
-    draftVersion.current++;
     setText("");
   };
   const clear = () => {
@@ -226,7 +208,7 @@ export function HomeView() {
       if (text) {
         e.preventDefault();
         clearDraft();
-      } else if (showExchange && !busy && !sendPending.current && !confirms.length) {
+      } else if (showExchange && !busy && !sending && !confirms.length) {
         e.preventDefault();
         clear();
       }
@@ -349,10 +331,7 @@ export function HomeView() {
             value={text}
             aria-label={`Message ${name}`}
             placeholder={placeholder}
-            onChange={(e) => {
-              draftVersion.current++;
-              setText(e.target.value);
-            }}
+            onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();

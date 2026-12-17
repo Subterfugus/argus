@@ -432,6 +432,7 @@ data class WelcomeMsg(
     val alwaysOn: Boolean? = null,
     /** ADDITIVE (1.18): the PC enforces chat.send `locked` itself (absent = an older PC that ignores it). */
     val lockedTurns: Boolean = false,
+    @kotlinx.serialization.Transient val session: ConnState.Connected? = null,
 )
 
 /** One LAN adapter of the PC that a Wake-on-LAN magic packet can wake. */
@@ -460,7 +461,12 @@ data class ToolInvokeMsg(
 
 /** Envelope for `{t:"ev", ev, data}`; `data` is decoded per event name. */
 @Serializable
-data class EventMsg(val t: String = "ev", val ev: String, val data: JsonElement? = null)
+data class EventMsg(
+    val t: String = "ev",
+    val ev: String,
+    val data: JsonElement? = null,
+    @kotlinx.serialization.Transient val session: ConnState.Connected? = null,
+)
 
 /**
  * ADDITIVE (1.14) `computer.state`: Argus using the PC's screen (computer_task). Cores from 1.15 send it to paired
@@ -793,6 +799,8 @@ object Events {
     const val MESSAGES_REMOVED = "messages.removed"
     const val MESSAGE_UPDATED = "message.updated"
     const val TIMERS_UPDATED = "timers.updated"
+    // ADDITIVE: this phone's event-automation place fences, the whole list (same shape as the RPC's answer).
+    const val AUTOMATIONS_PLACES = "automations.places"
     // ADDITIVE (1.7)
     const val LISTS_UPDATED = "lists.updated"
     // ADDITIVE (1.8): Argus's calendar or a linked one changed; carries the pending alerts.
@@ -868,6 +876,8 @@ object Methods {
     const val MONEY_PHONE = "money.phone"
     // ADDITIVE (1.9): place reminders and the parking spot.
     const val TIMERS_PLACE_FIRED = "timers.placeFired"
+    // ADDITIVE: this phone's active event-automation place fences (TimerInfo, ids "au_"); older cores: Unknown method.
+    const val AUTOMATIONS_PLACES = "automations.places"
     const val PARKING_GET = "parking.get"
     const val PARKING_SET = "parking.set"
     // ADDITIVE (alarms on the calendar): alarms/timers this phone set while the PC was away; cancelling a phone one.

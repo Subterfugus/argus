@@ -13,6 +13,7 @@
  * talk to Sam", "after this meeting") are kept the same way; core's proactive service watches for the moment
  * (src/proactive/context.ts) and reports contextFired.
  */
+import { isDeepStrictEqual } from "node:util";
 import type { ContextTrigger, PlaceTrigger, ScheduledCall, TimerInfo } from "@jarvis/protocol";
 import type { Db } from "./db.ts";
 import type { Logger } from "./util/log.ts";
@@ -379,8 +380,6 @@ export interface TimerChanges {
 export class TimerService {
   private handles = new Map<string, NodeJS.Timeout>();
   private sweeper: NodeJS.Timeout | null = null;
-  /** timers.snooze `key` → the item it made (24 h), so a phone retrying a synced snooze doesn't add a copy. */
-  private snoozeKeys = new Map<string, { id: string; at: number }>();
   /** Called after every change (create, cancel, snooze, fire) with the full pending list. */
   onChange: (pending: TimerRow[]) => void = () => {};
   /** One-offs found more than 6 h overdue: not fired, reported here (and in the next briefing) instead. */
@@ -412,6 +411,8 @@ export class TimerService {
     if (cols.length && !cols.some((c) => c.name === "cancelled_at")) this.db.run("ALTER TABLE timers ADD COLUMN cancelled_at INTEGER");
     // Each run of a repeating item that went off or was missed (a one-off's own row says that), for the calendar.
     this.db.run("CREATE TABLE IF NOT EXISTS timer_runs (timer_id TEXT NOT NULL, due_at INTEGER NOT NULL, fired_at INTEGER NOT NULL, missed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (timer_id, due_at))");
+    // An acknowledgement can be lost just before a restart. Keep the receipt with the timer change.
+    this.db.run("CREATE TABLE IF NOT EXISTS timer_snoozes (source TEXT NOT NULL, request_key TEXT NOT NULL, timer_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (source, request_key))");
   }
 
   /** A repeating item's run went off (or was missed): kept for the calendar's history. */
@@ -643,19 +644,27 @@ export class TimerService {
    *  firedRunId) comes back as a one-off copy, so the series keeps its schedule. */
   snooze(id: string, minutes: number, opts: SnoozeOpts = {}): TimerRow {
     const now = this.clock();
-    for (const [k, v] of this.snoozeKeys) if (now - v.at > 86400_000) this.snoozeKeys.delete(k);
-    const key = typeof opts.key === "string" && opts.key.length <= 100 ? opts.key : undefined;
-    const seen = key ? this.snoozeKeys.get(key) : undefined;
-    if (seen) {
-      const r = this.db.get<TimerDbRow>("SELECT * FROM timers WHERE id = ?", seen.id);
-      if (r) return fromRow(r);
-    }
+    const run = parseRunKey(id);
+    // A fired run has only one notification to snooze. Older phones sent its initial request
+    // without a key and the retry with a new key. A subsequent snooze uses the copy's own ID.
+    const key = run ? "" : typeof opts.key === "string" && opts.key.length <= 100 && opts.key ? opts.key : undefined;
     const at = opts.at === undefined || opts.at === null ? undefined : Number(opts.at);
     const m = at !== undefined && Number.isFinite(at) ? Math.ceil((at - now) / 60_000) : Math.round(Number(minutes));
     if (!Number.isFinite(m) || m < 1 || m > 1440) throw new Error("Snooze for 1 to 1440 minutes.");
     const due = at !== undefined && Number.isFinite(at) ? at : now + m * 60_000;
-    const t = this.snoozeTo(id, m, due, now);
-    if (key) this.snoozeKeys.set(key, { id: t.id, at: now });
+    let t: TimerRow;
+    if (key === undefined) t = this.snoozeTo(id, m, due, now);
+    else {
+      if (run && now - run.dueAt > SNOOZE_AFTER_FIRE_MS) throw new Error("That timer or reminder is no longer pending.");
+      this.db.run("DELETE FROM timer_snoozes WHERE created_at < ?", now - 86400_000);
+      const seen = this.db.get<TimerDbRow>("SELECT t.* FROM timer_snoozes s JOIN timers t ON t.id = s.timer_id WHERE s.source = ? AND s.request_key = ?", id, key);
+      if (seen) return fromRow(seen);
+      t = this.db.tx(() => {
+        const item = this.snoozeTo(id, m, due, now);
+        this.db.run("INSERT OR REPLACE INTO timer_snoozes(source,request_key,timer_id,created_at) VALUES(?,?,?,?)", id, key, item.id, now);
+        return item;
+      });
+    }
     this.answered(id);
     return t;
   }
@@ -669,10 +678,10 @@ export class TimerService {
   }
 
   private snoozeTo(id: string, m: number, due: number, now: number): TimerRow {
-    const run = /^(.+)~(\d+)$/.exec(id);
+    const run = parseRunKey(id);
     if (run) {
-      const r = this.db.get<TimerDbRow>("SELECT * FROM timers WHERE id = ?", run[1]);
-      if (!r || r.kind === "routine" || now - Number(run[2]) > SNOOZE_AFTER_FIRE_MS) throw new Error("That timer or reminder is no longer pending.");
+      const r = this.db.get<TimerDbRow>("SELECT * FROM timers WHERE id = ?", run.id);
+      if (!r || r.kind === "routine" || now - run.dueAt > SNOOZE_AFTER_FIRE_MS) throw new Error("That timer or reminder is no longer pending.");
       return this.create(r.kind as TimerRow["kind"], r.label, due, { conversationId: r.conversation_id ?? undefined, ...(r.kind === "reminder" ? { callAfterMin: cleanCallAfter(r.call_after_min) } : {}) });
     }
     const t = this.get(id);
@@ -787,15 +796,26 @@ export class TimerService {
       this.checkDue(at);
       if (at < now - 1000) throw new Error("That time is in the past.");
       next.dueAt = at;
-    } else if (c.repeat) next.dueAt = nextOccurrence(next.repeat!, now);
+    } else if (c.repeat) {
+      const repeat = next.repeat!;
+      // Changing just the clock preserves skipped dates, a later start and the phase of an every-N series.
+      if (t.repeat?.time && repeat.time && isDeepStrictEqual({ ...t.repeat, time: repeat.time }, repeat)) {
+        if (repeat.time !== t.repeat.time) {
+          const [hour, minute] = repeat.time.split(":").map(Number);
+          const moved = new Date(t.dueAt).setHours(hour, minute, 0, 0);
+          next.dueAt = moved > now ? moved : nextOccurrence(repeat, now, t.dueAt);
+        }
+      } else next.dueAt = nextOccurrence(repeat, now);
+    }
     // A one-off reminder has no pause control. Setting its time must also revive legacy paused one-offs.
     if (t.kind === "reminder" && !next.repeat && !next.place?.every && (c.at !== undefined || c.repeat === null || c.place)) delete next.paused;
+    if (t.kind === "timer" && t.paused && c.at !== undefined) next.remainingMs = Math.max(1000, next.dueAt - now);
     if (c.paused !== undefined) {
       if (c.paused && !next.repeat && !next.place?.every && t.kind !== "routine" && t.kind !== "timer") throw new Error("Only timers, routines and repeating reminders can be paused.");
-      if (t.kind === "timer" && c.paused && !t.paused) next.remainingMs = Math.max(1000, t.dueAt - now);
+      if (t.kind === "timer" && c.paused && !t.paused) next.remainingMs = Math.max(1000, next.dueAt - now);
       if (t.kind === "timer" && !c.paused && t.paused) {
         // Resumed: the time it had left when it was paused.
-        next.dueAt = now + (t.remainingMs ?? Math.max(1000, t.dueAt - now));
+        next.dueAt = now + (next.remainingMs ?? Math.max(1000, t.dueAt - now));
         delete next.remainingMs;
       }
       if (c.paused) next.paused = true;

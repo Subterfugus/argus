@@ -81,6 +81,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         handle.clone(),
         port_rx,
         cfg.input_device.clone(),
+        cfg.input_fallback.clone(),
         cfg.output_device.clone(),
     ));
 
@@ -170,6 +171,7 @@ pub fn run() {
             commands::hotkey_status,
             commands::list_audio_devices,
             commands::set_audio_devices,
+            commands::set_input_fallback,
             commands::audio_status,
             commands::set_level_stream,
             commands::show_overlay,

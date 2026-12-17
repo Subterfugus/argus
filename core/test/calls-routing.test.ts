@@ -49,7 +49,7 @@ const EXPECTED_TOOLS = [
   "show_timeline", "show_steps", "show_diagram", "show_quiz", "remember", "recall", "forget", "search_my_files", "study", "catch_up",
   "set_timer", "set_reminder", "set_routine", "list_timers", "cancel_timer", "update_timer", "parking", "list", "jarvis_settings", "calendar",
   "lights_preset", "lights_save_preset", "lights_list", "lights_set", "t3_list_projects", "t3_list_threads", "t3_thread_status", "t3_start_thread", "t3_send_message", "agent_wall",
-  "ask_frontier", "errand", "briefing", "briefing_feedback", "save_report", "open_report", "watch", "list_watchers", "pause_watcher", "remove_watcher", "stock_analysis", "money",
+  "ask_frontier", "errand", "briefing", "briefing_feedback", "save_report", "open_report", "watch", "list_watchers", "pause_watcher", "remove_watcher", "automation", "stock_analysis", "money",
   "read_aloud", "read_aloud_control", "fact_check", "call_and_talk", "schedule_call", "chrome", "browser", "browser_task", "computer_task", "windows_setting", "manage_files", "save_macro", "macro", "app_guide", "logins",
   "commitments", "goals", "missed_notices", "phone_set_alarm", "phone_set_timer", "phone_call", "phone_send_sms", "phone_open_app", "phone_flashlight", "phone_battery",
   "phone_notifications", "phone_messages", "phone_reply", "phone_dnd", "phone_media_control", "phone_find", "phone_find_stop", "phone_location", "phone_navigate", "phone_open_url",

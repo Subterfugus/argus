@@ -27,6 +27,8 @@ It speaks with the main PC's voice unless you give it a voice key of its own. If
 
 Everything else is the main PC's: chats, memory, reminders, email, money, and all other settings. Pages that belong to the main PC say “Kept on” with its name, and changes you make there apply on the main PC.
 
+If you pair the laptop with a different main PC, the chat list switches to that PC. Drafts from the previous pairing stay separate.
+
 That's allowed by **Let my other PCs change settings**, in the main PC's [Settings → Autonomy](settings:autonomy). With it off, the second PC can look but not change. If a laptop is lost, turn that off or remove the laptop under Devices.
 
 ## What stays on the main PC

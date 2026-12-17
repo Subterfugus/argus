@@ -38,15 +38,30 @@ export interface Draft {
   /** Changes on every text change (setDraftText), so a send can tell whether the text changed while it was in flight. */
   rev: number;
   files: PendingFile[];
+  /** Kept with the draft across composer remounts. A missing acknowledgement permits a retry with this same id. */
+  delivery?: { key: string; id: string; pending: boolean; conversationId?: string };
 }
 export const NEW_CHAT_DRAFT = "new";
 const EMPTY_DRAFT: Draft = { text: "", rev: 0, files: [] };
 
-/** Unsent text (not files) is kept in localStorage too, so closing the dashboard window doesn't lose it. */
-const DRAFTS_KEY = "jarvis.drafts";
-function loadDrafts(): Record<string, Draft> {
+/** Scope persisted draft text to the same pairing as the chat cache. Files stay in memory. */
+const SOURCE_KEY = "jarvis.chat.source";
+function chatSource(satellite?: SatelliteStatus): string {
+  if (satellite?.mode !== "satellite") return "main";
+  return "satellite:" + (satellite.mainId ?? satellite.mainName ?? satellite.host ?? "unknown");
+}
+function lastSource() {
   try {
-    const raw = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}") as Record<string, unknown>;
+    return localStorage.getItem(SOURCE_KEY) || "main";
+  } catch {
+    return "main";
+  }
+}
+const initialSource = lastSource();
+const draftsKey = (source: string) => source === "main" ? "jarvis.drafts" : "jarvis.drafts." + source;
+function loadDrafts(source: string): Record<string, Draft> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(draftsKey(source)) ?? "{}") as Record<string, unknown>;
     const out: Record<string, Draft> = {};
     for (const [k, v] of Object.entries(raw)) if (typeof v === "string" && v) out[k] = { text: v, rev: 0, files: [] };
     return out;
@@ -54,12 +69,12 @@ function loadDrafts(): Record<string, Draft> {
     return {};
   }
 }
-function saveDrafts(drafts: Record<string, Draft>) {
+function saveDrafts({ drafts, chatSource }: JarvisState) {
   const out: Record<string, string> = {};
   for (const [k, d] of Object.entries(drafts).slice(-50)) if (d.text.trim()) out[k] = d.text.slice(0, 20_000);
   try {
-    if (Object.keys(out).length) localStorage.setItem(DRAFTS_KEY, JSON.stringify(out));
-    else localStorage.removeItem(DRAFTS_KEY);
+    if (Object.keys(out).length) localStorage.setItem(draftsKey(chatSource), JSON.stringify(out));
+    else localStorage.removeItem(draftsKey(chatSource));
   } catch {
     /* storage full or blocked: drafts live for this window only */
   }
@@ -76,7 +91,7 @@ export function setDraft(key: string, fn: (d: Draft) => Draft) {
   set((s) => {
     const next = fn(s.drafts[key] ?? EMPTY_DRAFT);
     const { [key]: _, ...rest } = s.drafts;
-    return { drafts: !next.text && !next.files.length ? rest : { ...rest, [key]: next } };
+    return { drafts: !next.text && !next.files.length && !next.delivery?.pending ? rest : { ...rest, [key]: next } };
   });
 }
 
@@ -110,6 +125,8 @@ interface JarvisState {
   /** Always-on listening (1.14): this PC's voice hears every utterance without the wake word. */
   alwaysOn: boolean;
 
+  /** The PC that owns all chat state, including the open thread and drafts. */
+  chatSource: string;
   conversations: ConversationSummary[];
   conversationsLoaded: boolean;
   /** Paging: updatedAt of the oldest chat conversations.list has returned (the next page is older). */
@@ -117,6 +134,8 @@ interface JarvisState {
   /** More (older) chats exist beyond the loaded pages. */
   conversationsMore: boolean;
   messages: Record<string, ChatMessage[]>;
+  /** Only a successful conversations.get marks history loaded. A live event can create a partial list. */
+  historyLoaded: Record<string, true>;
   /** messageIds currently streaming */
   streaming: Record<string, true>;
   /** Most recent conversation with activity from any desktop source (overlay follows it). */
@@ -160,16 +179,18 @@ export const useJarvis = create<JarvisState>(() => ({
   transcript: null,
   pttDown: false,
   alwaysOn: false,
+  chatSource: initialSource,
   conversations: [],
   conversationsLoaded: false,
   conversationsCursor: null,
   conversationsMore: false,
   messages: {},
+  historyLoaded: {},
   streaming: {},
   liveConversationId: null,
   queued: {},
   newChatModel: null,
-  drafts: currentWindowKind() === "dashboard" ? loadDrafts() : {},
+  drafts: currentWindowKind() === "dashboard" ? loadDrafts(initialSource) : {},
   confirms: [],
   providers: [],
   setup: null,
@@ -340,6 +361,8 @@ function handleEvent(e: EventMsg) {
     case "messages.removed": {
       const { conversationId, messageIds } = e.data;
       const gone = new Set(messageIds);
+      const loading = loadingConversations.get(conversationId);
+      if (loading) for (const id of gone) loading.removed.add(id);
       set((s) => {
         const streaming = { ...s.streaming };
         for (const id of messageIds) delete streaming[id];
@@ -385,10 +408,12 @@ function handleEvent(e: EventMsg) {
       break;
     }
     case "conversation.updated":
+      refreshChanges?.set(e.data.id, e.data);
       set((s) => ({ conversations: upsertConversation(s.conversations, e.data) }));
       break;
     case "conversation.deleted":
-      set((s) => ({ conversations: s.conversations.filter((c) => c.id !== e.data.id) }));
+      refreshChanges?.set(e.data.id, null);
+      set((s) => ({ conversations: s.conversations.filter((c) => c.id !== e.data.id), ...forgetChats(s, [e.data.id]) }));
       break;
     case "voice.state": {
       const { state, level } = e.data;
@@ -405,7 +430,7 @@ function handleEvent(e: EventMsg) {
       set({ transcript: e.data });
       break;
     case "settings.updated":
-      set({ settings: withPending(e.data) });
+      confirmSettings(e.data);
       break;
     case "providers.updated":
       set({ providers: e.data });
@@ -423,14 +448,16 @@ function handleEvent(e: EventMsg) {
     }
     case "satellite.status": {
       const prev = get().satellite;
+      const changed = switchChatSource(e.data);
       set({ satellite: e.data });
       // Link (re)connected or the role changed: chats, memory, providers and pending confirmations now
       // come from somewhere else, so reload them.
-      if (prev?.mode !== e.data.mode || (e.data.state === "connected" && prev?.state !== "connected")) {
+      if (changed || prev?.mode !== e.data.mode || (e.data.state === "connected" && prev?.state !== "connected")) {
         resyncConversations();
         void refreshAfterConnect();
+        const generation = chatGeneration;
         void rpc("confirm.list", {})
-          .then((confirms) => set({ confirms }))
+          .then((confirms) => generation === chatGeneration && set({ confirms }))
           .catch(() => {});
         if (e.data.mode === "satellite" && e.data.state === "connected" && prev?.mode === "satellite" && currentWindowKind() === "dashboard")
           toast({ title: `Connected to ${e.data.mainName ?? "your main PC"}`, level: "success" });
@@ -490,15 +517,17 @@ function handleEvent(e: EventMsg) {
 let client: CoreClient | null = null;
 
 function onWelcome(w: WelcomeMsg) {
+  switchChatSource(w.satellite);
+  confirmedSettings = w.settings;
   set({
     coreVersion: w.coreVersion,
     desktopName: w.desktopName,
-    settings: w.settings,
+    settings: withPending(w.settings),
     voiceState: w.voiceState,
     alwaysOn: w.alwaysOn === true,
     // Authoritative after (re)connect: drops cards whose confirm resolved/expired while we were away.
     confirms: w.pendingConfirms ?? [],
-    ...(w.satellite ? { satellite: w.satellite } : {}),
+    satellite: w.satellite ?? null,
   });
   resyncConversations();
   void refreshAfterConnect();
@@ -508,8 +537,10 @@ function onWelcome(w: WelcomeMsg) {
 const watched = new Map<string, number>();
 /** Mark a conversation as on screen; after a reconnect it's fetched again. Returns the unwatch function. */
 export function watchConversation(id: string): () => void {
+  const source = get().chatSource;
   watched.set(id, (watched.get(id) ?? 0) + 1);
   return () => {
+    if (source !== get().chatSource) return;
     const n = (watched.get(id) ?? 1) - 1;
     if (n > 0) watched.set(id, n);
     else {
@@ -581,10 +612,68 @@ function trimMessages() {
   }
   set((st) => {
     const messages = { ...st.messages };
-    for (const cid of drop) delete messages[cid];
-    return { messages };
+    const historyLoaded = { ...st.historyLoaded };
+    for (const cid of drop) {
+      delete messages[cid];
+      delete historyLoaded[cid];
+    }
+    return { messages, historyLoaded };
   });
 }
+
+/** A re-pair can switch PCs without closing the local socket. Never carry a selection, draft or
+ * outstanding request across that boundary, even if the two main PCs have the same display name. */
+function switchChatSource(satellite?: SatelliteStatus): boolean {
+  const source = chatSource(satellite);
+  const prev = get();
+  if (source === prev.chatSource) return false;
+  const dashboard = currentWindowKind() === "dashboard";
+  if (dashboard) {
+    saveDrafts(prev);
+    for (const d of Object.values(prev.drafts)) for (const f of d.files) if (f.preview) URL.revokeObjectURL(f.preview);
+    try {
+      sessionStorage.removeItem("jarvis.chat.selected");
+      localStorage.setItem(SOURCE_KEY, source);
+    } catch {
+      /* storage blocked */
+    }
+  }
+  watched.clear();
+  lastTouch.clear();
+  pendingPatches.length = 0;
+  set({
+    chatSource: source, conversations: [], conversationsLoaded: false, conversationsCursor: null, conversationsMore: false,
+    messages: {}, historyLoaded: {}, streaming: {}, liveConversationId: null, queued: {}, confirms: [],
+    drafts: dashboard ? loadDrafts(source) : {}, newChatModel: null,
+    settings: confirmedSettings,
+  });
+  return true;
+}
+
+/** Evict deleted chats, including requests whose late results would otherwise add them back. */
+function forgetChats(s: JarvisState, ids: string[]): Partial<JarvisState> {
+  if (!ids.length) return {};
+  const messages = { ...s.messages };
+  const historyLoaded = { ...s.historyLoaded };
+  const streaming = { ...s.streaming };
+  const queued = { ...s.queued };
+  for (const id of ids) {
+    loadingConversations.delete(id);
+    dropped.delete(id);
+    lastTouch.delete(id);
+    for (const m of messages[id] ?? []) delete streaming[m.id];
+    delete messages[id];
+    delete historyLoaded[id];
+    delete queued[id];
+  }
+  return {
+    messages, historyLoaded, streaming, queued,
+    liveConversationId: s.liveConversationId && ids.includes(s.liveConversationId) ? null : s.liveConversationId,
+  };
+}
+
+let chatGeneration = 0;
+let refreshChanges: Map<string, ConversationSummary | null> | null = null;
 
 /**
  * After a (re)connect nothing streams from before: the core may have restarted, or its events were missed
@@ -593,6 +682,9 @@ function trimMessages() {
  * when they're opened.
  */
 function resyncConversations() {
+  chatGeneration++;
+  loadingConversations.clear();
+  loadingMore = null;
   const s = get();
   const refetch = new Set(watched.keys());
   if (s.liveConversationId) refetch.add(s.liveConversationId);
@@ -602,11 +694,15 @@ function resyncConversations() {
   // Everything else is gone from the cache as it was before: loaded again when it's opened.
   dropped.clear();
   for (const cid of lastTouch.keys()) if (!refetch.has(cid)) lastTouch.delete(cid);
-  set({ streaming: {}, messages: kept });
-  for (const cid of refetch) void loadConversation(cid).catch(() => {});
+  set({ streaming: {}, messages: kept, historyLoaded: {} });
+  for (const cid of refetch) void loadConversation(cid, true).catch(() => {});
 }
 
 async function refreshAfterConnect() {
+  const generation = chatGeneration;
+  const before = get();
+  const cached = new Set([...before.conversations.map((c) => c.id), ...Object.keys(before.messages), ...loadingConversations.keys()]);
+  refreshChanges = new Map();
   const results = await Promise.allSettled([
     rpc("setup.status", {}),
     rpc("providers.list", {}),
@@ -621,13 +717,25 @@ async function refreshAfterConnect() {
     // Pinned chats of any age (they're listed at the top even when older than the first page).
     rpc("conversations.list", { pinnedOnly: true }),
   ]);
+  if (generation !== chatGeneration) return;
   const [setup, providers, convs, devices, timers, queue, lists, call, factCheck, readAloud, pins] = results;
+  const changes = refreshChanges;
+  refreshChanges = null;
+  const page = convs.status === "fulfilled" ? firstPage(get(), convs.value) : {};
+  const complete = convs.status === "fulfilled" && convs.value.length < CONV_PAGE;
+  let conversations = page.conversations ?? get().conversations;
+  if (!complete && pins.status === "fulfilled") conversations = pins.value.reduce(upsertConversation, conversations);
+  // A list snapshot can be older than an update or deletion received while the other RPCs finished.
+  for (const [id, c] of changes) conversations = c ? upsertConversation(conversations, c) : conversations.filter((row) => row.id !== id);
   const queued: Record<string, QueuedMessage[]> = {};
   if (queue.status === "fulfilled") for (const q of queue.value) (queued[q.conversationId] ??= []).push(q);
+  const listed = new Set(conversations.map((c) => c.id));
+  const deleted = complete ? [...cached].filter((id) => !listed.has(id)) : [];
   set({
     setup: setup.status === "fulfilled" ? setup.value : get().setup,
     providers: providers.status === "fulfilled" ? providers.value : get().providers,
-    ...(convs.status === "fulfilled" ? firstPage(get(), convs.value) : {}),
+    ...page,
+    conversations,
     conversationsLoaded: true,
     devices: devices.status === "fulfilled" ? devices.value : get().devices,
     timers: timers.status === "fulfilled" ? [...timers.value].sort((a, b) => a.dueAt - b.dueAt) : get().timers,
@@ -639,8 +747,8 @@ async function refreshAfterConnect() {
     ...(call.status === "fulfilled" ? { call: call.value } : {}),
     factCheck: factCheck.status === "fulfilled" ? factCheck.value : null,
     readAloud: readAloud.status === "fulfilled" ? readAloud.value : null,
+    ...forgetChats({ ...get(), queued }, deleted),
   });
-  if (pins.status === "fulfilled" && pins.value.length) set((s) => ({ conversations: pins.value.reduce(upsertConversation, s.conversations) }));
 }
 
 function isUnknownMethod(e: unknown): boolean {
@@ -649,16 +757,17 @@ function isUnknownMethod(e: unknown): boolean {
 
 const CONV_PAGE = 100;
 
-/** The newest page after a (re)connect. Older pages already loaded stay, so an open old chat isn't dropped. */
+/** Only a full page can have older chats. A short (including empty) page is the complete list. */
 function firstPage(s: JarvisState, page: ConversationSummary[]): Partial<JarvisState> {
-  const oldest = page.length ? page[page.length - 1]!.updatedAt : Infinity;
+  if (page.length < CONV_PAGE) return { conversations: page, conversationsCursor: page.at(-1)?.updatedAt ?? null, conversationsMore: false };
+  const oldest = page[page.length - 1]!.updatedAt;
   const ids = new Set(page.map((c) => c.id));
   const older = s.conversations.filter((c) => !ids.has(c.id) && c.updatedAt < oldest);
   const keptCursor = older.length && s.conversationsCursor != null ? s.conversationsCursor : null;
   return {
     conversations: [...page, ...older],
-    conversationsCursor: keptCursor ?? (page.length ? oldest : null),
-    conversationsMore: keptCursor != null ? s.conversationsMore : page.length >= CONV_PAGE,
+    conversationsCursor: keptCursor ?? oldest,
+    conversationsMore: keptCursor != null ? s.conversationsMore : true,
   };
 }
 
@@ -667,8 +776,10 @@ let loadingMore: Promise<void> | null = null;
 export function loadMoreConversations(): Promise<void> {
   const s = get();
   if (loadingMore || !s.conversationsMore || s.conversationsCursor == null) return loadingMore ?? Promise.resolve();
+  const generation = chatGeneration;
   loadingMore = rpc("conversations.list", { limit: CONV_PAGE, before: s.conversationsCursor })
     .then((page) => {
+      if (generation !== chatGeneration || !get().conversationsMore) return;
       set((st) => {
         let list = st.conversations;
         for (const c of page) if (!list.some((x) => x.id === c.id)) list = [...list, c];
@@ -682,7 +793,7 @@ export function loadMoreConversations(): Promise<void> {
     })
     .catch(() => {})
     .finally(() => {
-      loadingMore = null;
+      if (generation === chatGeneration) loadingMore = null;
     });
   return loadingMore;
 }
@@ -718,50 +829,58 @@ export async function rpcSafe<M extends keyof RpcMethods>(
   }
 }
 
-const loadingConversations = new Map<string, Promise<RpcMethods["conversations.get"]["result"]>>();
+type HistoryLoad = { promise: Promise<RpcMethods["conversations.get"]["result"]>; removed: Set<string> };
+const loadingConversations = new Map<string, HistoryLoad>();
 /** Fetch a conversation's messages into the cache (one request at a time per conversation). */
-export function loadConversation(id: string) {
+export function loadConversation(id: string, resync = false) {
   const inFlight = loadingConversations.get(id);
-  if (inFlight) return inFlight;
+  if (inFlight) return inFlight.promise;
+  const before = new Set(get().messages[id]);
+  const replace = resync || get().historyLoaded[id];
+  const summary = get().conversations.find((c) => c.id === id);
+  const removed = new Set<string>();
   const p = rpc("conversations.get", { id })
     .then((res) => {
+      if (loadingConversations.get(id)?.promise !== p) return res;
       lastTouch.set(id, ++touchSeq);
       dropped.delete(id);
-      set((s) => ({
-        messages: { ...s.messages, [id]: withStreaming(res.messages, s.messages[id], s.streaming) },
-        conversations: upsertConversation(s.conversations, res.conversation),
-      }));
+      set((s) => {
+        // Event reducers replace message objects. Keep those added or changed during this request,
+        // including completed replies. A reconnect must discard stale pre-disconnect messages.
+        const merged = new Map(res.messages.filter((m) => !removed.has(m.id)).map((m) => [m.id, m]));
+        for (const m of s.messages[id] ?? []) {
+          const stored = merged.get(m.id);
+          if (s.streaming[m.id]) {
+            if (!stored || m.text.length >= stored.text.length) merged.set(m.id, m);
+          } else if (!before.has(m) || (!replace && !stored)) merged.set(m.id, m);
+        }
+        const messages = [...merged.values()].sort((a, b) => a.createdAt - b.createdAt);
+        return {
+          messages: { ...s.messages, [id]: messages },
+          historyLoaded: { ...s.historyLoaded, [id]: true },
+          conversations: s.conversations.find((c) => c.id === id) === summary ? upsertConversation(s.conversations, res.conversation) : s.conversations,
+        };
+      });
       return res;
     })
     .finally(() => {
+      if (loadingConversations.get(id)?.promise !== p) return;
       loadingConversations.delete(id);
       scheduleTrim();
     });
-  loadingConversations.set(id, p);
+  loadingConversations.set(id, { promise: p, removed });
   return p;
 }
 
-/**
- * A loaded chat with the replies still streaming here laid over it: deltas that arrived while the request was out
- * are already in the local copy but may not be in the core's answer.
- */
-function withStreaming(loaded: ChatMessage[], local: ChatMessage[] | undefined, streaming: Record<string, boolean>): ChatMessage[] {
-  let out = loaded;
-  for (const m of local ?? []) {
-    if (!streaming[m.id]) continue;
-    const there = out.find((x) => x.id === m.id);
-    if (!there || m.text.length > there.text.length) out = upsertMessage(out, there ? { ...there, text: m.text, toolCalls: there.toolCalls?.length ? there.toolCalls : m.toolCalls } : m);
-  }
-  return out;
-}
-
 /** settings.set calls not answered yet, oldest first. */
-const pendingPatches: { seq: number; patch: DeepPartial<Settings> }[] = [];
-let patchSeq = 0;
-/** The newest patch whose reply has been applied (an older reply arriving later is ignored). */
-let appliedSeq = 0;
-/** Per setting (dotted path): the newest patch that wrote it. */
-const writtenBy = new Map<string, number>();
+const pendingPatches: { patch: DeepPartial<Settings> }[] = [];
+/** A welcome, a broadcast or a successful settings.set. Never includes an optimistic value. */
+let confirmedSettings: Settings | null = null;
+
+function confirmSettings(settings: Settings) {
+  confirmedSettings = settings;
+  set({ settings: withPending(settings) });
+}
 
 /** Settings from core with the patches still in flight laid over them, so a control doesn't snap back. */
 function withPending(base: Settings): Settings {
@@ -769,63 +888,64 @@ function withPending(base: Settings): Settings {
 }
 
 export async function patchSettings(patch: DeepPartial<Settings>, opts?: { onError?: (message: string) => void }) {
-  const seq = ++patchSeq;
-  const paths = leafPaths(patch);
-  for (const path of paths) writtenBy.set(path, seq);
-  // optimistic merge so controls feel instant
-  const before = get().settings;
-  if (before) set({ settings: deepMerge(before, patch) });
-  pendingPatches.push({ seq, patch });
-  const settle = () => {
-    const i = pendingPatches.findIndex((p) => p.seq === seq);
-    if (i >= 0) pendingPatches.splice(i, 1);
+  confirmedSettings ??= get().settings;
+  const base = confirmedSettings;
+  const edit = { patch };
+  pendingPatches.push(edit);
+  if (confirmedSettings) set({ settings: withPending(confirmedSettings) });
+  const settle = (next?: Settings) => {
+    const i = pendingPatches.indexOf(edit);
+    if (i < 0) return; // The active main PC changed.
+    pendingPatches.splice(i, 1);
+    if (next) {
+      // If another save or broadcast intervened, its unrelated values are newer than this response's
+      // snapshot. Accept just this edit's fields, including any normalization done by core.
+      confirmedSettings = !confirmedSettings || confirmedSettings === base
+        ? next
+        : deepMerge(confirmedSettings, savedFields(edit.patch, next));
+      // Older edits to the same controls can no longer supersede the successful save.
+      for (const p of pendingPatches.slice(0, i)) p.patch = withoutSaved(p.patch, patch);
+    }
+    if (confirmedSettings) set({ settings: withPending(confirmedSettings) });
   };
   try {
     const next = await rpc("settings.set", { patch });
-    settle();
-    if (seq > appliedSeq) {
-      appliedSeq = seq;
-      set({ settings: withPending(next) });
-    }
+    settle(next);
     return next;
   } catch (e) {
     settle();
-    // Undo only this patch's own settings, and only those no newer patch has changed since.
-    const cur = get().settings;
-    if (cur && before) {
-      let restored = cur;
-      for (const path of paths) if (writtenBy.get(path) === seq) restored = setPath(restored, path, getPath(before, path));
-      set({ settings: restored });
-    }
     const message = e instanceof Error ? e.message : String(e);
     if (opts?.onError) opts.onError(message);
     else toast({ title: "Couldn't save that setting", body: message, level: "error" });
     return null;
-  } finally {
-    for (const path of paths) if (writtenBy.get(path) === seq) writtenBy.delete(path);
   }
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** Dotted paths of the values a patch sets (arrays count as one value). */
-function leafPaths(patch: unknown, prefix = ""): string[] {
-  if (!isPlainObject(patch)) return [prefix];
-  const out: string[] = [];
-  for (const [k, v] of Object.entries(patch)) out.push(...(isPlainObject(v) ? leafPaths(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
-  return out;
+function withoutSaved(patch: Record<string, unknown>, saved: Record<string, unknown>) {
+  const rest = { ...patch };
+  for (const [k, v] of Object.entries(saved)) {
+    const old = rest[k];
+    if (isPlainObject(old) && isPlainObject(v)) {
+      const nested = withoutSaved(old, v);
+      if (Object.keys(nested).length) {
+        rest[k] = nested;
+        continue;
+      }
+    }
+    delete rest[k];
+  }
+  return rest;
 }
 
-function getPath(obj: unknown, path: string): unknown {
-  let cur = obj;
-  for (const k of path.split(".")) cur = isPlainObject(cur) ? cur[k] : undefined;
-  return cur;
-}
-
-function setPath<T>(obj: T, path: string, value: unknown): T {
-  const [k, ...rest] = path.split(".");
-  const base: Record<string, unknown> = isPlainObject(obj) ? obj : {};
-  return { ...base, [k!]: rest.length ? setPath(base[k!], rest.join("."), value) : value } as T;
+function savedFields(patch: Record<string, unknown>, next: object): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    const saved = (next as Record<string, unknown>)[k];
+    values[k] = isPlainObject(v) && isPlainObject(saved) ? savedFields(v, saved) : saved;
+  }
+  return values;
 }
 
 function deepMerge<T>(base: T, patch: DeepPartial<T>): T {
@@ -848,9 +968,9 @@ export function startJarvis() {
     useJarvis.subscribe((st, prev) => {
       if (st.drafts === prev.drafts) return;
       if (t) clearTimeout(t);
-      t = setTimeout(() => saveDrafts(useJarvis.getState().drafts), 400);
+      t = setTimeout(() => saveDrafts(get()), 400);
     });
-    window.addEventListener("pagehide", () => saveDrafts(useJarvis.getState().drafts));
+    window.addEventListener("pagehide", () => saveDrafts(get()));
   }
   client = new CoreClient(kind, {
     onState: (conn, connDetail) => set((s) => ({ conn, connDetail, connLostAt: conn === "connected" ? null : (s.connLostAt ?? Date.now()) })),

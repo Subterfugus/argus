@@ -397,6 +397,7 @@ export class Satellite {
       mode: "satellite",
       state: this.linkState,
       mainName: c.mainName,
+      mainId: `${c.fp}:${c.pairedAt}`,
       ...(this.host ? { host: this.host } : {}),
       ...(this.detail ? { detail: this.detail } : {}),
       ...(this.connectedAt ? { connectedAt: this.connectedAt } : {}),

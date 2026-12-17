@@ -9,7 +9,7 @@ import { BackupService } from "../src/backup.ts";
 import { TimerService } from "../src/timers.ts";
 import { RoutineStore } from "../src/routines.ts";
 import { resolveTurnModel } from "../src/model-choice.ts";
-import type { TurnInput, TurnOutput } from "../src/providers/types.ts";
+import { historyTranscript, type TurnInput, type TurnOutput } from "../src/providers/types.ts";
 
 function stub<T = never>(o: object): T {
   return new Proxy(o, { get: (t, k) => (k in t ? (t as Record<PropertyKey, unknown>)[k] : () => undefined) }) as T;
@@ -67,6 +67,7 @@ function engine(db = new Db(":memory:")) {
   });
   return {
     db,
+    deps: d,
     settings,
     turns,
     events,
@@ -331,23 +332,35 @@ test("#6: releasing a held message: only a device's own from an untrusted device
   a.db.close();
 });
 
-test("#7: a promise waits for its own reply and stays open if removed, stopped or failed", async () => {
+async function routineCore(e: ReturnType<typeof engine>) {
   const { Core } = await import("../src/core.ts");
+  const routines = new RoutineStore(e.db);
+  const statuses: string[][] = [];
+  const notices: string[] = [];
+  const core = {
+    chat: e.chat, routines, timers: { get: () => undefined }, log: stub({}), settings: e.deps.settings,
+    proactive: { commitments: { setStatus: (...args: string[]) => statuses.push(args) } },
+    notify: (v: { body: string }) => notices.push(v.body),
+    showOverlay: () => {},
+  };
+  e.deps.onRoutineReply = (run, reply) => (Core.prototype as any).finishRoutine.call(core, run, reply);
+  return {
+    statuses, notices, routines,
+    async run(conversationId: string, speak = false) {
+      routines.setChat("tm1", conversationId);
+      routines.setPromise("tm1", "commit1");
+      await (Core.prototype as any).runRoutine.call(core, { id: "tm1", label: "Delivery", prompt: "Check the delivery" }, false, speak, false);
+    },
+  };
+}
+
+test("#7: a promise waits for its own reply and stays open if removed, stopped or failed", async () => {
   for (const outcome of ["answered", "removed", "stopped", "stopped after words", "failed", "deleted"]) {
     const e = engine();
     const { conversationId } = e.chat.send({ text: "lunch" }, null);
     const first = await e.turn(1);
-    const routines = new RoutineStore(e.db);
-    routines.setChat("tm1", conversationId);
-    routines.setPromise("tm1", "commit1");
-    const statuses: string[][] = [];
-    const notices: string[] = [];
-    const core = {
-      chat: e.chat, routines, timers: { get: () => true }, log: stub({}),
-      proactive: { commitments: { setStatus: (...args: string[]) => statuses.push(args) } },
-      notify: (v: { body: string }) => notices.push(v.body),
-    };
-    const done = (Core.prototype as any).runRoutine.call(core, { id: "tm1", label: "Delivery", prompt: "Check the delivery" }, false, false, false);
+    const { statuses, notices, run } = await routineCore(e);
+    await run(conversationId);
     const queued = e.chat.queued(conversationId)[0];
     assert.ok(queued);
     if (outcome === "removed") e.chat.removeQueued(conversationId, queued.id);
@@ -367,11 +380,45 @@ test("#7: a promise waits for its own reply and stays open if removed, stopped o
       else if (outcome === "deleted") e.chat.delete(conversationId);
       else second.resolve({ text: "Arrives Thursday." });
     }
-    await done; // settles in every case (replyDone never waits on a reply that can't come)
+    await e.chat.turnDone(conversationId);
     assert.deepEqual(statuses, outcome === "answered" ? [["commit1", "done"]] : [], outcome);
     assert.equal(notices.length, outcome === "answered" || outcome === "failed" ? 1 : 0, outcome);
     if (outcome === "answered") assert.deepEqual(notices, ["Arrives Thursday."]);
     e.db.close();
+  }
+});
+
+test("a queued promise survives a restart with speech on or off and completes and notifies exactly once", async () => {
+  for (const speak of [true, false]) {
+    const a = engine();
+    const { conversationId } = a.chat.send({ text: "lunch" }, null);
+    await a.turn(1);
+    const original = await routineCore(a);
+    await original.run(conversationId, speak);
+    assert.equal(original.routines.promise("tm1"), undefined, "the one-off timer was pruned");
+    a.chat.cancelAll(true);
+    await a.chat.turnDone(conversationId);
+    assert.deepEqual(original.statuses, []);
+    assert.deepEqual(original.notices, []);
+
+    const b = engine(a.db);
+    const resumed = await routineCore(b);
+    b.chat.prepareQueued();
+    assert.deepEqual(b.chat.resumeQueued(), { resumed: 1, dropped: 0 });
+    assert.deepEqual(b.chat.resumeQueued(), { resumed: 0, dropped: 0 });
+    const job = await b.turn(1);
+    assert.equal(job.input.user.text, "Check the delivery");
+    assert.equal(job.input.voice, false, "resumed jobs answer in writing");
+    assert.deepEqual(resumed.statuses, []);
+    assert.deepEqual(resumed.notices, []);
+    job.resolve({ text: "Arrives Thursday." });
+    await b.chat.turnDone(conversationId);
+    assert.deepEqual(resumed.statuses, [["commit1", "done"]]);
+    assert.deepEqual(resumed.notices, ["Arrives Thursday."]);
+    assert.equal(b.turns.length, 1);
+    assert.deepEqual(b.userTexts(conversationId), ["lunch", "Check the delivery"]);
+    assert.deepEqual(engine(a.db).chat.resumeQueued(), { resumed: 0, dropped: 0 });
+    a.db.close();
   }
 });
 
@@ -528,6 +575,97 @@ test("a chat nobody picked a model for follows the default, live; a picked one k
   t3.resolve();
   t4.resolve();
   e.chat.cancelAll();
+});
+
+test("editing follows a changed default unless the chat is pinned, and always drops the old session", async () => {
+  for (const provider of ["claude", "codex"] as const) {
+    for (const pinned of [false, true]) {
+      const e = engine();
+      e.settings.provider = provider;
+      e.settings.model = DEFAULTS[provider];
+      const { conversationId, userMessageId } = e.chat.send({ text: "first", ...(pinned ? { provider } : {}) }, null);
+      (await e.turn(1)).resolve({ session: { id: "old" } });
+      await e.chat.turnDone(conversationId);
+      e.settings.provider = "local";
+      e.settings.model = "jarvis";
+      const expected = pinned ? provider : "local";
+      assert.equal(e.chat.summary(conversationId)!.provider, expected);
+      e.chat.edit({ conversationId, messageId: userMessageId, text: "replacement" }, null);
+      const edit = await e.turn(2);
+      assert.equal(edit.input.model, DEFAULTS[expected]);
+      assert.equal(edit.input.session, undefined);
+      assert.deepEqual(edit.input.history, []);
+      assert.ok(e.closed.includes(`${provider}:${conversationId}`));
+      edit.resolve();
+      const reply = await e.chat.turnDone(conversationId);
+      assert.equal(reply?.provider, expected);
+      assert.equal(e.chat.summary(conversationId)!.pinned, pinned);
+      e.db.close();
+    }
+  }
+});
+
+test("an edit or retry with a missing local model leaves every message and the old session intact", async () => {
+  const e = engine();
+  const { conversationId, userMessageId } = e.chat.send({ text: "first" }, null);
+  (await e.turn(1)).resolve({ session: { id: "old" } });
+  await e.chat.turnDone(conversationId);
+  e.chat.send({ conversationId, text: "later" }, null);
+  (await e.turn(2)).resolve();
+  await e.chat.turnDone(conversationId);
+  const snapshot = () => ({
+    messages: e.chat.get(conversationId).messages,
+    conversation: e.db.get("SELECT provider, model, session_json FROM conversations WHERE id = ?", conversationId),
+  });
+  const before = snapshot();
+  e.settings.provider = "local";
+  e.settings.model = "jarvis";
+  e.deps.localModelMissing = () => true;
+  const edit = () => e.chat.edit({ conversationId, messageId: userMessageId, text: "replacement" }, null);
+  assert.throws(edit, /isn't installed/);
+  assert.throws(() => e.chat.retry({ conversationId }, null), /isn't installed/);
+  e.deps.defaultModel = () => "";
+  assert.throws(edit, /No model selected/);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(e.turns.length, 2);
+  assert.deepEqual(e.closed, []);
+  e.db.close();
+});
+
+test("Codex sees an intervening browser answer once, even after restarting the chat engine", async () => {
+  const a = engine();
+  a.deps.agentTurn = async (_text, _current, browser) => browser ? { provider: "claude", model: DEFAULTS.claude } : null;
+  a.deps.browserAskContext = () => ({ text: "transient page context", outside: "page" });
+  const { conversationId } = a.chat.send({ provider: "codex", text: "starting question" }, null);
+  (await a.turn(1)).resolve({ session: { codexThreadId: "first" } });
+  await a.chat.turnDone(conversationId);
+  a.chat.send({ conversationId, text: "read the page" }, null, { browserAsk: true });
+  const browser = await a.turn(2);
+  assert.equal(browser.input.model, DEFAULTS.claude);
+  assert.equal(browser.input.session, undefined);
+  assert.match(browser.input.context, /transient page context/);
+  browser.resolve({ text: "A report about metal prices. The key figure is 465 dollars for cobalt.", session: { claudeSessionId: "page" } });
+  await a.chat.turnDone(conversationId);
+  assert.ok(a.closed.includes(`codex:${conversationId}`));
+
+  const b = engine(a.db);
+  const visible = (input: TurnInput) => (input.session?.codexThreadId ? "" : historyTranscript(input.history)) + input.context + input.user.text;
+  b.chat.send({ conversationId, text: "what was the main point?" }, null);
+  const next = await b.turn(1);
+  assert.equal(next.input.model, DEFAULTS.codex);
+  assert.equal(next.input.session, undefined);
+  assert.equal(visible(next.input).match(/read the page/g)?.length, 1);
+  assert.equal(visible(next.input).match(/465 dollars for cobalt/g)?.length, 1);
+  assert.doesNotMatch(visible(next.input), /transient page context/);
+  next.resolve({ text: "Metal prices.", session: { codexThreadId: "second" } });
+  await b.chat.turnDone(conversationId);
+  b.chat.send({ conversationId, text: "thanks" }, null);
+  const last = await b.turn(2);
+  assert.equal(last.input.session?.codexThreadId, "second");
+  assert.doesNotMatch(visible(last.input), /read the page|465 dollars for cobalt/);
+  last.resolve();
+  await b.chat.turnDone(conversationId);
+  b.db.close();
 });
 
 test("routines, the briefing and voice turns don't pin their chat", async () => {

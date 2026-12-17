@@ -18,6 +18,7 @@ import {
 } from "@jarvis/protocol";
 import { Button, Modal, Segmented, Select, Slider, Switch, TextArea, TextInput, cx } from "@/components/ui";
 import { native } from "@/lib/native";
+import { isCallCable } from "@/lib/microphone";
 import { patchSettings, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { setAlwaysOn } from "@/lib/alwayson";
 import { Group, Row } from "./Settings";
@@ -430,6 +431,7 @@ function AlwaysListeningGroup() {
 
 export function VoiceSection() {
   const s = useJarvis((x) => x.settings!);
+  const onCable = useJarvis((x) => isCallCable(x.audio?.inputDevice));
   const v = s.voice;
   const name = wakeWordName(s.persona.name || "Argus");
   const nameHint = wakeNameHint(s.persona.name || "Argus");
@@ -439,7 +441,9 @@ export function VoiceSection() {
   return (
     <>
       <Group>
-        <Row label="Voice" hint="Listen for the wake word and accept push-to-talk.">
+        <Row label="Voice" hint={onCable && v.enabled
+          ? <span className="row__hint-warn">The call cable can’t hear you. Choose a mic in Microphone &amp; speakers.</span>
+          : "Listen for the wake word and accept push-to-talk."}>
           <Switch checked={v.enabled} onChange={(enabled) => void patchSettings({ voice: { enabled } })} label="Voice" />
         </Row>
         <Row

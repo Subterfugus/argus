@@ -21,6 +21,7 @@ import dev.jarvis.app.net.NotifyEvent
 import dev.jarvis.app.graph
 import dev.jarvis.app.net.isConnected
 import dev.jarvis.app.reminders.Backups
+import dev.jarvis.app.reminders.SnoozeRequest
 import dev.jarvis.app.tools.Finder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -335,11 +336,13 @@ class TimerActionReceiver : BroadcastReceiver() {
             return
         }
         if (intent.action != ACTION_SNOOZE || timerId.isNullOrBlank()) return // Done: it already fired; just clear it.
+        val now = System.currentTimeMillis()
         val choice = SnoozeChoices.resolve(
             intent.getIntExtra(EXTRA_MINUTES, 10),
             intent.getLongExtra(EXTRA_AT, 0L),
-            System.currentTimeMillis(),
+            now,
         )
+        val request = SnoozeRequest.create(timerId, choice.minutes, choice.at, now)
         val pending = goAsync()
         val g = context.graph
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -351,17 +354,16 @@ class TimerActionReceiver : BroadcastReceiver() {
                 val connected = !offline && withTimeoutOrNull(8_000) { g.client.state.first { it.isConnected } } != null
                 // Tell the PC what this phone showed first, so it snoozes the run it knows went off.
                 if (connected) runCatching { Backups.sync(context, g) }
-                val err = if (connected) runCatching { g.store.snoozeTimer(timerId, choice.minutes, choice.at) }.exceptionOrNull() else NotConnectedException()
+                val err = if (connected) runCatching { g.store.snoozeTimer(request) }.exceptionOrNull() else NotConnectedException()
                 if (err != null) {
-                    // Never reached the PC: snooze on the phone. Core refused (e.g. it went off over 12 h ago): say so.
+                    // No answer, possibly lost: keep this exact snooze on the phone. Core refused (e.g. it went off over 12 h ago): say so.
                     val unreachable = err is NotConnectedException || err is TimeoutCancellationException || err is ConnectionLostException
                     if (unreachable) {
                         Backups.snoozeLocally(
-                            context, timerId,
+                            context, request,
                             title = intent.getStringExtra(EXTRA_TITLE) ?: "Reminder",
                             body = intent.getStringExtra(EXTRA_BODY) ?: "",
                             conversationId = intent.getStringExtra(EXTRA_CONVERSATION_ID),
-                            minutes = choice.minutes,
                         )
                     } else {
                         Notifications.postAlert(context, "Couldn't snooze", "It can't be snoozed any more. Ask Argus to remind you again.")

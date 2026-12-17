@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlarmClock,
   Bell,
-  CircleAlert,
-  CircleCheck,
-  CircleSlash,
   MapPin,
   Pause,
   Pencil,
@@ -12,20 +9,20 @@ import {
   Play,
   Plus,
   Repeat2,
-  Smartphone,
-  Undo2,
+  Search,
   X,
 } from "lucide-react";
-import type { ActivityItem, Repeat, TimerInfo } from "@jarvis/protocol";
-import { Button, Empty, IconButton, Segmented, Select, Skeleton, cx } from "@/components/ui";
-import { relativeTime } from "@/lib/format";
-import { onCoreEvent, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
+import type { Repeat, TimerInfo } from "@jarvis/protocol";
+import { Button, IconButton, Segmented, Select, Skeleton, cx } from "@/components/ui";
+import { ActivityHistory } from "./ActivityHistoryView";
+import "@/styles/activity.css";
+import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { cancelTimer, momentText, skipTimer, timerTitle, untimed } from "@/lib/timers";
-import { useNav } from "./Dashboard";
 import { ListsSection } from "./Lists";
 import { ErrandsSection } from "./Errands";
 import { WatchersSection } from "./Watchers";
 import { CommitmentsSection, GoalsSection } from "./Goals";
+import { AutomationsSection } from "./Automations";
 import { untilText } from "@/lib/timers";
 
 function useTick(ms: number) {
@@ -71,33 +68,59 @@ function fmtTime(hhmm: string) {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+const tabs = ["History", "Reminders", "Lists", "Errands", "Watchers", "Goals", "Automations"] as const;
+type ActivityTab = (typeof tabs)[number];
+
 export function ActivityView() {
-  const name = useJarvis((s) => s.settings?.persona.name || "Argus");
   const conn = useJarvis((s) => s.conn);
+  const satellite = useJarvis((s) => s.satellite?.mode === "satellite");
+  const [selected, setSelected] = useState<ActivityTab>(newReminderAsked ? "Reminders" : "History");
+  const tab = satellite && selected === "Automations" ? "History" : selected;
+  const [creating, setCreating] = useState(newReminderAsked);
+  const [query, setQuery] = useState("");
+  const loadingSlowly = useLongWait();
+  useEffect(() => {
+    const show = () => {
+      newReminderAsked = false;
+      setCreating(true);
+      setSelected("Reminders");
+    };
+    if (newReminderAsked) show();
+    window.addEventListener("jarvis:new-reminder", show);
+    return () => window.removeEventListener("jarvis:new-reminder", show);
+  }, []);
   return (
-    <div className="page page--wide activity">
-      <header className="page__head">
-        <div>
-          <h1 className="view-title">Activity</h1>
-          <p className="page__sub">What's coming up, and what {name} has done for you.</p>
-        </div>
-        <div className="page__actions">
-          <Button variant="primary" icon={<Plus size={15} />} disabled={conn !== "connected"} onClick={requestNewReminder}>
-            New reminder
-          </Button>
-        </div>
+    <div className="activity">
+      <header className="activity__top">
+        <h1 className="view-title">Activity</h1>
+        {tab === "History" && (
+          <label className="activity__search">
+            <Search size={15} />
+            <input type="search" aria-label="Search history" placeholder="Search history" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        )}
+        <Button variant="primary" icon={<Plus size={15} />} disabled={conn !== "connected"} onClick={requestNewReminder}>
+          New reminder
+        </Button>
       </header>
-      <div className="activity__grid">
-        <div className="activity__col">
-          <UpcomingSection />
-          <ListsSection />
-          <CommitmentsSection />
-          <ErrandsSection />
-          <WatchersSection />
-          <GoalsSection />
-        </div>
-        <LogSection />
+      <nav className="activity__nav" aria-label="Activity sections">
+        {tabs.map((t) => satellite && t === "Automations" ? null : (
+          <button key={t} aria-current={t === tab ? "page" : undefined} onClick={() => setSelected(t)}>{t}</button>
+        ))}
+      </nav>
+      {/* Keep edits and scroll positions when switching sections. */}
+      <div className="activity__pane" hidden={tab !== "History"}>
+        <ActivityHistory active={tab === "History"} query={query} clear={() => setQuery("")} waiting={loadingSlowly} />
       </div>
+      <div className="activity__pane" hidden={tab !== "Reminders"}>
+        <UpcomingSection creating={creating} close={() => setCreating(false)} />
+        <CommitmentsSection />
+      </div>
+      <div className="activity__pane" hidden={tab !== "Lists"}><ListsSection /></div>
+      <div className="activity__pane" hidden={tab !== "Errands"}><ErrandsSection /></div>
+      <div className="activity__pane" hidden={tab !== "Watchers"}><WatchersSection /></div>
+      <div className="activity__pane" hidden={tab !== "Goals"}><GoalsSection /></div>
+      {!satellite && <div className="activity__pane" hidden={tab !== "Automations"}><AutomationsSection /></div>}
     </div>
   );
 }
@@ -129,7 +152,7 @@ function useLongWait(): boolean {
   return long;
 }
 
-function UpcomingSection() {
+function UpcomingSection({ creating, close }: { creating: boolean; close: () => void }) {
   const all = useJarvis((s) => s.timers);
   const loaded = useJarvis((s) => s.conversationsLoaded);
   const name = useJarvis((s) => s.settings?.persona.name || "Argus");
@@ -137,25 +160,12 @@ function UpcomingSection() {
   // Place reminders have no time (dueAt 0): after the timed ones, not first.
   const timers = useMemo(() => [...all.filter((t) => !untimed(t)), ...all.filter(untimed)], [all]);
   const now = useTick(20_000);
-  const [creating, setCreating] = useState(() => {
-    const asked = newReminderAsked;
-    newReminderAsked = false;
-    return asked;
-  });
-  useEffect(() => {
-    const onAsk = () => {
-      newReminderAsked = false;
-      setCreating(true);
-    };
-    window.addEventListener("jarvis:new-reminder", onAsk);
-    return () => window.removeEventListener("jarvis:new-reminder", onAsk);
-  }, []);
   return (
     <section className="act-card" aria-labelledby="act-upcoming">
       <header className="act-card__head">
         <h2 id="act-upcoming">Coming up</h2>
       </header>
-      {creating && <TimerForm onDone={() => setCreating(false)} />}
+      {creating && <TimerForm onDone={close} />}
       {timers.length === 0 && !creating && !loaded ? (
         // Not heard from core yet (starting, or offline): "Nothing set" would be a guess.
         waiting ? (
@@ -164,7 +174,7 @@ function UpcomingSection() {
           <Skeleton lines={4} />
         )
       ) : timers.length === 0 && !creating ? (
-        <p className="act-card__empty">Nothing set. Ask “remind me at 6 to call the dentist”, or “every weekday at 7:30, brief me”.</p>
+        <p className="act-card__empty">No upcoming reminders.</p>
       ) : (
         <ul className="act-list" role="list">
           {timers.map((t) => (
@@ -387,172 +397,5 @@ function TimerForm({ edit, onDone }: { edit?: TimerInfo; onDone: () => void }) {
         </Button>
       </div>
     </form>
-  );
-}
-
-// ───────────────────────── Log ─────────────────────────
-
-type LogFilter = "all" | "changes" | "phone" | "problems";
-
-function LogSection() {
-  const conn = useJarvis((s) => s.conn);
-  const devices = useJarvis((s) => s.devices);
-  const name = useJarvis((s) => s.settings?.persona.name || "Argus");
-  const openChat = useNav((s) => s.openChat);
-  const [items, setItems] = useState<ActivityItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<LogFilter>("all");
-  const [more, setMore] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const now = useTick(60_000);
-  const waiting = useLongWait();
-
-  const load = useCallback(async () => {
-    try {
-      const r = await rpc("activity.list", { limit: 60 });
-      setItems(r);
-      setMore(r.length >= 60);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, []);
-  useEffect(() => {
-    if (conn === "connected") void load();
-  }, [conn, load]);
-  useEffect(
-    () =>
-      onCoreEvent((e) => {
-        if (e.ev !== "activity.added") return;
-        const a = e.data;
-        setItems((cur) => (cur ? (cur.some((x) => x.id === a.id) ? cur.map((x) => (x.id === a.id ? a : x)) : [a, ...cur]) : cur));
-      }),
-    [],
-  );
-
-  const matches = (a: ActivityItem) =>
-    filter === "all" ? true : filter === "phone" ? !!a.device || a.tool.startsWith("phone_") : filter === "problems" ? a.status === "error" || a.status === "denied" : a.risk !== "safe";
-
-  /** Older pages, until one has something the current filter shows (at most 10 pages a press) or the log ends. */
-  const loadMore = async () => {
-    let last = items?.[items.length - 1];
-    if (!last || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      for (let page = 0; page < 10 && last; page++) {
-        const r: ActivityItem[] = await rpc("activity.list", { limit: 60, before: last.at });
-        setItems((cur) => [...(cur ?? []), ...r.filter((x) => !(cur ?? []).some((c) => c.id === x.id))]);
-        setMore(r.length >= 60);
-        if (r.length < 60 || r.some(matches)) break;
-        last = r[r.length - 1];
-      }
-    } catch (e) {
-      toast({ title: "Couldn't load more", body: e instanceof Error ? e.message : String(e), level: "error" });
-    } finally {
-      setLoadingMore(false);
-    }
-  };
-
-  const shown = (items ?? []).filter(matches);
-  const older = more && (
-    <div className="log__more">
-      <Button size="sm" variant="secondary" loading={loadingMore} onClick={() => void loadMore()}>
-        Show older
-      </Button>
-    </div>
-  );
-  const deviceName = (id?: string) => (id ? devices.find((d) => d.id === id)?.name ?? id : null);
-
-  return (
-    <section className="act-card act-card--log" aria-labelledby="act-log">
-      <header className="act-card__head">
-        <h2 id="act-log">What {name} did</h2>
-        <Segmented
-          size="sm"
-          label="Filter"
-          value={filter}
-          options={[
-            { value: "all", label: "All" },
-            { value: "changes", label: "Changes" },
-            { value: "phone", label: "Phone" },
-            { value: "problems", label: "Problems" },
-          ]}
-          onChange={setFilter}
-        />
-      </header>
-      {error ? (
-        <Empty title="Activity didn't load" body={error} action={<Button onClick={() => void load()}>Try again</Button>} />
-      ) : items == null ? (
-        waiting ? (
-          <Empty className="act-empty" title={`Waiting for ${name}`} body={`What ${name} did for you shows here once it's running.`} />
-        ) : (
-          <Skeleton lines={6} />
-        )
-      ) : !shown.length ? (
-        <>
-          <Empty
-            className="act-empty"
-            title={filter === "all" ? "Nothing yet" : "Nothing here"}
-            body={filter === "all" ? `When ${name} opens apps, writes files, sends texts or runs commands for you, it's listed here, with undo where it can.` : more ? "Nothing in the latest entries. Older ones may have some." : "Try another filter."}
-          />
-          {items.length > 0 && older}
-        </>
-      ) : (
-        <>
-          <ol className="log" role="list">
-            {shown.map((a) => (
-              <LogRow key={a.id} a={a} now={now} device={deviceName(a.device)} onOpen={a.conversationId ? () => openChat(a.conversationId!) : undefined} />
-            ))}
-          </ol>
-          {older}
-        </>
-      )}
-    </section>
-  );
-}
-
-function LogRow({ a, now, device, onOpen }: { a: ActivityItem; now: number; device: string | null; onOpen?: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const undo = async () => {
-    setBusy(true);
-    const r = await rpcSafe("activity.undo", { id: a.id }, "Couldn't undo that");
-    setBusy(false);
-    if (r) toast({ title: "Undone", body: a.label, level: "success" }, 2500);
-  };
-  const StatusIcon = a.status === "error" ? CircleAlert : a.status === "denied" ? CircleSlash : a.status === "undone" ? Undo2 : CircleCheck;
-  return (
-    <li className={cx("log__row", `is-${a.status}`, `risk-${a.risk}`)}>
-      <span className="log__dot" aria-hidden="true">
-        <StatusIcon size={14} strokeWidth={1.9} />
-      </span>
-      <div className="log__main">
-        <div className="log__label selectable">{a.label}</div>
-        <div className="log__meta">
-          <span className="num" title={new Date(a.at).toLocaleString()}>
-            {now - a.at < 60_000 ? "Just now" : relativeTime(a.at)}
-          </span>
-          {device && (
-            <span className="log__device">
-              <Smartphone size={11} /> {device}
-            </span>
-          )}
-          {a.status === "denied" && <span>You said no</span>}
-          {a.status === "undone" && <span>Undone</span>}
-          {a.detail && <span className="log__detail selectable">{a.detail}</span>}
-        </div>
-      </div>
-      <div className="log__actions">
-        {onOpen && (
-          <Button size="sm" variant="secondary" onClick={onOpen}>
-            Open chat
-          </Button>
-        )}
-        {a.undoable && a.status === "done" && (
-          <Button size="sm" variant="secondary" icon={<Undo2 size={13} />} loading={busy} onClick={() => void undo()}>
-            Undo
-          </Button>
-        )}
-      </div>
-    </li>
   );
 }

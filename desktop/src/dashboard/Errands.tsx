@@ -42,7 +42,8 @@ export function ErrandsSection() {
 
   // Only the open ones and the last two weeks of finished ones.
   const shown = (items ?? []).filter((e) => e.status === "queued" || e.status === "running" || Date.now() - (e.finishedAt ?? e.createdAt) < 14 * 86_400_000).slice(0, 8);
-  if (!shown.length) return null;
+  if (items === null) return <p className="act-card__empty">{conn === "connected" ? "Loading…" : "Waiting for a connection."}</p>;
+  if (!shown.length) return <p className="act-card__empty">No recent errands.</p>;
 
   return (
     <section className="act-card" aria-labelledby="act-errands">

@@ -52,6 +52,9 @@ jobs:
       - name: Typecheck (core + desktop)
         run: npm run typecheck
 
+      - name: Desktop store tests
+        run: npm --prefix desktop test
+
       # Same command release-check runs; --test-timeout names a hung test instead of waiting (info.md → Testing rules).
       - name: Core tests
         run: node --experimental-transform-types --no-warnings --test --test-timeout=90000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results.xml "test/**/*.test.ts"

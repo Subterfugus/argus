@@ -1,13 +1,14 @@
 {
   "name": "@jarvis/desktop",
   "private": true,
-  "version": "1.20.0",
+  "version": "1.21.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:mock": "node dev/mock-core.mjs",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-transform-types --no-warnings --test \"test/**/*.test.mjs\"",
     "preview": "vite preview",
     "tauri": "tauri",
     "build:core": "npm --prefix ../core run bundle",

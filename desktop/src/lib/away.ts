@@ -33,8 +33,8 @@ export function takePendingOpen(): string | null {
     const raw = localStorage.getItem(OPEN_KEY);
     if (!raw) return null;
     localStorage.removeItem(OPEN_KEY);
-    const v = JSON.parse(raw) as { id: string; at: number };
-    return Date.now() - v.at < OPEN_WINDOW_MS ? v.id : null;
+    const v = JSON.parse(raw) as { id: string; at: number; source?: string };
+    return v.source === useJarvis.getState().chatSource && Date.now() - v.at < OPEN_WINDOW_MS ? v.id : null;
   } catch {
     return null;
   }
@@ -47,6 +47,9 @@ export function startAwayWatcher() {
 
   // Conversations whose latest question came from this PC (desktop text or voice), with when it was asked.
   const asked = new Map<string, number>();
+  useJarvis.subscribe((s, prev) => {
+    if (s.chatSource !== prev.chatSource) asked.clear();
+  });
   onCoreEvent((e) => {
     if (e.ev === "voice.state" && e.data.state === "speaking") lastSpokeAt = Date.now();
     if (e.ev === "message.created" && e.data.role === "user") {
@@ -60,10 +63,28 @@ export function startAwayWatcher() {
   // Presence: first input after a long break (and once at startup, e.g. login in the morning).
   let lastIdle = 0;
   let reported = false;
+  // Short foreground visits can end between normal presence checks. Only poll faster for active rules.
+  let watching = false;
+  let next: ReturnType<typeof setTimeout>;
+  const schedule = () => {
+    clearTimeout(next);
+    next = setTimeout(() => void poll(), watching ? 2500 : POLL_MS);
+  };
+  const watch = (active: boolean) => {
+    if (active === watching) return;
+    watching = active;
+    schedule();
+  };
+  onCoreEvent((e) => {
+    if (e.ev === "automations.updated") watch(e.data.some((a) => !a.paused && (a.trigger.kind === "app" || a.trigger.kind === "game")));
+  });
   const poll = async () => {
     try {
       const a = await native.attention();
-      if (useJarvis.getState().conn === "connected") void rpc("presence.state", { idleMs: a.idleMs, busy: a.busy ?? null, app: a.app ?? null }).catch(() => {});
+      if (useJarvis.getState().conn === "connected") {
+        void rpc("presence.state", { idleMs: a.idleMs, busy: a.busy ?? null, app: a.app ?? null })
+          .then((r) => watch(r.watchForeground === true)).catch(() => {});
+      } else watch(false);
       if (!reported && useJarvis.getState().conn === "connected") {
         reported = true;
         void rpc("presence.active", { idleMs: 6 * 3_600_000 }).catch(() => {});
@@ -73,10 +94,11 @@ export function startAwayWatcher() {
       lastIdle = a.idleMs;
     } catch {
       /* not in Tauri */
+    } finally {
+      schedule();
     }
   };
-  setInterval(() => void poll(), POLL_MS);
-  setTimeout(() => void poll(), 8_000);
+  next = setTimeout(() => void poll(), 8_000);
 }
 
 /** When Argus last started speaking (voice.state "speaking"). */
@@ -90,6 +112,7 @@ export function spokenSince(askedAt: number, spokeAt: number, voiceState: string
 }
 
 async function maybeNotify(msg: ChatMessage, asked: Map<string, number>) {
+  const source = useJarvis.getState().chatSource;
   const at = asked.get(msg.conversationId);
   if (!at) return;
   asked.delete(msg.conversationId);
@@ -103,12 +126,12 @@ async function maybeNotify(msg: ChatMessage, asked: Map<string, number>) {
   } catch {
     return;
   }
-  if (a.dashboardFront || a.overlayVisible) return;
+  if (a.dashboardFront || a.overlayVisible || source !== useJarvis.getState().chatSource) return;
   const name = useJarvis.getState().settings?.persona.name || "Argus";
   const title = msg.error ? `${name} couldn't finish` : `${name} replied`;
   const body = msg.error ? plain(msg.error) : plain(msg.text);
   try {
-    localStorage.setItem(OPEN_KEY, JSON.stringify({ id: msg.conversationId, at: Date.now() }));
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ id: msg.conversationId, at: Date.now(), source }));
   } catch {
     /* ignore */
   }

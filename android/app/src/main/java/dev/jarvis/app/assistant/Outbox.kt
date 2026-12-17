@@ -4,6 +4,7 @@ import dev.jarvis.app.net.AttachmentUpload
 import dev.jarvis.app.net.WireJson
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,12 +37,21 @@ data class HeldMessage(
     val reason: String? = null,
     /** Held from the Assist sheet over the lock screen: the PC answers it as a locked phone's ask (chat.send `locked`). */
     val locked: Boolean = false,
-)
+    /** Missing on pre-upgrade entries. Never infer a destination from a later connection. */
+    val owner: String? = null,
+    /** The payload survives a new request id on Send again. */
+    val payloadId: String? = null,
+    val payloadHash: String? = null,
+) {
+    fun belongsTo(current: String?) = !owner.isNullOrBlank() && owner == current
+    val fileId: String get() = payloadId ?: id
+}
 
 object HeldState {
     const val HELD = "held"
     const val EXPIRED = "expired"
     const val FAILED = "failed"
+    const val MISSING_FILES = "missing-files"
     /**
      * The PC already had it from an earlier try that lost its answer, but holds no reply to it (Argus stopped partway
      * through). It counts as delivered: never sent again, only its note is kept.
@@ -84,6 +94,7 @@ object OutboxRules {
     fun expire(s: OutboxState, now: Long): OutboxState = s.copy(
         items = s.items.mapNotNull { m ->
             when {
+                m.state == HeldState.MISSING_FILES || m.owner.isNullOrBlank() -> m
                 m.state == HeldState.HELD && now - m.createdAt >= HOLD_MS -> m.copy(state = HeldState.EXPIRED, endedAt = now)
                 m.state != HeldState.HELD && now - (m.endedAt ?: m.createdAt) >= KEEP_ENDED_MS -> null
                 else -> m
@@ -106,7 +117,7 @@ object OutboxRules {
      */
     fun sendAgain(s: OutboxState, id: String, newId: String, now: Long): OutboxState = s.copy(
         items = s.items.map {
-            if (it.id == id && canSendAgain(it)) it.copy(id = newId, state = HeldState.HELD, createdAt = now, endedAt = null, reason = null) else it
+            if (it.id == id && canSendAgain(it)) it.copy(id = newId, payloadId = it.fileId, state = HeldState.HELD, createdAt = now, endedAt = null, reason = null) else it
         },
     )
 
@@ -120,7 +131,9 @@ object OutboxRules {
     const val UNANSWERED_NOTE = "Your PC has that message, but Argus may not have answered it. Check the chat."
 
     /** When [expire] next has something to do; null when nothing is held. */
-    fun nextChange(s: OutboxState): Long? = s.items.minOfOrNull {
+    fun nextChange(s: OutboxState): Long? = s.items.filterNot {
+        it.state == HeldState.MISSING_FILES || it.owner.isNullOrBlank()
+    }.minOfOrNull {
         if (it.state == HeldState.HELD) it.createdAt + HOLD_MS else (it.endedAt ?: it.createdAt) + KEEP_ENDED_MS
     }
 
@@ -128,6 +141,7 @@ object OutboxRules {
     fun caption(m: HeldMessage, pcName: String?): String {
         val pc = pcName?.takeIf { it.isNotBlank() } ?: "your PC"
         return when (m.state) {
+            HeldState.MISSING_FILES -> "Not sent. Reattach the original files to send this message."
             HeldState.HELD -> "Sends when $pc is back"
             HeldState.EXPIRED -> "Not sent: $pc wasn't back within a day"
             HeldState.UNANSWERED -> "Sent, but Argus may not have answered it. Look for it in your chats."
@@ -140,7 +154,11 @@ object OutboxRules {
  * The persisted outbox: [dir]/outbox.json, plus each held share's files in [dir]/outbox/<id>.json. Survives
  * restarts; nothing in it is sent unless the user chose "Send when PC is back".
  */
-class Outbox(private val dir: File, private val clock: () -> Long = System::currentTimeMillis) {
+class Outbox(
+    private val dir: File,
+    private val owner: () -> String?,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val file = File(dir, "outbox.json")
     private val payloads = File(dir, "outbox")
     private val _state = MutableStateFlow(load())
@@ -162,18 +180,57 @@ class Outbox(private val dir: File, private val clock: () -> Long = System::curr
         _state.value = next
         // Files of messages that left the outbox (sent, cancelled, gone from view) aren't needed any more. One that
         // wasn't sent keeps them while its note shows, for "Send again".
-        val live = next.items.filter { it.state == HeldState.HELD || OutboxRules.canSendAgain(it) }.mapTo(HashSet()) { "${it.id}.json" }
+        val live = next.items.filter { it.state != HeldState.UNANSWERED }.mapTo(HashSet()) { "${it.fileId}.json" }
         payloads.listFiles()?.forEach { if (it.name !in live) it.delete() }
         return next
     }
 
     /** Holds [m] (and its files) until the PC is back. */
+    @Synchronized
     fun hold(m: HeldMessage, files: List<AttachmentUpload> = emptyList()) {
-        if (files.isNotEmpty()) {
-            payloads.mkdirs()
-            File(payloads, "${m.id}.json").writeText(WireJson.encodeToString(ListSerializer(AttachmentUpload.serializer()), files))
-        }
-        update { OutboxRules.hold(it, m) }
+        if (_state.value.items.any { it.id == m.id || it.localMessageId == m.localMessageId }) return
+        val item = m.copy(owner = m.owner ?: owner(), fileNames = m.fileNames.ifEmpty { files.map { it.name } })
+        val stored = if (files.isEmpty()) item else writePayload(item, files)
+        update { OutboxRules.hold(it, stored) }
+    }
+
+    private fun digest(bytes: ByteArray) =
+        java.util.Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    private fun writePayload(item: HeldMessage, files: List<AttachmentUpload>): HeldMessage {
+        val bytes = WireJson.encodeToString(ListSerializer(AttachmentUpload.serializer()), files).toByteArray()
+        payloads.mkdirs()
+        val tmp = File(payloads, "payload.tmp")
+        tmp.writeBytes(bytes)
+        Files.move(tmp.toPath(), payload(item).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        return item.copy(payloadHash = digest(bytes))
+    }
+
+    private fun payload(item: HeldMessage) = File(payloads, "${item.fileId}.json")
+
+    private fun readPayload(item: HeldMessage): List<AttachmentUpload>? {
+        if (item.fileNames.isEmpty()) return if (item.payloadHash == null && !payload(item).exists()) emptyList() else null
+        return runCatching {
+            val bytes = payload(item).readBytes()
+            if (item.payloadHash != null && item.payloadHash != digest(bytes)) return null
+            WireJson.decodeFromString(ListSerializer(AttachmentUpload.serializer()), bytes.decodeToString())
+                .takeIf { files -> files.map { it.name } == item.fileNames && files.all { it.dataBase64.isNotBlank() } }
+        }.getOrNull()
+    }
+
+    private fun missing(item: HeldMessage) {
+        update { s -> s.copy(items = s.items.map { if (it == item) it.copy(state = HeldState.MISSING_FILES) else it }) }
+    }
+
+    /** Picking the original files explicitly resumes this send, with the same id in case a reply was lost. */
+    @Synchronized
+    fun reattach(id: String, files: List<AttachmentUpload>): Boolean {
+        val m = _state.value.items.firstOrNull { it.id == id } ?: return false
+        if (m.state != HeldState.MISSING_FILES || !m.belongsTo(owner())) return false
+        if (files.isEmpty() || files.map { it.name } != m.fileNames || files.any { it.dataBase64.isBlank() }) return false
+        val fixed = writePayload(m, files).copy(state = HeldState.HELD, createdAt = clock(), endedAt = null, reason = null)
+        update { s -> s.copy(items = s.items.map { if (it == m) fixed else it }) }
+        return true
     }
 
     fun cancel(id: String) {
@@ -185,20 +242,20 @@ class Outbox(private val dir: File, private val clock: () -> Long = System::curr
     }
 
     /** "Send again" on one that wasn't sent: held anew under [newId] (its files go with it). False if it can't be. */
+    @Synchronized
     fun sendAgain(id: String, newId: String): Boolean {
-        val m = _state.value.items.firstOrNull { it.id == id }?.takeIf { OutboxRules.canSendAgain(it) } ?: return false
-        if (m.fileNames.isNotEmpty()) {
-            val from = File(payloads, "$id.json")
-            if (!from.exists()) return false
-            from.renameTo(File(payloads, "$newId.json"))
+        val m = _state.value.items.firstOrNull { it.id == id }?.takeIf { OutboxRules.canSendAgain(it) && it.belongsTo(owner()) } ?: return false
+        val intact = readPayload(m) != null
+        // Only the manifest changes. Both sides of its atomic replacement reference the same file.
+        // Reserve the new id even if a reattachment is needed. The PC remembers a refused id.
+        update {
+            val retry = OutboxRules.sendAgain(it, id, newId, clock())
+            if (intact) retry else retry.copy(items = retry.items.map { item ->
+                if (item.id == newId) item.copy(state = HeldState.MISSING_FILES) else item
+            })
         }
-        update { OutboxRules.sendAgain(it, id, newId, clock()) }
-        return true
+        return intact
     }
-
-    fun files(id: String): List<AttachmentUpload> = runCatching {
-        WireJson.decodeFromString(ListSerializer(AttachmentUpload.serializer()), File(payloads, "$id.json").readText())
-    }.getOrDefault(emptyList())
 
     /**
      * Sends what's held, oldest first, one at a time, until one can't reach the PC (the rest wait, so they still
@@ -211,11 +268,18 @@ class Outbox(private val dir: File, private val clock: () -> Long = System::curr
     ): Int =
         sending.withLock {
             expire()
+            val destination = owner() ?: return@withLock 0
             var sent = 0
-            while (true) {
+            while (destination == owner()) {
                 // Re-read each time: one may have been cancelled while the previous one was sending.
-                val next = OutboxRules.due(_state.value, clock()).firstOrNull() ?: break
-                when (val r = send(next, if (next.fileNames.isEmpty()) emptyList() else files(next.id))) {
+                val next = OutboxRules.due(_state.value, clock()).firstOrNull { it.belongsTo(destination) } ?: break
+                val files = readPayload(next)
+                if (files == null) {
+                    missing(next)
+                    continue
+                }
+                if (!next.belongsTo(owner()) || next !in _state.value.items) continue
+                when (val r = send(next, files)) {
                     is SendOutcome.Accepted -> {
                         update { OutboxRules.remove(it, next.id) }
                         sent++

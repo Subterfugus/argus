@@ -49,6 +49,8 @@ test("an empty (0-byte) jarvis.db with backups beside it is damaged, not a fresh
   fs.copyFileSync(path.join(t.svc.dir, b.name), path.join(t.dir, "restore-pending.db"));
   const db2 = new Db(t.file);
   assert.equal(db2.restore, "restored");
+  assert.equal(db2.restoreInfo?.carried, false);
+  assert.deepEqual(db2.restoreInfo?.carriedLists, { devices: false, grants: false });
   assert.deepEqual(ids(db2, "SELECT id FROM devices"), ["phone_a"]);
   assert.deepEqual(db2.all<{ name: string }>("SELECT name FROM tool_grants").map((r) => r.name), ["lights_set"]);
   db2.close();
@@ -148,6 +150,36 @@ test("restoring over a damaged database: the backup's own devices stand (the liv
   const db2 = new Db(t.file);
   assert.deepEqual(ids(db2, "SELECT id FROM devices"), ["phone_a"]);
   db2.close();
+});
+
+test("restore preserves each intact list, including an empty one, and warns even when no chats were held", async () => {
+  const { Core } = await import("../src/core.ts");
+  for (const missing of ["devices", "tool_grants", null]) {
+    const t = setup();
+    device(t.db, "old");
+    t.db.run("INSERT INTO tool_grants(name, granted_at) VALUES('lights_set', 1)");
+    const b = await t.svc.backupNow();
+    t.db.run("DELETE FROM devices");
+    t.db.run("DELETE FROM tool_grants");
+    if (missing) t.db.run(`DROP TABLE ${missing}`);
+    t.db.close();
+    fs.copyFileSync(path.join(t.svc.dir, b.name), path.join(t.dir, "restore-pending.db"));
+    const db = new Db(t.file);
+    try {
+      const flags = { devices: missing !== "devices", grants: missing !== "tool_grants" };
+      assert.equal(db.restoreInfo?.carried, !missing);
+      assert.deepEqual(db.restoreInfo?.carriedLists, flags);
+      assert.deepEqual(ids(db, "SELECT id FROM devices"), flags.devices ? [] : ["old"]);
+      assert.deepEqual(ids(db, "SELECT name AS id FROM tool_grants"), flags.grants ? [] : ["lights_set"]);
+      const notices: string[] = [];
+      (Core.prototype as any).tellRestoreHeld.call({
+        db, log, timers: { restoreSkipped: [] }, chat: { queued: () => [] }, settings: { get: () => ({}) },
+        notify: (n: { body: string }) => notices.push(n.body),
+      });
+      assert.equal(notices.length, missing ? 1 : 0);
+      if (missing) assert.match(notices[0], missing === "devices" ? /Check Devices/ : /Autonomy/);
+    } finally { db.close(); }
+  }
 });
 
 test("restoring over a live database whose devices table reads back short: the backup's devices stand, no phone dropped", async () => {

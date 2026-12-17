@@ -81,7 +81,7 @@ There's no PIN. A caller's number can be faked, so a call *you* make only gets r
 - **Things that reach other people** are said back and done on your spoken yes: “Call the restaurant and book a table for four at eight. Shall I?”
 - **Dangerous things** are never done on a spoken yes. A card goes to your phone app and PC and waits ten minutes.
 
-You can also say “do that after we hang up”; the result arrives as a notice.
+You can also say “do that after we hang up”. The result arrives as a notice. If you stop the task, the notice says so. Any steps that already finished still count, so check before asking again.
 
 ## Texting Argus
 

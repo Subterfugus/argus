@@ -6,12 +6,13 @@
 import { fmtYmd, toEpoch, wallOf } from "../calendar/zone.ts";
 import { api, mapLimit, type ApiDeps } from "./http.ts";
 import { draftNewText, draftParts } from "./text.ts";
-import { MailError, type AcctEvent, type Addr, type CalProvider, type Draft, type DraftSpec, type EventInput, type MailChanges, type MailMessage, type MailProvider, type MailQuery, type MailSummary, type Response3 } from "./types.ts";
+import { MailError, type AcctEvent, type Addr, type AttachmentFile, type CalProvider, type Draft, type DraftSpec, type EventInput, type MailChanges, type MailMessage, type MailProvider, type MailQuery, type MailSummary, type Response3 } from "./types.ts";
 
 export const GRAPH = "https://graph.microsoft.com/v1.0";
 
 const WELL_KNOWN: Record<string, string> = { inbox: "inbox", sent: "sentitems", drafts: "drafts", trash: "deleteditems", deleted: "deleteditems", spam: "junkemail", junk: "junkemail", archive: "archive" };
 const SUMMARY_FIELDS = "id,conversationId,from,toRecipients,subject,receivedDateTime,bodyPreview,isRead,categories,hasAttachments,parentFolderId";
+const FILE_ATTACHMENT = "#microsoft.graph.fileAttachment";
 const TEXT = { prefer: 'outlook.body-content-type="text"' };
 
 interface GAddr {
@@ -138,6 +139,34 @@ export class GraphProvider implements MailProvider, CalProvider {
     return parseGraph(m, this.account);
   }
 
+  /** File attachments only: an attached Outlook item and a cloud link (referenceAttachment, a URL) are left out. */
+  async files(id: string): Promise<AttachmentFile[]> {
+    const files: AttachmentFile[] = [];
+    let url = `${GRAPH}/me/messages/${encodeURIComponent(id)}/attachments?$select=id,name,contentType,size`;
+    for (let page = 0; page < 10; page++) {
+      const r = await this.req("GET", url);
+      for (const a of r?.value ?? []) {
+        if (a?.["@odata.type"] !== FILE_ATTACHMENT || !a.id) continue;
+        files.push({ ref: String(a.id), name: String(a.name ?? "attachment"), mime: String(a.contentType ?? "").toLowerCase(), size: Number(a.size) || 0 });
+      }
+      const next = r?.["@odata.nextLink"];
+      if (!next) return files;
+      if (typeof next !== "string" || !next.startsWith(`${GRAPH}/`)) break;
+      url = next;
+    }
+    throw new MailError("Couldn't list all the message's attachments.");
+  }
+
+  async fileBytes(id: string, file: AttachmentFile, max: number): Promise<Buffer> {
+    if (!file.ref) throw new MailError("That attachment couldn't be fetched.");
+    const a = await this.req("GET", `/me/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.ref)}`);
+    if (a?.["@odata.type"] !== FILE_ATTACHMENT || typeof a.contentBytes !== "string") throw new MailError(`"${file.name}" isn't a file Argus can save.`);
+    if (a.contentBytes.length > Math.ceil((max * 4) / 3) + 4) throw new MailError(`"${file.name}" is too big.`);
+    const data = Buffer.from(a.contentBytes, "base64");
+    if (data.length > max) throw new MailError(`"${file.name}" is too big.`);
+    return data;
+  }
+
   async thread(threadId: string): Promise<MailMessage[]> {
     const p = new URLSearchParams({ $filter: `conversationId eq ${odataStr(threadId)}`, $top: "50", $select: `${SUMMARY_FIELDS},ccRecipients,replyTo,body,internetMessageId` });
     const r = await this.req("GET", `/me/messages?${p}`, undefined, TEXT);
@@ -210,14 +239,16 @@ export class GraphProvider implements MailProvider, CalProvider {
   /** Cursor = JSON {link: the deltaLink, since: newest receivedDateTime seen}. Delta also reports changed messages
    *  (read, moved); only ones received since the last look count as new. */
   async changes(cursor: string | undefined): Promise<MailChanges> {
-    let c: { link: string; since: number } | null = null;
+    let c: { link: string; since: number; newest?: number; baseline?: boolean } | null = null;
     try {
       c = cursor ? JSON.parse(cursor) : null;
     } catch {}
     const start = this.now();
     let url = c?.link && c.link.startsWith(`${GRAPH}/`) ? c.link : `${GRAPH}/me/mailFolders/inbox/messages/delta?${new URLSearchParams({ $select: "id,receivedDateTime,isRead", $filter: `receivedDateTime ge ${iso(start - 60_000)}` })}`;
     const added: string[] = [];
-    let since = c?.since ?? start;
+    const baseline = !c || !!c.baseline;
+    const since = c?.since ?? start;
+    let newest = c?.newest ?? since;
     let link = "";
     for (let i = 0; i < 20; i++) {
       let r: any;
@@ -231,8 +262,8 @@ export class GraphProvider implements MailProvider, CalProvider {
       for (const m of r?.value ?? []) {
         if (m["@removed"]) continue;
         const at = Date.parse(m.receivedDateTime ?? "") || 0;
-        if (c && at >= (c.since ?? 0) - 60_000 && !added.includes(m.id)) added.push(String(m.id));
-        if (at > since) since = at;
+        if (!baseline && at >= since - 60_000 && !added.includes(m.id)) added.push(String(m.id));
+        if (at > newest) newest = at;
       }
       if (r?.["@odata.nextLink"]) url = r["@odata.nextLink"];
       else {
@@ -240,7 +271,9 @@ export class GraphProvider implements MailProvider, CalProvider {
         break;
       }
     }
-    return { cursor: JSON.stringify({ link, since }), added: c ? added : [] };
+    // On the page limit, keep the original cutoff: the next page may have older messages.
+    const next = link ? { link, since: newest } : { link: url, since, newest, baseline };
+    return { cursor: JSON.stringify(next), added };
   }
 
   // ───────────── Outlook calendar ─────────────

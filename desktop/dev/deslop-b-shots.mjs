@@ -127,17 +127,17 @@ for (const size of SIZES) {
   await step("activity", async () => {
     await open("activity");
     await shot("activity");
-    await page.evaluate(() => (document.querySelector(".page").scrollTop = 640));
+    await page.evaluate(() => (document.querySelector(".activity__pane:not([hidden])").scrollTop = 640));
     await sleep(300);
     await shot("activity-mid");
-    await page.evaluate(() => (document.querySelector(".page").scrollTop = 1300));
+    await page.evaluate(() => (document.querySelector(".activity__pane:not([hidden])").scrollTop = 1300));
     await sleep(300);
     await shot("activity-mid2");
-    await page.evaluate(() => (document.querySelector(".page").scrollTop = 0));
+    await page.evaluate(() => (document.querySelector(".activity__pane:not([hidden])").scrollTop = 0));
     await page.getByRole("button", { name: "New reminder" }).click();
     await sleep(400);
     await shot("activity-form");
-    await page.evaluate(() => document.querySelectorAll(".main, .page, [class*=scroll]").forEach((el) => (el.scrollTop = 99999)));
+    await page.evaluate(() => document.querySelectorAll(".activity__pane:not([hidden])").forEach((el) => (el.scrollTop = 99999)));
     await sleep(300);
     await shot("activity-bottom");
   });

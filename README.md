@@ -73,8 +73,9 @@ To update, run the new `Argus-Setup.exe` on the main PC. Paired phones and PCs t
 
 ## Privacy
 
-Listening (the wake word and speech recognition) and memory stay on your PC. What you say to Argus goes to the
-brain you choose: Anthropic or OpenAI for the cloud brains, nowhere for a local model. With a Google key, the text
+Listening (the wake word and speech recognition) and memory stay on your PC. Chats use the model you choose.
+Even with a local default, some tasks such as browser requests and mail triage can use cloud models.
+See [which model handles each task](docs/guide/22-models.md). With a Google key, the text
 of each spoken reply goes to Google Cloud Text-to-Speech, which keeps neither the text nor the audio; without one,
 replies are spoken by Windows and never leave the PC. Your phone talks only to your PC, over an encrypted
 connection pinned at pairing.

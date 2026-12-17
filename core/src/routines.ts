@@ -25,6 +25,15 @@ const APPROVED_KEY = "routines.approved";
 const CHAT_KEY = "routines.chat";
 const PROMISE_KEY = "routines.promise";
 
+/** Saved with a waiting turn. A one-off timer and its store entries can be gone by the time the turn runs. */
+export interface RoutineRun {
+  id: string;
+  label: string;
+  approved?: readonly string[];
+  commitmentId?: string;
+  late?: boolean;
+}
+
 /** What a promise's routine is asked to do (it runs in the chat where Argus promised it). */
 export function promisePrompt(text: string): string {
   return `Earlier in this chat you said you'd ${text.replace(/[.!]+$/, "")}. It's time: do it now, then tell the user what you found in a few sentences.`;

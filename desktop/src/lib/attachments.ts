@@ -160,6 +160,19 @@ export function pasteFiles(e: ClipboardEvent<HTMLElement>, add: (files: File[]) 
 
 const NO_FILES: PendingFile[] = [];
 
+/** Resolve the exact files present at send time, even if the composer changes or unmounts. */
+export async function collectUploads(files: PendingFile[]): Promise<AttachmentUpload[]> {
+  const out: AttachmentUpload[] = [];
+  for (const f of files) {
+    try {
+      out.push(await f.upload);
+    } catch {
+      throw new Error(`Couldn't read ${f.name}.`);
+    }
+  }
+  return out;
+}
+
 /**
  * Pending attachments for a composer: add (paste, drop, picker), remove, collect uploads. With a draft key
  * they live in the store's drafts (Chats keeps them per conversation); without one, in this component.
@@ -242,17 +255,7 @@ export function useAttachments(draftKey?: string) {
   );
 
   /** Resolve every pending file to an upload; throws with a readable message if one failed. */
-  const collect = useCallback(async (): Promise<AttachmentUpload[]> => {
-    const out: AttachmentUpload[] = [];
-    for (const f of files) {
-      try {
-        out.push(await f.upload);
-      } catch {
-        throw new Error(`Couldn't read ${f.name}.`);
-      }
-    }
-    return out;
-  }, [files]);
+  const collect = useCallback(() => collectUploads(files), [files]);
 
   return { files, add, remove, clear, collect };
 }

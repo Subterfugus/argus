@@ -131,7 +131,8 @@ fun HomeScreen(
     val g = context.graph
     val conn by g.client.state.collectAsStateWithLifecycle()
     val waking by g.client.waking.collectAsStateWithLifecycle()
-    val attach = rememberComposerFiles()
+    val pairing by g.secure.pairing.collectAsStateWithLifecycle()
+    val attach = androidx.compose.runtime.key(pairing?.owner) { rememberComposerFiles() }
     val update by g.updater.card.collectAsStateWithLifecycle()
     val phase by g.assistant.phase.collectAsStateWithLifecycle()
     val level by g.assistant.level.collectAsStateWithLifecycle()
@@ -189,7 +190,7 @@ fun HomeScreen(
         }
     }
 
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable(pairing?.owner) { mutableStateOf("") }
     var picker by remember { mutableStateOf(false) }
     val config = LocalConfiguration.current
     // The core (orb + dial) as large as the width allows, like the desktop's Home; it steps back for a reply.
@@ -297,7 +298,7 @@ fun HomeScreen(
                                         t,
                                         onSnooze = {
                                             scope.launch {
-                                                runCatching { g.store.snoozeTimer(t.id, 10) }
+                                                runCatching { g.store.snoozeTimer(dev.jarvis.app.reminders.SnoozeRequest.create(t.id, 10)) }
                                                     .onSuccess { g.assistant.notice("Snoozed for 10 minutes.") }
                                                     .onFailure { g.assistant.notice("Couldn't snooze. Is your PC connected?") }
                                             }

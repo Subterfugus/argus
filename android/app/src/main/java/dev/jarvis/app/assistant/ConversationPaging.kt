@@ -17,7 +17,9 @@ object ConversationPaging {
      */
     fun firstPage(current: State, page: List<ConversationSummary>): State {
         val sorted = page.sortedByDescending { it.updatedAt }
-        val oldest = sorted.lastOrNull()?.updatedAt ?: Long.MAX_VALUE
+        // A short page describes the entire PC, including deletion of its last chat while offline.
+        if (sorted.size < PAGE) return State(sorted, sorted.lastOrNull()?.updatedAt, false)
+        val oldest = sorted.last().updatedAt
         val ids = sorted.mapTo(HashSet()) { it.id }
         val older = current.list.filter { it.id !in ids && it.updatedAt < oldest }
         return if (older.isNotEmpty() && current.cursor != null) {

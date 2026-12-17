@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import java.security.KeyStore
+import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -32,7 +33,12 @@ data class Pairing(
     val lastHost: String? = null,
     /** The PC's LAN adapters for Wake-on-LAN, from its latest welcome (1.12+). */
     val wake: List<WakeTarget> = emptyList(),
-)
+) {
+    /** A stable local namespace for this pairing. Never persist a bearer token in an offline queue. */
+    @kotlinx.serialization.Transient
+    val owner: String = MessageDigest.getInstance("SHA-256")
+        .digest("$fp|$token".toByteArray()).joinToString("") { "%02x".format(it) }
+}
 
 /**
  * Keystore-backed AES-256-GCM encryption for the long-lived device token and pairing.
@@ -44,24 +50,26 @@ class SecureStore(context: Context) {
     private val _pairing = MutableStateFlow(loadPairing())
     val pairing: StateFlow<Pairing?> = _pairing.asStateFlow()
 
+    @Synchronized
     fun savePairing(p: Pairing) {
         putEncrypted(KEY_PAIRING, WireJson.encodeToString(Pairing.serializer(), p))
         _pairing.value = p
     }
 
-    fun updateLastHost(host: String) {
-        val p = _pairing.value ?: return
-        if (p.lastHost == host) return
-        savePairing(p.copy(lastHost = host))
-    }
-
-    /** What the PC said about itself in its welcome: its current addresses and how to wake it. Saved only on a change. */
-    fun updateFromWelcome(hosts: List<String>, wake: List<WakeTarget>, connectedVia: String) {
-        val p = _pairing.value ?: return
-        val next = p.copy(hosts = ConnectionPolicy.mergeHosts(p.hosts, hosts, connectedVia), wake = wake.ifEmpty { p.wake })
+    /** A late welcome must never overwrite a new pairing or resurrect one that was forgotten. */
+    @Synchronized
+    fun updateFromWelcome(owner: String, welcome: dev.jarvis.app.net.WelcomeMsg, connectedVia: String) {
+        val p = _pairing.value?.takeIf { it.owner == owner } ?: return
+        val next = p.copy(
+            lastHost = connectedVia,
+            desktopName = welcome.desktopName.ifBlank { p.desktopName },
+            hosts = ConnectionPolicy.mergeHosts(p.hosts, welcome.hosts.orEmpty(), connectedVia),
+            wake = welcome.wake.orEmpty().ifEmpty { p.wake },
+        )
         if (next != p) savePairing(next)
     }
 
+    @Synchronized
     fun clearPairing() {
         prefs.edit().remove(KEY_PAIRING).apply()
         _pairing.value = null

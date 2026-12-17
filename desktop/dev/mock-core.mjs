@@ -2114,6 +2114,12 @@ async function handleRpc(ws, method, params) {
       else if (params.action === "pause" || params.action === "resume") readAloud = { ...readAloud, state: params.action === "pause" ? "paused" : "reading" };
       broadcast("readaloud.state", readAloud);
       return readAloud;
+    case "activity.waiting":
+      return t3.filter((t) => t.status === "waiting");
+    case "activity.request":
+      return t3.find((t) => t.id === params.threadId && t.status === "waiting") ?? null;
+    case "automations.list":
+      return [];
     case "activity.list":
       return activity.filter((a) => !params?.before || a.at < params.before).slice(0, params?.limit ?? 100);
     case "activity.undo": {

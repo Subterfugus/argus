@@ -159,13 +159,13 @@ export function CodingView() {
   );
 }
 
-function ThreadActions({ t, onSummarise }: { t: T3Thread; onSummarise: () => void }) {
+export function ThreadActions({ t, onSummarise, onSent }: { t: T3Thread; onSummarise?: () => void; onSent?: () => void }) {
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const send = async () => {
     const message = text.trim();
-    if (!message) return;
+    if (!message || busy) return;
     setBusy(true);
     try {
       // Longer than core's own limit (T3 CLI 60 s, RPC 70 s): giving up first would report a failure for a
@@ -174,6 +174,7 @@ function ThreadActions({ t, onSummarise }: { t: T3Thread; onSummarise: () => voi
       toast({ title: `Sent to “${t.title}”`, level: "success" }, 2500);
       setText("");
       setReplying(false);
+      onSent?.();
     } catch (e) {
       toast({ title: "Couldn't send that", body: e instanceof Error ? e.message : String(e), level: "error" });
     } finally {
@@ -211,9 +212,9 @@ function ThreadActions({ t, onSummarise }: { t: T3Thread; onSummarise: () => voi
       <Button size="sm" variant={t.status === "waiting" ? "primary" : "secondary"} icon={<Reply size={13} />} onClick={() => setReplying(true)}>
         Reply
       </Button>
-      <Button size="sm" icon={<Sparkles size={13} />} onClick={onSummarise}>
+      {onSummarise && <Button size="sm" icon={<Sparkles size={13} />} onClick={onSummarise}>
         Summarise
-      </Button>
+      </Button>}
     </span>
   );
 }

@@ -90,6 +90,10 @@ Some things work with no connection at all, and catch up when the PC is back:
 
 Messages you send while offline wait in the chat and go when the link returns. A message is never answered twice: if the phone has to send one again and your PC already has it, the phone tells you to check the chat rather than sending it once more, and one the PC turned down shows why, with **Send again** and **Dismiss**. Changes you made to lists and the calendar meanwhile reach the PC in the order you made them, even if the phone's clock is off.
 
+Waiting items belong to the pairing you used when you made them. If you forget the PC and pair again, check the phone's Settings → **Outbox**. Cancel old shares and share them again with the intended PC. For list and calendar edits, use **Review changes** to see what to enter again. This also applies to older items whose destination Argus can't verify.
+
+If the phone can't read a waiting file, it holds the whole message. Choose **Reattach** and select files with the same names in the same order, or **Cancel** the message.
+
 ## Approving things
 
 When Argus needs your OK, the phone shows **Needs your OK** with Decline and Approve. Approving from a notification needs the phone unlocked. What a phone may approve is covered in [When Argus asks first](guide:approvals).

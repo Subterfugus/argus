@@ -42,6 +42,7 @@ test("intervals, day ranges and invalid clock times do not silently become diffe
   assert.deepEqual(parseRepeat("every two hours"), { freq: "interval", everyMinutes: 120 });
   for (const text of ["every other minute", "every other weekday", "every weekday at 25:30", "weekly at 7:67"]) assert.equal(parseRepeat(text), null, text);
   assert.deepEqual(parseRepeat("every Monday through Thursday at 9")?.days, [1, 2, 3, 4]);
+  assert.deepEqual(parseRepeat("every Monday–Thursday at 9")?.days, [1, 2, 3, 4]);
   const r = parseRepeat("Friday to Monday at 8")!;
   assert.deepEqual(r.days, [0, 1, 5, 6]);
   let at = local(2026, 3, 6, 8);

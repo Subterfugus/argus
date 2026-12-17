@@ -151,7 +151,7 @@ export const LOCAL_GATEWAY = "more_tools";
 const BROWSE = "Argus's Chrome";
 const PC = "this PC";
 const MACRO = "saved macros";
-const WATCH = "stocks; watching prices, news, parcels, flights";
+const WATCH = "automations, stocks, prices, news, parcels, flights";
 const REPORT = "reports";
 const LEARN = "study and catch-up";
 const READ = "reading aloud, fact-checking";
@@ -170,6 +170,7 @@ export const LOCAL_GATEWAY_TOOLS: Record<string, string> = {
   save_macro: MACRO,
   macro: MACRO,
   watch: WATCH,
+  automation: WATCH,
   list_watchers: WATCH,
   pause_watcher: WATCH,
   remove_watcher: WATCH,

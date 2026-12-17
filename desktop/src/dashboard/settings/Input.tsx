@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Check, MicOff, Play, RotateCcw } from "lucide-react";
 import type { Settings } from "@jarvis/protocol";
 import { Button, Kbd, Select, cx } from "@/components/ui";
-import { native, type AudioDevices } from "@/lib/native";
+import { native, type AudioDevices, type AudioStatus, type InputFallback } from "@/lib/native";
+import { availableMics, builtInMic, isCallCable, micDb, micTestResult, suggestedMic } from "@/lib/microphone";
 import { levels, patchSettings, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { refreshHotkeyStatus, useHotkeyStatus } from "@/lib/hotkeys";
 import { Group, Row } from "./Settings";
+import "@/styles/audio-settings.css";
 
 // ───────────────────────── Hotkeys ─────────────────────────
 
@@ -172,14 +174,30 @@ export function ShortcutsSection() {
 
 export function useAudioDevices() {
   const [devices, setDevices] = useState<AudioDevices | null>(null);
+  const active = useJarvis((s) => s.audio?.inputDevice);
   useEffect(() => {
-    void native.listAudioDevices().then(setDevices, () => setDevices({ inputs: [], outputs: [] }));
-  }, []);
+    // A new backup mic can appear without changing the active stream. Poll only while this page is visible.
+    let done = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      if (!document.hidden) {
+        try {
+          const next = await native.listAudioDevices();
+          if (!done) setDevices(next);
+        } catch {
+          if (!done) setDevices((prev) => prev ?? { inputs: [], outputs: [] });
+        }
+      }
+      if (!done) timer = setTimeout(refresh, 4000);
+    };
+    void refresh();
+    return () => { done = true; clearTimeout(timer); };
+  }, [active]);
   return devices;
 }
 
 /** Live input level meter driven by native audio-level events (~30 Hz). */
-export function MicMeter({ segments = 28 }: { segments?: number }) {
+export function MicMeter({ segments = 28, calibrated = false }: { segments?: number; calibrated?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void native.setLevelStream(true);
@@ -190,7 +208,7 @@ export function MicMeter({ segments = 28 }: { segments?: number }) {
     const tick = (now: number) => {
       const fresh = now - levels.nativeAt < 600;
       const voiceFresh = now - levels.voiceAt < 600;
-      const target = fresh ? levels.mic : voiceFresh ? levels.voice : 0;
+      const target = fresh ? levels.mic : !calibrated && voiceFresh ? levels.voice : 0;
       smooth += (target - smooth) * (target > smooth ? 0.5 : 0.15);
       if (smooth > peak || now - peakAt > 900) {
         peak = smooth;
@@ -201,10 +219,12 @@ export function MicMeter({ segments = 28 }: { segments?: number }) {
         const on = Math.round(smooth * segments);
         const pk = Math.round(peak * segments);
         el.style.setProperty("--on", String(on));
+        el.setAttribute("aria-valuenow", String(calibrated ? micDb(smooth) : smooth.toFixed(2)));
         const kids = el.children;
         for (let i = 0; i < kids.length; i++) {
           const k = kids[i] as HTMLElement;
-          k.dataset.on = i < on ? "1" : i === pk - 1 ? "p" : "0";
+          const value = i < on ? "1" : i === pk - 1 ? "p" : "0";
+          if (k.dataset.on !== value) k.dataset.on = value;
         }
       }
       raf = requestAnimationFrame(tick);
@@ -214,9 +234,9 @@ export function MicMeter({ segments = 28 }: { segments?: number }) {
       cancelAnimationFrame(raf);
       void native.setLevelStream(false);
     };
-  }, [segments]);
+  }, [segments, calibrated]);
   return (
-    <div ref={ref} className="meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={1}>
+    <div ref={ref} className="meter" role="meter" aria-label={calibrated ? "Microphone level in dBFS" : "Microphone level"} aria-valuemin={calibrated ? -60 : 0} aria-valuemax={calibrated ? -6 : 1}>
       {Array.from({ length: segments }, (_, i) => (
         <span key={i} data-on="0" />
       ))}
@@ -224,7 +244,7 @@ export function MicMeter({ segments = 28 }: { segments?: number }) {
   );
 }
 
-export function DeviceSelect({ kind, devices }: { kind: "input" | "output"; devices: AudioDevices | null }) {
+export function DeviceSelect({ kind, devices, onChange }: { kind: "input" | "output"; devices: AudioDevices | null; onChange?: (name: string) => void }) {
   const voice = useJarvis((s) => s.settings!.voice);
   const current = kind === "input" ? voice.inputDevice : voice.outputDevice;
   const list = kind === "input" ? devices?.inputs : devices?.outputs;
@@ -236,7 +256,8 @@ export function DeviceSelect({ kind, devices }: { kind: "input" | "output"; devi
       aria-label={kind === "input" ? "Microphone" : "Speakers"}
       onChange={(e) => {
         const v = e.target.value; // "" = system default (undefined would vanish from the JSON patch)
-        void patchSettings({ voice: kind === "input" ? { inputDevice: v } : { outputDevice: v } });
+        if (onChange) onChange(v);
+        else void patchSettings({ voice: kind === "input" ? { inputDevice: v } : { outputDevice: v } });
       }}
     >
       <option value="">{def ? `System default (${def.name})` : "System default"}</option>
@@ -250,31 +271,165 @@ export function DeviceSelect({ kind, devices }: { kind: "input" | "output"; devi
   );
 }
 
+function InputLevel({ active }: { active: boolean }) {
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState("");
+  const [signal, setSignal] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    // Consume only new readings from the native capture stream. The voice engine has a different scale.
+    const samples: number[] = [];
+    const start = performance.now();
+    let last = start;
+    let lastSound = -Infinity;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      if (levels.nativeAt > last && now - levels.nativeAt < 600) {
+        last = levels.nativeAt;
+        if (levels.mic > 0) lastSound = now;
+        if (testing) samples.push(levels.mic);
+      }
+      setSignal(now - lastSound < 900);
+      if (testing && now - start >= 3000) {
+        setResult(micTestResult(samples));
+        setTesting(false);
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, [testing, active]);
+  return (
+    <div className="row audio-level">
+      <div className="audio-feedback">
+        <div>
+          <div className="row__label">Input level</div>
+          <div className="row__hint" role="status">
+            {testing ? "Speak now…" : result || (signal ? "Signal detected" : "No signal")}
+          </div>
+        </div>
+        <Button size="sm" disabled={!active} onClick={() => { setResult(""); setTesting(!testing); }}>
+          {testing ? "Stop" : result ? "Test again" : "Test mic"}
+        </Button>
+      </div>
+      <div className="audio-meter" title="Speak normally. The bars should reach about halfway.">
+        <MicMeter segments={54} calibrated />
+        <div aria-hidden="true">{["−60", "−51", "−42", "−33", "−24", "−15", "−6 dB"].map((label) => <span key={label}>{label}</span>)}</div>
+      </div>
+    </div>
+  );
+}
+
+function FallbackSelect({ devices, selected, policy }: { devices: AudioDevices; selected: string; policy: InputFallback }) {
+  const [saving, setSaving] = useState(false);
+  const choices = availableMics(devices.inputs, selected);
+  const backup = typeof policy === "object" ? policy.device : "";
+  const save = async (value: string) => {
+    setSaving(true);
+    try {
+      await native.setInputFallback(value === "auto" || value === "wait" ? value : { device: value.slice(4) });
+    } catch (e) {
+      toast({ title: "Couldn’t save the backup mic", body: String(e), level: "error" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const hint = !selected ? "Pick a mic by name to set a backup."
+    : policy === "wait" ? "Pause input until this mic returns."
+    : policy === "auto" ? "Skip the call cable when a mic is available."
+    : "Use only these two mics. Return to the first when it reconnects.";
+  return (
+    <Row label="If the mic disconnects" hint={hint}>
+      <Select
+        value={typeof policy === "object" ? `mic:${policy.device}` : policy}
+        disabled={!selected || saving}
+        aria-label="If the mic disconnects"
+        onChange={(e) => void save(e.target.value)}
+      >
+        <option value="auto">Use system default</option>
+        <option value="wait">Wait for this mic</option>
+        {backup && !choices.some((d) => d.name === backup) && (
+          <option value={`mic:${backup}`}>{backup} ({backup === selected ? "same mic" : "disconnected"})</option>
+        )}
+        {choices.map((d) => <option key={d.name} value={`mic:${d.name}`}>{d.name}</option>)}
+      </Select>
+    </Row>
+  );
+}
+
+function MicStatus({ audio, devices, selected, choose, undo }: {
+  audio: AudioStatus;
+  devices: AudioDevices;
+  selected: string;
+  choose: (name: string) => void;
+  undo?: () => void;
+}) {
+  const active = audio.inputDevice;
+  const lost = selected && selected !== active && !devices.inputs.some((d) => d.name === selected);
+  const cable = isCallCable(active);
+  const alternative = suggestedMic(availableMics(devices.inputs, selected));
+  const offer = (cable || !active) && alternative;
+  const warning = cable || !active || lost;
+  const title = lost ? `${selected} disconnected`
+    : cable ? "The call cable is selected"
+    : !active ? "Microphone unavailable"
+    : builtInMic(active) ? "Built-in microphone connected" : "Microphone connected";
+  const hint = cable ? "The call cable carries call audio and can’t pick up your voice."
+    : active ? `Argus is using ${active}.`
+    : lost && audio.inputFallback === "wait" ? "Input is paused until you reconnect this mic or choose another."
+    : "Connect a microphone or choose another input.";
+  return (
+    <div className={cx("audio-note", warning && "is-warning")}>
+      {warning ? <MicOff size={16} /> : <Check size={16} />}
+      <div role="status">
+        <div className="row__label">{title}</div>
+        <div className="row__hint">
+          {hint}{offer ? ` Try ${offer.name}.` : cable ? " Connect a microphone to speak to Argus." : ""}
+        </div>
+      </div>
+      {undo ? <button className="audio-link" onClick={undo}>Undo switch</button> : offer && (
+        <Button variant="primary" size="sm" onClick={() => choose(offer.name)}>
+          {builtInMic(offer.name) ? "Use built-in mic" : "Use this mic"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function AudioSection() {
   const devices = useAudioDevices();
   const audio = useJarvis((s) => s.audio);
   const voice = useJarvis((s) => s.settings!.persona.voice);
+  const selected = useJarvis((s) => s.settings!.voice.inputDevice ?? "");
+  const [change, setChange] = useState<{ from: string; to: string } | null>(null);
+  const choose = (name: string, undo = false) => {
+    setChange(undo ? null : { from: selected, to: name });
+    void patchSettings({ voice: { inputDevice: name } });
+  };
   return (
-    <>
+    <div className="audio-settings">
       <Group title="Microphone">
+        {devices && audio && (
+          <MicStatus audio={audio} devices={devices} selected={selected} choose={choose}
+            undo={change && change.to === selected && !isCallCable(audio.inputDevice) ? () => choose(change.from, true) : undefined}
+          />
+        )}
         <Row label="Input device">
-          <DeviceSelect kind="input" devices={devices} />
+          <DeviceSelect kind="input" devices={devices} onChange={choose} />
         </Row>
-        <Row label="Level" hint="Speak normally. The bars should reach about halfway.">
-          <MicMeter />
-        </Row>
-        {audio?.error && <p className="field-error">{audio.error}</p>}
+        <InputLevel key={audio?.inputDevice ?? ""} active={!!audio?.inputDevice} />
+        {devices && audio && <FallbackSelect devices={devices} selected={selected} policy={audio.inputFallback} />}
+        {audio?.error && !audio.error.startsWith("Speaker:") && <p className="field-error">{audio.error}</p>}
       </Group>
       <Group title="Speakers">
         <Row label="Output device">
           <DeviceSelect kind="output" devices={devices} />
         </Row>
-        <Row label="Test" hint="Plays a short sentence in the current voice.">
-          <Button size="sm" onClick={() => void rpcSafe("voice.preview", { voice }, "Preview unavailable")}>
+        <Row label="Test speakers" hint="Play a short sentence in the current voice.">
+          <Button size="sm" icon={<Play size={13} />} onClick={() => void rpcSafe("voice.preview", { voice }, "Preview unavailable")}>
             Play test
           </Button>
         </Row>
+        {audio?.error?.startsWith("Speaker:") && <p className="field-error">{audio.error}</p>}
       </Group>
-    </>
+    </div>
   );
 }

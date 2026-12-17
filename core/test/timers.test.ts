@@ -287,6 +287,36 @@ test("update changes time, text and repeat in place; pause and resume", () => {
   t.done();
 });
 
+test("clock-only edits keep every-N dates, skips and the original phase after a missed time", (test) => {
+  const t = setup(new Date(2026, 11, 16, 9).getTime());
+  test.after(t.done);
+  const repeat = { freq: "weekly" as const, days: [1], interval: 2, time: "08:00" };
+  const bins = t.svc.create("reminder", "Bins", new Date(2026, 11, 28, 8).getTime(), { repeat });
+  assert.equal(t.svc.update(bins.id, { repeat: { ...repeat, time: "09:00" } }).dueAt, new Date(2026, 11, 28, 9).getTime());
+  const series = { freq: "daily" as const, interval: 3, time: "10:00" };
+  const daily = t.svc.create("reminder", "Plants", t.now() + H, { repeat: series });
+  assert.equal(t.svc.update(daily.id, { repeat: { ...series, time: "07:00" } }).dueAt, new Date(2026, 11, 19, 7).getTime());
+  t.svc.skip(daily.id);
+  assert.equal(t.svc.update(daily.id, { repeat: { ...series, time: "20:00" } }).dueAt, new Date(2026, 11, 22, 20).getTime());
+  // A change of days, in contrast, starts the new schedule.
+  assert.equal(t.svc.update(bins.id, { repeat: { ...repeat, days: [4] } }).dueAt, new Date(2026, 11, 17, 8).getTime());
+});
+
+test("a paused timer keeps an edited duration across restart and combined pause/resume edits", (test) => {
+  const t = setup();
+  test.after(t.done);
+  const timer = t.svc.create("timer", "Tea", t.now() + 5 * 60_000);
+  t.svc.update(timer.id, { paused: true });
+  t.svc.update(timer.id, { at: t.now() + 20 * 60_000 });
+  t.svc.dispose();
+  t.advance(H);
+  const svc = new TimerService(t.db, createLogger("t"), () => {}, t.now);
+  test.after(() => svc.dispose());
+  assert.equal(svc.update(timer.id, { paused: false }).dueAt, t.now() + 20 * 60_000);
+  assert.equal(svc.update(timer.id, { paused: true, at: t.now() + 10 * 60_000 }).remainingMs, 10 * 60_000);
+  assert.equal(svc.update(timer.id, { paused: false, at: t.now() + H }).dueAt, t.now() + H);
+});
+
 test("update_timer tool: a new time moves a daily repeat; ambiguous targets ask", async () => {
   const t = setup(Date.now());
   const tool = timerTools(t.svc).find((x) => x.name === "update_timer")!;
@@ -399,6 +429,26 @@ test("a one-off reported missed isn't mentioned in the briefing once a phone say
   assert.deepEqual(t.svc.delivered([`old~${now - 8 * H}`]), [], "already gone from the pending list");
   assert.deepEqual(t.svc.takeMissed(), []);
   t.done();
+});
+
+test("a lost snooze acknowledgement survives restart, including older phones retrying a run with a fresh key", (test) => {
+  const t = setup();
+  test.after(t.done);
+  const run = firedRunId(t.svc.create("reminder", "Stretch", t.now() + 1000, { repeat: DAILY_8 }));
+  const timer = t.svc.create("timer", "Tea", t.now() + 1000);
+  t.advance(2000);
+  t.svc.sweep();
+  const copy = t.svc.snooze(run, 10);
+  const opts = { key: "phone-request", at: t.now() + 5 * 60_000 };
+  t.svc.snooze(timer.id, 5, opts);
+  t.svc.dispose();
+  t.advance(10_000);
+  const svc = new TimerService(t.db, createLogger("t"), () => {}, t.now);
+  test.after(() => svc.dispose());
+  assert.equal(svc.snooze(run, 10, { key: "new-key", at: t.now() + 10 * 60_000 }).id, copy.id);
+  assert.equal(svc.snooze(timer.id, 5, opts).dueAt, opts.at);
+  assert.equal(svc.pending().length, 3);
+  assert.equal(svc.snooze(copy.id, 5).dueAt, copy.dueAt + 5 * 60_000);
 });
 
 test("a phone's offline snooze syncs at its own time, once per key", () => {

@@ -29,6 +29,8 @@ export interface AgentWatchDeps {
   /** The thread's last assistant message (T3Service.show), or undefined. */
   lastMessage(threadId: string): Promise<string | undefined>;
   raise(n: NoticeInput): void;
+  /** Explicit automation triggers are independent of ordinary unsolicited notice preferences. */
+  onChange?(thread: T3Thread, kind: "waiting" | "finished" | "failed"): Promise<void>;
   /** Settings.notices.agents: which changes to tell the user about. Absent = all. */
   wants?(): "all" | "waiting" | "off";
   now?: () => number;
@@ -70,6 +72,7 @@ export class AgentWatch {
         if (t.updatedAt !== undefined && now - t.updatedAt > STALE_MS) continue;
         const kind = t.status === "waiting" ? "waiting" : t.status === "error" ? "failed" : t.status === "idle" && prev === "running" ? "finished" : null;
         if (!kind) continue;
+        await this.d.onChange?.(t, kind);
         // Switched off, or only the ones that need the user: the state above is still tracked, so switching it back
         // on later doesn't announce everything that happened meanwhile.
         if (wants === "off" || (wants === "waiting" && kind !== "waiting")) continue;

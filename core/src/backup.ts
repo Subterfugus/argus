@@ -24,8 +24,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
-import type { BackupInfo } from "@jarvis/protocol";
-import type { Db } from "./db.ts";
+import type { BackupInfo, BackupRestoreResult } from "@jarvis/protocol";
+import type { Db, Row } from "./db.ts";
 import type { Client, Hub } from "./server.ts";
 import { freeDiskMiB } from "./hardware.ts";
 import type { Logger } from "./util/log.ts";
@@ -247,8 +247,9 @@ export interface PendingRestoreResult {
   at: number;
   /** Why it failed (readable). */
   error?: string;
-  /** Whether the live paired devices and tool grants were carried over (false: the live database couldn't be read). */
+  /** True only if both live lists were carried over, even when they were empty. */
   carried?: boolean;
+  carriedLists?: BackupRestoreResult["carriedLists"];
   /** Side files filled in from the backup (missing or unreadable ones). */
   files?: string[];
 }
@@ -262,33 +263,37 @@ function sharedColumns(a: DatabaseSync, b: DatabaseSync, table: string): string[
 
 /**
  * The restored copy gets the live database's paired devices and remembered tool grants: a device revoked after the
- * backup stays revoked, one paired since keeps working, a grant taken back stays taken back. False when the live
- * database can't be read (it is damaged): then the backup's own lists stand.
+ * backup stays revoked, one paired since keeps working, a grant taken back stays taken back. If one live
+ * table is missing or damaged the backup's list stands for that table alone.
  */
-function carryLiveTrust(live: string, pending: string): boolean {
-  if (!fs.existsSync(live)) return false;
+function carryLiveTrust(live: string, pending: string): NonNullable<BackupRestoreResult["carriedLists"]> {
+  const fallback = { devices: false, grants: false };
+  if (!fs.existsSync(live)) return fallback;
   let src: DatabaseSync | null = null;
   let dst: DatabaseSync | null = null;
   try {
     src = new DatabaseSync(live, { readOnly: true });
-    // A damaged live file can read back short (a lost page = missing rows) without an error: copying that would
-    // drop paired phones. Only tables that pass their own quick check are carried; else the backup's lists stand.
-    for (const table of ["devices", "tool_grants"]) {
-      const exists = src.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
-      if (!exists) continue;
-      const rows = src.prepare(`PRAGMA quick_check(${table})`).all() as { quick_check: string }[];
-      if (rows.length !== 1 || rows[0]!.quick_check !== "ok") return false;
-    }
     dst = new DatabaseSync(pending);
+    const carried = { ...fallback };
     dst.exec("BEGIN");
     try {
       for (const table of ["devices", "tool_grants"]) {
-        const cols = sharedColumns(src, dst, table);
-        if (!cols.length) continue;
-        const rows = src.prepare(`SELECT ${cols.join(", ")} FROM ${table}`).all() as Record<string, never>[];
+        let cols: string[];
+        let rows: Row[];
+        try {
+          cols = sharedColumns(src, dst, table);
+          if (!cols.length) continue; // Includes a zero-byte file, which SQLite opens as an empty database.
+          // A lost page can mean a short read with no error. Check the table before trusting even an empty list.
+          const check = src.prepare(`PRAGMA quick_check(${table})`).all() as { quick_check: string }[];
+          if (check.length !== 1 || check[0].quick_check !== "ok") continue;
+          rows = src.prepare(`SELECT ${cols.join(", ")} FROM ${table}`).all();
+        } catch {
+          continue;
+        }
         dst.exec(`DELETE FROM ${table}`);
         const ins = dst.prepare(`INSERT INTO ${table}(${cols.join(", ")}) VALUES(${cols.map(() => "?").join(", ")})`);
         for (const r of rows) ins.run(...cols.map((c) => r[c]!));
+        carried[table === "devices" ? "devices" : "grants"] = true;
       }
       dst.exec("COMMIT");
     } catch (e) {
@@ -296,9 +301,9 @@ function carryLiveTrust(live: string, pending: string): boolean {
       throw e;
     }
     dst.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    return true;
+    return carried;
   } catch {
-    return false;
+    return fallback;
   } finally {
     try {
       dst?.close();
@@ -399,7 +404,8 @@ export function applyPendingRestore(file: string, schemaVersion: number): Pendin
   } catch (e) {
     return { ...base, result: "failed", error: `Could not pause the restored actions (${errMsg(e).slice(0, 120)}). Argus will retry at the next start.` };
   }
-  const carried = carryLiveTrust(file, pending);
+  const carriedLists = carryLiveTrust(file, pending);
+  const carried = carriedLists.devices && carriedLists.grants;
   for (const s of ["-wal", "-shm"]) fs.rmSync(`${pending}${s}`, { force: true });
   const old = `${file}.replaced`;
   const side = [`${file}-wal`, `${file}-shm`];
@@ -430,7 +436,7 @@ export function applyPendingRestore(file: string, schemaVersion: number): Pendin
       pruneBackups(backupsDir(dataDir));
     } catch {}
   }
-  return { ...base, result: "restored", carried, ...(files.length ? { files } : {}) };
+  return { ...base, result: "restored", carried, carriedLists, ...(files.length ? { files } : {}) };
 }
 
 /** Leftovers of an interrupted copy (`*.part`) in the backups folder and the data dir. */
@@ -515,7 +521,7 @@ export class BackupService {
     const partials = cleanPartials(this.dataDir);
     if (partials) log.info("removed unfinished backup copies", { count: partials });
     const r = db.restoreInfo;
-    if (db.restore === "restored") log.warn("restored the database from a backup", { name: r?.name, carriedDevices: r?.carried, files: r?.files });
+    if (db.restore === "restored") log.warn("restored the database from a backup", { name: r?.name, carriedLists: r?.carriedLists, files: r?.files });
     else if (db.restore === "failed") log.error("couldn't restore the backup", { name: r?.name, err: r?.error });
     if (r && r.result !== "none") {
       try {

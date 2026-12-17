@@ -92,6 +92,18 @@ export interface MailChanges {
   added: string[];
 }
 
+/** A file attached to a message, as the provider lists it (before its bytes are fetched). */
+export interface AttachmentFile {
+  /** Gmail's attachmentId / Graph's attachment id. */
+  ref: string;
+  name: string;
+  mime: string;
+  /** Bytes, as the provider states it (Graph's includes a little overhead). */
+  size: number;
+  /** Gmail sends small parts inline; their bytes are here already. */
+  data?: Buffer;
+}
+
 export interface MailProvider {
   readonly kind: MailProviderKind;
   search(q: MailQuery): Promise<{ items: MailSummary[]; next?: string }>;
@@ -110,6 +122,11 @@ export interface MailProvider {
   /** Add or remove a Gmail label / Outlook category. */
   label(ids: string[], label: string, add: boolean): Promise<void>;
   changes(cursor: string | undefined): Promise<MailChanges>;
+  /** Files attached to this message itself: not ones inside an attached email, not Outlook's cloud links or attached
+   *  items. */
+  files?(id: string): Promise<AttachmentFile[]>;
+  /** One listed file's bytes; throws MailError when there are more than `max`. */
+  fileBytes?(id: string, file: AttachmentFile, max: number): Promise<Buffer>;
 }
 
 export type Response3 = "accept" | "decline" | "tentative";

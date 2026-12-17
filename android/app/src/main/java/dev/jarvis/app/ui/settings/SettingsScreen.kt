@@ -180,6 +180,8 @@ fun SettingsScreen(onBack: () -> Unit, onPair: () -> Unit, onGuide: () -> Unit =
                 }
             }
 
+            dev.jarvis.app.ui.chat.OutboxReview()
+
             // ── Voice ──
             Column {
                 SectionLabel("Voice")

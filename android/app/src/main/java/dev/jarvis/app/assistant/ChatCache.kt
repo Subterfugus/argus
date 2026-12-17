@@ -24,8 +24,10 @@ class ChatCache(dir: File, private val owner: () -> String?) {
             ?.takeIf { it.v == ChatCacheRules.VERSION && it.owner == who }
     }
 
-    fun save(snapshot: ChatCacheRules.Snapshot) {
-        val who = owner() ?: return clear()
+    @Synchronized
+    fun save(snapshot: ChatCacheRules.Snapshot, expectedOwner: String? = owner()) {
+        val who = expectedOwner ?: return clear()
+        if (owner() != who) return
         runCatching {
             val tmp = File(file.parentFile, "$FILE.tmp")
             tmp.writeText(WireJson.encodeToString(ChatCacheRules.Snapshot.serializer(), snapshot.copy(owner = who)))
@@ -36,6 +38,7 @@ class ChatCache(dir: File, private val owner: () -> String?) {
         }.onFailure { Log.w(TAG, "Couldn't save chats", it) }
     }
 
+    @Synchronized
     fun clear() {
         file.delete()
     }

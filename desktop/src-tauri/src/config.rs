@@ -11,6 +11,16 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_OVERLAY_HOTKEY: &str = "Alt+J";
 pub const DEFAULT_PTT_HOTKEY: &str = "Ctrl+Alt+Space";
 
+/// Applies only when a microphone was selected by name on this PC.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum InputFallback {
+    #[default]
+    Auto,
+    Wait,
+    Device(String),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DesktopConfig {
@@ -18,6 +28,7 @@ pub struct DesktopConfig {
     pub ptt_hotkey: String,
     /// Input device name; `None` = system default.
     pub input_device: Option<String>,
+    pub input_fallback: InputFallback,
     /// Output device name; `None` = system default.
     pub output_device: Option<String>,
     pub first_run_done: bool,
@@ -45,6 +56,7 @@ impl Default for DesktopConfig {
             overlay_hotkey: DEFAULT_OVERLAY_HOTKEY.to_string(),
             ptt_hotkey: DEFAULT_PTT_HOTKEY.to_string(),
             input_device: None,
+            input_fallback: InputFallback::Auto,
             output_device: None,
             first_run_done: false,
             agent_wall_monitor: None,

@@ -48,6 +48,21 @@ test("classification table: actions recorded, reads skipped, denials always kept
   assert.equal(classify("some_new_tool", "safe", "done"), false);
 });
 
+test("activity paging keeps rows with equal timestamps and accepts old time-only cursors", () => {
+  const t = setup();
+  try {
+    for (const label of ["first", "second", "third"]) t.log.record({ tool: "notice", label, risk: "safe", status: "done" });
+    const at = Date.now();
+    t.db.run("UPDATE activity SET at = ?", at);
+    const page = t.log.list(2);
+    assert.deepEqual(page.map(a => a.label), ["third", "second"]);
+    assert.deepEqual(t.log.list(2, at, page[1]!.id).map(a => a.label), ["first"]);
+    assert.deepEqual(t.log.list(2, at), []);
+  } finally {
+    t.done();
+  }
+});
+
 test("runner → activity: done, error and denied calls; results for the model carry no undo data", async () => {
   const t = setup();
   const reg = new ToolRegistry(() => [], async () => ({ ok: true, result: "" }));

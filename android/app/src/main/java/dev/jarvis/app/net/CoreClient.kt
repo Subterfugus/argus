@@ -72,7 +72,10 @@ sealed interface ConnState {
     data class Connecting(val desktopName: String, val host: String = "") : ConnState
 
     /** [lockedTurns]: the PC enforces what a locked phone may ask (WelcomeMsg.lockedTurns, 1.18). */
-    data class Connected(val desktopName: String, val host: String, val coreVersion: String, val lockedTurns: Boolean = false) : ConnState
+    class Connected(
+        val desktopName: String, val host: String, val coreVersion: String, val lockedTurns: Boolean = false,
+        val owner: String = "",
+    ) : ConnState
 
     /**
      * Desktop unreachable; retrying with backoff (quiet retries stay Offline, they don't flip to Connecting).
@@ -107,6 +110,20 @@ class PairingException(message: String, val fatal: Boolean = false) : Exception(
 
 data class PairResult(val token: String, val desktopName: String, val host: String, val fp: String)
 
+/** Each Connected instance identifies exactly one authenticated socket, even across a quick reconnect. */
+interface PcConnection {
+    val pairing: StateFlow<Pairing?>
+    val owner: String? get() = pairing.value?.owner
+    val state: StateFlow<ConnState>
+    val connected: ConnState.Connected? get() = (state.value as? ConnState.Connected)?.takeIf { it.owner == owner }
+    val welcome: StateFlow<WelcomeMsg?>
+    val events: SharedFlow<EventMsg>
+    suspend fun rpc(
+        method: String, params: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = 20_000,
+        session: ConnState.Connected? = connected,
+    ): JsonElement?
+}
+
 /**
  * Owns the single WebSocket to core (wss://host:7718/ws). Races the paired hosts (staggered starts, see
  * [ConnectionPolicy.raceOrder]; the first to finish TLS + hello wins, the rest are cancelled), pins the
@@ -118,18 +135,19 @@ class CoreClient(
     private val store: SecureStore,
     private val deviceInfo: () -> DeviceInfo,
     private val tools: () -> List<ToolSpec>,
-) {
+) : PcConnection {
+    override val pairing = store.pairing
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow<ConnState>(
         store.pairing.value?.let { ConnState.Idle(it.desktopName) } ?: ConnState.Unpaired,
     )
-    val state: StateFlow<ConnState> = _state.asStateFlow()
+    override val state: StateFlow<ConnState> = _state.asStateFlow()
 
     private val _welcome = MutableStateFlow<WelcomeMsg?>(null)
-    val welcome: StateFlow<WelcomeMsg?> = _welcome.asStateFlow()
+    override val welcome: StateFlow<WelcomeMsg?> = _welcome.asStateFlow()
 
     private val _events = MutableSharedFlow<EventMsg>(extraBufferCapacity = 512)
-    val events: SharedFlow<EventMsg> = _events.asSharedFlow()
+    override val events: SharedFlow<EventMsg> = _events.asSharedFlow()
 
     /** Executes a phone tool on core's request. Returns (ok, result text). */
     @Volatile
@@ -140,8 +158,9 @@ class CoreClient(
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonElement?>>()
     private val ids = AtomicLong()
 
-    @Volatile
-    private var socket: WebSocket? = null
+    private data class Live(val session: ConnState.Connected, val socket: WebSocket)
+    @Volatile private var liveSocket: Live? = null
+    private val socket: WebSocket? get() = liveSocket?.socket
 
     /** Where the live socket goes, for plain HTTPS requests to the same PC (null while not connected). */
     @Volatile
@@ -162,7 +181,7 @@ class CoreClient(
     @Volatile private var lastRx = 0L
 
     /** What this phone shows (client.view): the chat on screen, or that it is in the background. */
-    private data class View(val conversationId: String?, val background: Boolean)
+    private data class View(val conversationId: String?, val background: Boolean, val owner: String? = null)
     private val view = MutableStateFlow(View(null, background = true))
 
     /** The PC closed with 4403 (remote access off) and hasn't been reached since. */
@@ -300,15 +319,16 @@ class CoreClient(
      * chat's text. Sent on every change and after every connect.
      */
     fun setView(conversationId: String?, background: Boolean) {
-        val next = View(conversationId?.takeIf { it != "local" && !background }, background)
+        val next = View(conversationId?.takeIf { it != "local" && !background }, background, owner)
         if (view.value == next) return
         view.value = next
-        if (socket != null) scope.launch { runCatching { rpc(Methods.CLIENT_VIEW, viewParams(), 10_000) } }
+        val session = connected ?: return
+        scope.launch { runCatching { rpc(Methods.CLIENT_VIEW, viewParams(), 10_000, session) } }
     }
 
     private fun viewParams(): JsonObject = view.value.let { v ->
         buildJsonObject {
-            put("conversationId", v.conversationId)
+            put("conversationId", v.conversationId?.takeIf { v.owner == owner })
             put("background", v.background)
         }
     }
@@ -371,14 +391,16 @@ class CoreClient(
         return true
     }
 
-    suspend fun rpc(method: String, params: JsonObject = JsonObject(emptyMap()), timeoutMs: Long = 20_000): JsonElement? {
-        val ws = socket ?: throw NotConnectedException()
+    override suspend fun rpc(method: String, params: JsonObject, timeoutMs: Long, session: ConnState.Connected?): JsonElement? {
+        // Capture socket and identity together. A switch during encoding cannot redirect this frame.
+        val live = liveSocket?.takeIf { it.session === session && it.session === connected } ?: throw NotConnectedException()
+        val ws = live.socket
         val id = "p" + ids.incrementAndGet()
         val deferred = CompletableDeferred<JsonElement?>()
         pending[id] = deferred
         try {
             val frame = WireJson.encodeToString(RpcMsg.serializer(), RpcMsg(id = id, method = method, params = params))
-            if (!ws.send(frame)) throw NotConnectedException()
+            if (live !== liveSocket || session !== connected || !ws.send(frame)) throw NotConnectedException()
             return withTimeout(timeoutMs) { deferred.await() }
         } finally {
             pending.remove(id)
@@ -657,31 +679,26 @@ class CoreClient(
         val welcome = ready.welcome
         var live: kotlinx.coroutines.Job? = null
         try {
-            socket = ws
+            if (p.owner != owner) return Outcome.Ended
+            val session = ConnState.Connected(welcome.desktopName.ifBlank { p.desktopName }, ready.host, welcome.coreVersion, welcome.lockedTurns, p.owner)
+            liveSocket = Live(session, ws)
             sessionRoute = path.route()
             sessionOpenedAt = System.currentTimeMillis()
             endpoint = Endpoint(ready.host, p.port, p.fp)
-            _welcome.value = welcome
-            _state.value = ConnState.Connected(welcome.desktopName.ifBlank { p.desktopName }, ready.host, welcome.coreVersion, welcome.lockedTurns)
+            _state.value = session
+            _welcome.value = welcome.copy(session = session)
             remoteOffSeen = false
             lastRx = System.currentTimeMillis()
-            store.updateLastHost(ready.host)
-            if (welcome.desktopName.isNotBlank() && welcome.desktopName != p.desktopName) {
-                store.pairing.value?.let { store.savePairing(it.copy(desktopName = welcome.desktopName)) }
-            }
-            // The PC's addresses now (a pairing made before its IP changed keeps working) and how to wake it.
-            if (welcome.hosts != null || welcome.wake != null) {
-                store.updateFromWelcome(welcome.hosts.orEmpty(), welcome.wake.orEmpty(), ready.host)
-            }
+            store.updateFromWelcome(p.owner, welcome, ready.host)
             // What this phone shows, so the PC streams it only that chat's text.
-            scope.launch { runCatching { rpc(Methods.CLIENT_VIEW, viewParams(), 10_000) } }
+            scope.launch { runCatching { rpc(Methods.CLIENT_VIEW, viewParams(), 10_000, session) } }
             live = scope.launch { keepAlive(ws) }
 
             for (ev in ready.inbox) {
                 when (ev) {
                     is WsEvent.Text -> {
                         lastRx = System.currentTimeMillis()
-                        handleFrame(ev.text)
+                        handleFrame(ev.text, session)
                     }
                     is WsEvent.Closed -> return if (ev.code == CloseCodes.UNAUTHORIZED) Outcome.Rejected else Outcome.Ended
                     is WsEvent.Failure -> {
@@ -695,7 +712,8 @@ class CoreClient(
         } finally {
             live?.cancel()
             if (socket === ws) {
-                socket = null
+                liveSocket = null
+                _welcome.value = null
                 endpoint = null
                 sessionRoute = null
             }
@@ -709,7 +727,7 @@ class CoreClient(
         }
     }
 
-    private fun handleFrame(text: String) {
+    private fun handleFrame(text: String, session: ConnState.Connected) {
         val obj = runCatching { WireJson.parseToJsonElement(text).jsonObject }.getOrElse {
             Log.w(TAG, "Bad frame: ${text.take(120)}")
             return
@@ -721,7 +739,7 @@ class CoreClient(
                 if (r.ok) d.complete(r.result) else d.completeExceptionally(RpcException(r.error ?: "Request failed"))
             }
             "ev" -> runCatching { WireJson.decodeFromJsonElement(EventMsg.serializer(), obj) }
-                .onSuccess { _events.tryEmit(it) }
+                .onSuccess { _events.tryEmit(it.copy(session = session)) }
             "tool.invoke" -> {
                 val inv = runCatching { WireJson.decodeFromJsonElement(ToolInvokeMsg.serializer(), obj) }.getOrNull() ?: return
                 scope.launch {
@@ -737,7 +755,7 @@ class CoreClient(
                 }
             }
             "welcome" -> runCatching { WireJson.decodeFromJsonElement(WelcomeMsg.serializer(), obj) }
-                .onSuccess { _welcome.value = it }
+                .onSuccess { _welcome.value = it.copy(session = session) }
         }
     }
 

@@ -7,7 +7,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::{
     audio::{self, AudioStatus, AudioSystem, DeviceList},
-    config::{read_local_token, ConfigStore},
+    config::{read_local_token, ConfigStore, InputFallback},
     core_proc::{CoreStatus, CoreSupervisor},
     hotkeys, tray, windows,
 };
@@ -121,6 +121,17 @@ pub async fn set_audio_devices(
         c.input_device = input;
         c.output_device = output;
     })
+}
+
+#[tauri::command]
+pub async fn set_input_fallback(
+    audio: State<'_, AudioSystem>,
+    cfg: State<'_, ConfigStore>,
+    fallback: InputFallback,
+) -> Result<(), String> {
+    cfg.update(|c| c.input_fallback = fallback.clone())?;
+    audio.set_input_fallback(fallback);
+    Ok(())
 }
 
 /// Extra (not in the original contract): current audio status snapshot (same shape as the

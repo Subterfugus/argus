@@ -2427,41 +2427,7 @@
 }
 
 /* ───────── Activity ───────── */
-/* Two columns: what's ahead (reminders, lists, promises, errands, watchers, goals, the week) and what Argus did.
-   Sections are plain: a serif heading, rows divided by hairlines, a hairline above the next section. */
-.activity__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 48px;
-  align-items: start;
-}
-.activity__col {
-  display: grid;
-  /* An implicit `auto` track sizes to the sections' min-content (a long nowrap title), which pushed the
-     whole page past the window. */
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 32px;
-}
-@media (max-width: 1080px) {
-  .activity__grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
-  }
-}
-.act-card {
-  min-width: 0;
-}
-.activity__col > .act-card + .act-card {
-  padding-top: 24px;
-  border-top: 1px solid var(--hairline);
-}
-@media (max-width: 1080px) {
-  .act-card--log {
-    padding-top: 24px;
-    border-top: 1px solid var(--hairline);
-  }
-}
+.act-card { min-width: 0; }
 .act-card__head {
   display: flex;
   align-items: center;
@@ -3375,89 +3341,6 @@ button.cal-aday__label:hover {
   .cal-aday {
     grid-template-columns: 1fr;
   }
-}
-
-.log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  position: relative;
-}
-.log__row {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  min-height: 48px;
-  padding: 8px 0;
-}
-.log__row + .log__row {
-  border-top: 1px solid var(--hairline);
-}
-.log__dot {
-  position: relative;
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 20px;
-  color: var(--text-quiet);
-}
-.log__row.is-error .log__dot {
-  color: var(--danger);
-}
-.log__row.is-denied .log__dot,
-.log__row.is-undone .log__dot {
-  color: var(--text-quiet);
-}
-.log__row.is-undone .log__label {
-  text-decoration: line-through;
-  text-decoration-color: var(--text-faint);
-  color: var(--text-dim);
-}
-.log__main {
-  flex: 1;
-  min-width: 0;
-}
-.log__label {
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.log__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-top: 1px;
-  font-size: 12.5px;
-  color: var(--text-quiet);
-}
-.log__device {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.log__detail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-.log__actions {
-  flex: none;
-  display: flex;
-  gap: 4px;
-  align-self: center;
-  opacity: 0;
-  transition: opacity var(--d-fast) var(--ease);
-}
-.log__row:hover .log__actions,
-.log__row:focus-within .log__actions {
-  opacity: 1;
-}
-.log__more {
-  display: flex;
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
 }
 
 /* ───────── Settings: calendar, lights, notes ───────── */

@@ -2,6 +2,8 @@ package dev.jarvis.app.calendar
 
 import android.content.Context
 import android.util.Log
+import dev.jarvis.app.data.pairingQueue
+import dev.jarvis.app.net.ConnState
 import dev.jarvis.app.assistant.SearchText
 import dev.jarvis.app.net.CalendarAlert
 import dev.jarvis.app.net.CalendarEvent
@@ -46,11 +48,10 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
     private val app = ctx.applicationContext
     private val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val lock = Any()
     private val flushLock = Mutex()
 
-    private val _state = MutableStateFlow(load())
-    val state: StateFlow<CalState> = _state.asStateFlow()
+    private val queue = pairingQueue(sp, CalState.serializer(), CalState()) { client.owner }
+    val state: StateFlow<CalState> = queue.state
 
     /** Events fetched for a month outside the saved window (online only, not saved). */
     private val _extra = MutableStateFlow<Extra?>(null)
@@ -58,17 +59,17 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
     private data class Extra(val from: Long, val to: Long, val events: List<CalendarEvent>)
 
     /** What the screen shows: the PC's events with this phone's unsent changes on top. */
-    val events: StateFlow<List<CalendarEvent>> = combine(_state, _extra) { s, x ->
+    val events: StateFlow<List<CalendarEvent>> = combine(state, _extra) { s, x ->
         val mine = CalendarSync.view(s)
         if (x == null) mine
         else {
             val ids = mine.mapTo(HashSet()) { it.id }
             (mine + x.events.filter { (it.start < s.from || it.start >= s.to) && it.id !in ids }).sortedBy { it.start }
         }
-    }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, CalendarSync.view(_state.value))
+    }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, CalendarSync.view(state.value))
 
-    val pending: StateFlow<Set<String>> = _state.map { CalendarSync.pending(it) }.distinctUntilChanged()
-        .stateIn(scope, SharingStarted.Eagerly, CalendarSync.pending(_state.value))
+    val pending: StateFlow<Set<String>> = state.map { CalendarSync.pending(it) }.distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, CalendarSync.pending(state.value))
 
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
@@ -84,8 +85,17 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
 
     init {
         scope.launch {
-            client.state.map { it.isConnected }.distinctUntilChanged().collect { connected ->
-                if (connected) flushSoon()
+            client.pairing.map { it?.owner }.distinctUntilChanged().collect {
+                queue.select()
+                fresh = false
+                _pcHasCalendar.value = null
+                _extra.value = null
+                if (client.connected != null) flushSoon()
+            }
+        }
+        scope.launch {
+            client.state.collect { connection ->
+                if (connection is ConnState.Connected) flushSoon()
                 else {
                     fresh = false
                     _pcHasCalendar.value = null
@@ -95,21 +105,9 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
         }
     }
 
-    private fun load(): CalState = sp.getString(KEY, null)
-        ?.let { runCatching { WireJson.decodeFromString(CalState.serializer(), it) }.getOrNull() }
-        ?: CalState()
+    internal fun heldChanges() = queue.held().filterValues { it.ops.isNotEmpty() }
 
-    /** [durable]: on disk before this returns (commit), not in the background (apply), which a killed app can lose. */
-    private fun update(durable: Boolean = false, f: (CalState) -> CalState): CalState = synchronized(lock) {
-        val prev = _state.value
-        val next = f(prev)
-        if (next != prev) {
-            _state.value = next
-            val e = sp.edit().putString(KEY, WireJson.encodeToString(CalState.serializer(), next))
-            if (durable) e.commit() else e.apply()
-        }
-        next
-    }
+    internal fun discardChanges(record: String, state: CalState) = queue.discard(record, state, state.copy(ops = emptyList()))
 
     // ── from core ──
 
@@ -133,15 +131,15 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
 
     private fun newId() = UUID.randomUUID().toString().replace("-", "").take(16)
 
-    private fun queue(op: CalOp) {
-        update { CalendarSync.enqueue(it, op, inFlight) }
+    private fun enqueue(op: CalOp) {
+        queue.update { CalendarSync.enqueue(it, op, inFlight) }
         flushSoon()
     }
 
     /** A new event on Argus's calendar; returns its local id. */
     fun create(fields: CalFields): String {
         val id = CalendarSync.LOCAL + newId()
-        queue(CalOp(newId(), CalKind.CREATE, id, fields = fields, at = System.currentTimeMillis()))
+        enqueue(CalOp(newId(), CalKind.CREATE, id, fields = fields, at = System.currentTimeMillis()))
         return id
     }
 
@@ -154,18 +152,18 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
         if (e.alarm != null) return
         val id = e.eventId ?: return
         val moveBy = fields.start?.let { it - e.start }
-        queue(CalOp(newId(), CalKind.UPDATE, id, occurrence = e.occurrence, scope = if (e.repeat != null) scope else null, fields = fields, moveBy = moveBy, at = System.currentTimeMillis()))
+        enqueue(CalOp(newId(), CalKind.UPDATE, id, occurrence = e.occurrence, scope = if (e.repeat != null) scope else null, fields = fields, moveBy = moveBy, at = System.currentTimeMillis()))
     }
 
     fun delete(e: CalendarEvent, scope: String?) {
         if (e.alarm != null) return
         val id = e.eventId ?: return
-        queue(CalOp(newId(), CalKind.DELETE, id, occurrence = e.occurrence, scope = if (e.repeat != null) scope else null, at = System.currentTimeMillis()))
+        enqueue(CalOp(newId(), CalKind.DELETE, id, occurrence = e.occurrence, scope = if (e.repeat != null) scope else null, at = System.currentTimeMillis()))
     }
 
     /** The screen shows [from, to): fetch it when it's outside the saved window and the PC is reachable. */
     fun ensure(from: Long, to: Long) {
-        val s = _state.value
+        val s = state.value
         if (s.loaded && from >= s.from && to <= s.to) {
             _extra.value = null
             return
@@ -177,9 +175,10 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
     }
 
     private suspend fun fetchRange(from: Long, to: Long) {
-        val res = runCatching { client.rpc(Methods.CALENDAR_EVENTS, buildJsonObject { put("from", from); put("to", to) }, 10_000) }.getOrNull() ?: return
+        val session = client.connected ?: return
+        val res = runCatching { client.rpc(Methods.CALENDAR_EVENTS, buildJsonObject { put("from", from); put("to", to) }, 10_000, session) }.getOrNull() ?: return
         val list = runCatching { WireJson.decodeFromJsonElement(ListSerializer(CalendarEvent.serializer()), res) }.getOrNull() ?: return
-        _extra.value = Extra(from, to, list)
+        if (session === client.connected) _extra.value = Extra(from, to, list)
     }
 
     // ── to core ──
@@ -196,35 +195,36 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
     }
 
     suspend fun flush() = flushLock.withLock {
-        if (!client.state.value.isConnected) return@withLock
-        if (_state.value.ops.isEmpty() && fresh) return@withLock
+        val session = client.connected ?: return@withLock
+        val id = session.owner
+        if (queue.snapshot(id)?.ops?.isEmpty() == true && fresh) return@withLock
         _syncing.value = true
         try {
-            if (_pcHasCalendar.value == null) probe()
+            if (_pcHasCalendar.value == null) probe(session)
             // Queued changes first, so the copy fetched after them already has them.
             while (_pcHasCalendar.value == true) {
-                val step = CalendarSync.next(_state.value, System.currentTimeMillis()) ?: break
+                val step = CalendarSync.next(queue.snapshot(id) ?: return@withLock, System.currentTimeMillis()) ?: break
                 when (step) {
                     is CalendarSync.Step.Drop -> {
                         Log.i(TAG, "dropped a ${step.op.kind}: ${step.why}")
-                        update { CalendarSync.dropped(it, step.op) }
+                        queue.update(id) { CalendarSync.dropped(it, step.op) }
                     }
                     is CalendarSync.Step.Send -> {
                         inFlight = step.op.id
                         // On disk before it goes: after the app is killed, a change whose answer never came is never
                         // rewritten or dropped (CalendarSync.enqueue), and only that one answer can be missing.
-                        update(durable = true) { CalendarSync.sending(it, step.op.id) }
+                        queue.update(id, durable = true) { CalendarSync.sending(it, step.op.id) }
                         try {
-                            val res = client.rpc(step.method, step.params, 10_000) as? JsonObject
+                            val res = client.rpc(step.method, step.params, 10_000, session) as? JsonObject
                             val kept = res?.get("kept")?.jsonPrimitive?.content == "true"
                             val created = if (step.op.kind == CalKind.CREATE) res?.get("event")?.let(::decodeEvent) else null
                             if (kept) Log.i(TAG, "the PC changed it later and kept its version")
-                            update { CalendarSync.applied(it, step.op, created, kept) }
+                            queue.update(id) { CalendarSync.applied(it, step.op, created, kept) }
                             fresh = false
                         } catch (e: RpcException) {
                             // The PC refused it (the event is gone there, or a bad value): it stays as the PC has it.
                             Log.i(TAG, "PC refused a ${step.op.kind}: ${e.message}")
-                            update { CalendarSync.dropped(it, step.op) }
+                            queue.update(id) { CalendarSync.dropped(it, step.op) }
                             fresh = false
                         } catch (e: Exception) {
                             Log.i(TAG, "sync paused: ${e.message}")
@@ -239,14 +239,15 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
             if (!fresh) {
                 val (from, to) = window()
                 val res = try {
-                    client.rpc(Methods.CALENDAR_EVENTS, buildJsonObject { put("from", from); put("to", to) }, 15_000)
+                    client.rpc(Methods.CALENDAR_EVENTS, buildJsonObject { put("from", from); put("to", to) }, 15_000, session)
                 } catch (e: Exception) {
                     Log.i(TAG, "calendar.events: ${e.message}")
                     return@withLock
                 }
                 val list = res?.let { runCatching { WireJson.decodeFromJsonElement(ListSerializer(CalendarEvent.serializer()), it) }.getOrNull() } ?: return@withLock
+                if (client.connected !== session) return@withLock
                 fresh = true
-                update { CalendarSync.onServer(it, list, from, to, System.currentTimeMillis()) }
+                queue.update(id) { CalendarSync.onServer(it, list, from, to, System.currentTimeMillis()) }
             }
         } finally {
             _syncing.value = false
@@ -254,10 +255,11 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
     }
 
     /** calendar.alerts answers only on a PC with Argus's own calendar; its answer also feeds the backup alarms. */
-    private suspend fun probe() {
+    private suspend fun probe(session: ConnState.Connected) {
         try {
-            val res = client.rpc(Methods.CALENDAR_ALERTS, timeoutMs = 10_000)
+            val res = client.rpc(Methods.CALENDAR_ALERTS, timeoutMs = 10_000, session = session)
             val alerts = res?.let { runCatching { WireJson.decodeFromJsonElement(ListSerializer(CalendarAlert.serializer()), it) }.getOrNull() }
+            if (client.connected !== session) return
             _pcHasCalendar.value = true
             if (alerts != null) Backups.onCoreCalendar(app, alerts)
         } catch (e: RpcException) {
@@ -283,7 +285,6 @@ class CalendarStore(ctx: Context, private val client: CoreClient) {
     private companion object {
         const val TAG = "Calendar"
         const val PREFS = "calendar_offline"
-        const val KEY = "state"
         const val RETRY_MS = 20_000L
     }
 }

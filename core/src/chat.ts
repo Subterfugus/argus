@@ -23,6 +23,7 @@ import { brainWhere, buildContext, buildSystemPrompt } from "./persona.ts";
 import { claimedAction, claimRecheck, cloudClaimNudge } from "./providers/claim-guard.ts";
 import type { SpeechOptions, SpeechStream, VoiceService } from "./voice/types.ts";
 import type { QuickPlan } from "./quick.ts";
+import type { RoutineRun } from "./routines.ts";
 import { LOCKED_HISTORY_MAX, LOCKED_HISTORY_MS, LOCKED_NOTE, LOCKED_TOOLS } from "./locked.ts";
 import { browserTabOf } from "./browser/inapp.ts";
 
@@ -267,7 +268,7 @@ export interface TurnOptions {
    * (`approved`) run without a card while the run has read nothing from outside; the chat's earlier runs are only
    * a short history (the chat is reused run after run).
    */
-  routine?: { id: string; label: string; approved?: readonly string[] };
+  routine?: RoutineRun;
   /**
    * ADDITIVE (1.17): this turn is something the user asked for on a phone call with Argus (calls/scheduled.ts).
    * Everything that isn't safe asks (CallFacts.viaCall); `onConfirm` hears of each card as it's raised, so a risky
@@ -347,6 +348,8 @@ export interface ChatDeps {
   voice(): VoiceService | null;
   devices(): { name: string; kind: string }[];
   defaultModel(provider: ProviderId): string;
+  /** Local has a default model name even when its files aren't installed. */
+  localModelMissing?(): boolean;
   fastComplete(system: string, user: string, opts?: { maxTokens?: number; format?: unknown }): Promise<string>;
   /** Spoken confirmation: core speaks the question and listens for yes/no. */
   speakConfirm(conversationId: string, confirmId: string, question: string): Promise<void>;
@@ -378,6 +381,8 @@ export interface ChatDeps {
   browserAskContext?(tab?: { id: string; url: string }): { text: string; outside?: string } | null;
   /** ADDITIVE (2026-11-24): a routine's step is waiting for the user's OK (a notice says so: nobody may be looking). */
   onRoutineConfirm?(info: { routine: string; title: string; conversationId: string; confirmId: string; waitMs: number }): void;
+  /** The saved reply to a routine run, including one that waited across a restart. Stopped turns never report. */
+  onRoutineReply?(run: RoutineRun, reply: ChatMessage): void;
 }
 
 export class ChatEngine {
@@ -493,7 +498,8 @@ export class ChatEngine {
     // Core is stopping (cancelAll(true) empties the queues): what was waiting stays saved for resumeQueued.
     if (this.stopping) return;
     try {
-      const items = (this.queues.get(conversationId) ?? []).filter((q) => !q.opts.prepare && !q.opts.presetCalls && !q.opts.extraContext && !q.opts.speakDesktop);
+      // Speech is only for this run of core. Keep a routine's work even if it was going to speak the reply.
+      const items = (this.queues.get(conversationId) ?? []).filter((q) => !q.opts.prepare && !q.opts.presetCalls && !q.opts.extraContext && (!q.opts.speakDesktop || q.opts.routine));
       this.d.db.tx(() => {
         this.d.db.run("DELETE FROM chat_queue WHERE conversation_id = ?", conversationId);
         items.forEach((q, i) => {
@@ -1314,6 +1320,15 @@ export class ChatEngine {
     return this.convRow(conv.id)!;
   }
 
+  /** Validate the model before edit or retry removes any history. Even the same model needs a fresh session. */
+  private replaceReplies(conv: ConvRow, row: MsgRow, provider?: ProviderId | null, model?: string | null): ConvRow {
+    const choice = this.pickModel(conv, provider, model);
+    if (choice.provider === "local" && this.d.localModelMissing?.()) throw new Error("The local model isn't installed. Set it up in Settings → Models or choose another model.");
+    this.removeAfter(row);
+    const next = this.switchModel(conv, choice);
+    return next.provider === conv.provider && next.model === conv.model ? this.resetSession(next) : next;
+  }
+
   /** chat.retry: drop the replies after the last user message and answer it again. */
   retry(p: RpcMethods["chat.retry"]["params"], client: Client | null): TurnResult {
     let conv = this.convRow(String(p?.conversationId ?? ""));
@@ -1321,9 +1336,7 @@ export class ChatEngine {
     if (this.active.has(conv.id)) throw new Error(BUSY_ERROR);
     const last = this.d.db.get<MsgRow>("SELECT * FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1", conv.id);
     if (!last) throw new Error("There's no message to answer again.");
-    const choice = this.pickModel(conv, p.provider, p.model);
-    this.removeAfter(last);
-    conv = this.resetSession(this.switchModel(conv, choice));
+    conv = this.replaceReplies(conv, last, p.provider, p.model);
     this.d.db.run("UPDATE conversations SET updated_at = ?, settled_at = NULL WHERE id = ?", Date.now(), conv.id);
     const userMsg = toMessage(last);
     const files = this.storedFiles(last.id);
@@ -1346,13 +1359,12 @@ export class ChatEngine {
     if (text.length > 100_000) throw new Error("Message is too long.");
     const files = this.storedFiles(row.id);
     if (!text && !files.length) throw new Error("Message is empty.");
-    this.removeAfter(row);
+    conv = this.replaceReplies(conv, row);
     this.d.db.run("UPDATE messages SET text = ? WHERE id = ?", text, row.id);
     this.d.db.run("UPDATE conversations SET updated_at = ?, settled_at = NULL WHERE id = ?", Date.now(), conv.id);
     const userMsg: ChatMessage = { ...toMessage(row), text };
     if (files.length) userMsg.attachments = this.get(conv.id).messages.find((m) => m.id === row.id)?.attachments;
     this.d.hub.emit("message.updated", userMsg);
-    conv = this.resetSession(conv);
     return this.startTurn(conv, userMsg, this.payload(text, files), { wantAudio: p.wantAudio }, client, {});
   }
 
@@ -1476,17 +1488,14 @@ export class ChatEngine {
       }
     }
 
-    // Local model held unloaded: this one turn goes to a cloud model, or says it's paused. The conversation keeps
-    // its model (its saved session is only written for the conversation's own provider, see below).
-    // The chat's own saved session, before a held or agent turn sets this turn on another model without it.
-    const ownSession = conv.session_json;
+    // Local model held unloaded: this one turn goes to a cloud model, or says it's paused.
+    const chat = conv;
     let held: Awaited<ReturnType<NonNullable<ChatDeps["heldTurn"]>>> = null;
     try {
       if (!quick) held = (await d.heldTurn?.(conv.provider)) ?? null;
     } catch {}
     if (held && "provider" in held) conv = { ...conv, provider: held.provider, model: held.model, session_json: null };
-    // A browser or screen request: this one turn thinks with Opus 5.5 at high effort (agent-intent.ts); the
-    // conversation keeps its model, and the saved session stays the conversation's own (written only on a match).
+    // A browser or screen request: this one turn thinks with Opus 5.5 at high effort (agent-intent.ts).
     let turnEffort: "low" | "medium" | "high" | undefined;
     if (!(held && "text" in held) && !quick && !opts.locked) {
       let up: Awaited<ReturnType<NonNullable<ChatDeps["agentTurn"]>>> = null;
@@ -1534,9 +1543,8 @@ export class ChatEngine {
       const memories = quick || opts.locked ? [] : await this.relevantMemories(userMsg.text || payload.text.slice(0, 500), conv.id, userMsg.id);
       recallMs = performance.now() - t0;
       // Quick commands done since this chat's model last answered: a model resuming its own session hasn't seen them.
-      // A turn on another model without the chat's session (held, agent) sees them in its history; the chat's own
-      // session still hasn't, so they wait for the next turn that resumes it.
-      const missed = quick || opts.locked || (ownSession && !conv.session_json) ? undefined : this.quickSince.get(conv.id);
+      // A model change starts fresh on both sides of the handoff, so both see them in history.
+      const missed = quick || opts.locked ? undefined : this.quickSince.get(conv.id);
       if (missed) this.quickSince.delete(conv.id);
       if (missed?.length && conv.session_json) opts = { ...opts, extraContext: [...(opts.extraContext ?? []), `Done without you since your last reply: ${missed.join("; ")}.`] };
       const system = buildSystemPrompt(s);
@@ -1602,6 +1610,10 @@ export class ChatEngine {
       } catch {}
       // Stop pressed while this turn was still getting ready: it ends as stopped and never reaches the provider.
       if (ac.signal.aborted) throw new Error("Cancelled.");
+      // A one-turn model change leaves the chat on its chosen model. Its old native session would skip this
+      // exchange on resume. Close it before the other model runs (even two Claude models can share a live CLI),
+      // so both turns use the usual bounded history. Locked turns keep their separate, restricted session.
+      if (chat.session_json && !conv.session_json && !opts.locked) this.resetSession(chat);
       const history = opts.locked ? this.history(conv.id, [userMsg.id], LOCKED_HISTORY_MAX, Date.now() - LOCKED_HISTORY_MS) : this.history(conv.id, [userMsg.id], opts.routine ? ROUTINE_HISTORY : 60);
       // The provider's own tools (Claude's or Codex's web search) count as acting: no claim check then.
       let usedBuiltin = false;
@@ -1738,8 +1750,10 @@ export class ChatEngine {
       if (desktopVoice && this.activeVoiceTurn() === undefined) voice?.endTurn({ followUp: false });
       return;
     }
+    let saved = false;
     try {
       this.insertMessage(final, trace);
+      saved = true;
       d.db.run("UPDATE conversations SET updated_at = ? WHERE id = ?", Date.now(), conv.id);
     } catch (e) {
       d.log.warn("couldn't persist reply", { err: errMsg(e) });
@@ -1751,6 +1765,13 @@ export class ChatEngine {
     d.hub.emit("message.done", final);
     const sum = this.summary(conv.id);
     if (sum) d.hub.emit("conversation.updated", sum);
+    if (saved && !aborted && opts.routine) {
+      try {
+        d.onRoutineReply?.(opts.routine, final);
+      } catch (e) {
+        d.log.warn("couldn't report routine reply", { id: opts.routine.id, err: errMsg(e) });
+      }
+    }
 
     // Speech: finish (wait for playback) then hand the mic back.
     // A question listens for the answer; any other spoken answer to something said keeps the mic open a few seconds

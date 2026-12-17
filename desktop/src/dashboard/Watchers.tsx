@@ -52,7 +52,8 @@ export function WatchersSection() {
 
   // Finished ones (a delivered package, a landed flight) stay a day, then only the asking shows them.
   const shown = (items ?? []).filter((w) => w.status !== "done" || Date.now() - (w.lastChecked ?? 0) < 86_400_000);
-  if (!shown.length) return null;
+  if (items === null) return <p className="act-card__empty">{conn === "connected" ? "Loading…" : "Waiting for a connection."}</p>;
+  if (!shown.length) return <p className="act-card__empty">Nothing being watched.</p>;
 
   return (
     <section className="act-card" aria-labelledby="act-watching">

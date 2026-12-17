@@ -94,6 +94,11 @@ export const useNav = create<{
   },
 }));
 
+// A pending navigation request can outlive Chats (for example, while pairing on Devices).
+useJarvis.subscribe((s, prev) => {
+  if (s.chatSource !== prev.chatSource) useNav.setState({ chatSelected: null, chatRequest: null });
+});
+
 export default function Dashboard() {
   useOrbCssVars();
   useSceneAttr();
@@ -191,12 +196,13 @@ function Shell() {
   }, [go]);
 
   let content: ReactNode;
+  const chatSource = useJarvis((s) => s.chatSource);
   switch (view) {
     case "home":
-      content = <HomeView />;
+      content = <HomeView key={chatSource} />;
       break;
     case "chat":
-      content = <ChatView />;
+      content = <ChatView key={chatSource} />;
       break;
     case "activity":
       content = <ActivityView />;

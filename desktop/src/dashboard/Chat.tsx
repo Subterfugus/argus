@@ -9,9 +9,9 @@ import { effectiveChoice, modelLabel } from "@/lib/models";
 import { Button, Empty, IconButton, MenuButton, Skeleton, Spinner, cx, type MenuItem } from "@/components/ui";
 import { dayBucket, greeting, relativeTime } from "@/lib/format";
 import { isTauri, native } from "@/lib/native";
-import { NEW_CHAT_DRAFT, getDraft, loadConversation, loadMoreConversations, rpc, rpcSafe, sendingCount, setDraft, setDraftText, toast, useJarvis, watchConversation } from "@/lib/store";
+import { NEW_CHAT_DRAFT, loadConversation, loadMoreConversations, rpc, rpcSafe, sendingCount, setDraftText, toast, useJarvis, watchConversation } from "@/lib/store";
 import { Snippet, useChatSearch } from "@/components/ChatSearch";
-import { TurnIds } from "@/lib/turnId";
+import { sendDraft } from "@/lib/sendDraft";
 import { useNav } from "./Dashboard";
 import { useCoreDown } from "@/components/shell";
 
@@ -163,10 +163,9 @@ export function ChatView() {
         id={selected}
         focus={focus}
         onCreated={(id) => {
-          // The model picked for the new chat went with its first message (core pinned it there).
-          useJarvis.setState({ newChatModel: null });
           fresh.current.add(id);
-          setSelected(id);
+          // A delayed acknowledgement mustn't take the user away from another chat.
+          setSelected((current) => current ?? id);
         }}
         composerRef={composerRef}
       />
@@ -617,7 +616,7 @@ function Thread({
       .catch((e) => setLoadError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, [id]);
-  const hasCache = !!messages;
+  const hasCache = useJarvis((s) => !!id && !!s.historyLoaded[id]);
   useEffect(() => {
     if (!id || hasCache || conn !== "connected") return;
     reload();
@@ -640,9 +639,8 @@ function Thread({
   }, [messages, confirms.length, queuedCount]);
 
   // Opened from a search result: bring the matching message into view and flash it.
-  const hasMessages = !!messages;
   useEffect(() => {
-    if (!focus || !hasMessages) return;
+    if (!focus || !hasCache) return;
     const el = scrollRef.current?.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(focus.messageId)}"]`);
     if (!el) return;
     stick.current = false;
@@ -655,7 +653,7 @@ function Thread({
       clearTimeout(t);
       el.classList.remove("is-found");
     };
-  }, [focus, hasMessages]);
+  }, [focus, hasCache]);
 
   const isStreaming = messages?.some((m) => streaming[m.id]) ?? false;
   const visible = messages?.filter((m) => m.role === "user" || m.role === "assistant") ?? [];
@@ -744,7 +742,7 @@ function Thread({
           {id && <QueuedList conversationId={id} withHeld />}
         </div>
       </div>
-      <Composer ref={composerRef} conversationId={id} newChatModel={newChatModel} streaming={isStreaming} onCreated={onCreated} onSend={() => (stick.current = true)} />
+      <Composer ref={composerRef} conversationId={id} streaming={isStreaming} onCreated={onCreated} onSend={() => (stick.current = true)} />
 
     </section>
   );
@@ -828,15 +826,12 @@ function NewChatHero({ onPick }: { onPick: (t: string) => void }) {
 const Composer = ({
   ref,
   conversationId,
-  newChatModel,
   streaming,
   onCreated,
   onSend,
 }: {
   ref: React.RefObject<HTMLTextAreaElement | null>;
   conversationId: string | null;
-  /** Picked for a new chat (sent with its first message, which pins it); null = the default. */
-  newChatModel: ModelChoice | null;
   streaming: boolean;
   onCreated: (id: string) => void;
   /** A message is on its way: the thread follows it to the bottom, even if it was scrolled up to read. */
@@ -846,7 +841,7 @@ const Composer = ({
   const draftKey = conversationId ?? NEW_CHAT_DRAFT;
   const text = useJarvis((s) => s.drafts[draftKey]?.text ?? "");
   const setText = (t: string) => setDraftText(draftKey, t);
-  const [sending, setSending] = useState(false);
+  const sending = useJarvis((s) => !!s.drafts[draftKey]?.delivery?.pending);
   const conn = useJarvis((s) => s.conn);
   const down = useCoreDown();
   const pttDown = useJarvis((s) => s.pttDown);
@@ -855,8 +850,6 @@ const Composer = ({
   const files = useAttachments(draftKey);
   const queuedHere = useJarvis((s) => (conversationId ? sendingCount(s.queued[conversationId]) > 0 : false));
   const pickRef = useRef<HTMLInputElement>(null);
-
-  const turnIds = useRef(new TurnIds());
 
   // Drop files anywhere on the chat column.
   const dragging = useFileDrop(
@@ -892,48 +885,11 @@ const Composer = ({
   }, [streaming, conversationId, empty, ref]);
 
   const send = async () => {
-    const value = text.trim();
     // While a reply streams, core queues the message and sends it when that reply finishes.
-    if ((!value && !files.files.length) || sending || conn !== "connected") return;
-    setSending(true);
+    if (empty || sending || conn !== "connected") return;
     onSend();
-    // What this send takes: text typed or files added while it's in flight stay in the draft.
-    const rev = getDraft(draftKey).rev;
-    const sentFiles = files.files.map((f) => f.key);
-    try {
-      const uploads = files.files.length ? await files.collect() : undefined;
-      const clientTurnId = turnIds.current.next(JSON.stringify([conversationId ?? null, value, files.files.map((f) => f.key)]));
-      const res = await rpc(
-        "chat.send",
-        {
-          conversationId: conversationId ?? undefined,
-          text: value,
-          source: "desktop-text",
-          clientTurnId,
-          ...(uploads ? { files: uploads } : {}),
-          // Only a model picked for a new chat. An existing chat's model is stored in core (conversations.setModel),
-          // and a chat nobody picked for follows the default.
-          ...(!conversationId && newChatModel ? { provider: newChatModel.provider, model: newChatModel.model } : {}),
-        },
-        uploads ? 120_000 : undefined,
-      );
-      turnIds.current.done();
-      files.clear(sentFiles);
-      setDraft(draftKey, (d) => (d.rev === rev ? { ...d, text: "" } : d));
-      if (!conversationId) {
-        // Anything typed meanwhile follows the new chat.
-        const rest = getDraft(NEW_CHAT_DRAFT);
-        if (rest.text || rest.files.length) {
-          setDraft(res.conversationId, () => rest);
-          setDraft(NEW_CHAT_DRAFT, () => ({ text: "", rev: 0, files: [] }));
-        }
-        onCreated(res.conversationId);
-      }
-    } catch (e) {
-      toast({ title: "Message not sent", body: e instanceof Error ? e.message : String(e), level: "error" });
-    } finally {
-      setSending(false);
-    }
+    const res = await sendDraft(draftKey, conversationId ?? undefined);
+    if (res && !conversationId) onCreated(res.conversationId);
   };
   const ptt = (down: boolean) => {
     if (isTauri) void native.ptt(down);
@@ -1043,7 +999,7 @@ const Composer = ({
               label={streaming && conversationId ? "Queue message (sent when this reply finishes)" : "Send"}
               className="composer__send"
               icon={sending ? <Spinner size={15} /> : <ArrowUp size={17} strokeWidth={2} />}
-              disabled={(!text.trim() && !files.files.length) || conn !== "connected"}
+              disabled={empty || sending || conn !== "connected"}
               onClick={() => void send()}
             />
           )}

@@ -23,7 +23,8 @@ export function GoalsSection() {
     });
   }, [conn]);
 
-  if (!goals?.length) return null;
+  if (goals === null) return <p className="act-card__empty">{conn === "connected" ? "Loading…" : "Waiting for a connection."}</p>;
+  if (!goals.length) return <p className="act-card__empty">No goals yet.</p>;
   return (
     <section className="act-card" aria-labelledby="act-goals">
       <header className="act-card__head">

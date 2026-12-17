@@ -17,7 +17,7 @@ import { createLogger } from "../src/util/log.ts";
 import { tempDir } from "./tmp-dirs.ts";
 
 type Hooks = { onDelta(d: string): void; exec(name: string, args: unknown, id?: string): Promise<{ ok: boolean; result: { text: string } }> };
-type Raised = { source: string; title: string; body: string; ref?: string; actions?: unknown[]; conversationId?: string };
+type Raised = { source: string; title: string; body: string; level?: string; ref?: string; actions?: unknown[]; conversationId?: string };
 interface Inner {
   callLookup(ask: string, o: { verified: boolean; signal: AbortSignal }): Promise<string>;
   callAct(ask: string, o: { conversationId: string; voiceYes: boolean; live?: CallLive }): Promise<string>;
@@ -160,6 +160,34 @@ test("after the call (LATER): their yes on the call covers the risky steps, a da
     assert.equal(await plain, "Result: test_safe: ok, test_risky: no, test_danger: no.");
   } finally {
     await t.done();
+  }
+});
+
+test("a stopped call task warns before or after the first words, even if it already ran a tool", async () => {
+  for (const partial of ["", "Checking the result"]) {
+    let started = false;
+    const t = makeCore(async (i, h) => {
+      await h.exec("test_safe", {});
+      if (partial) h.onDelta(partial);
+      started = true;
+      return new Promise<string>((_resolve, reject) => i.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+    });
+    try {
+      const conversationId = t.chat();
+      const calls = t.core.scheduledCalls as unknown as { doAfter(job: { ask: string; voiceYes: boolean }, id: string): Promise<void> };
+      const request = calls.doAfter({ ask: "check it", voiceYes: false }, conversationId);
+      await until(() => started);
+      assert.equal(t.core.chat.cancel(conversationId), true);
+      await request;
+      assert.equal(t.raised.length, 1);
+      assert.equal(t.raised[0]!.level, "warning");
+      assert.match(t.raised[0]!.body, /stopped.*may already have taken effect/);
+      assert.doesNotMatch(t.raised[0]!.body, /Done\.|Checking the result/);
+      assert.deepEqual(t.ran, ["test_safe"]);
+      assert.equal(t.core.chat.get(conversationId).messages.at(-1)?.text, partial || "(stopped)");
+    } finally {
+      await t.done();
+    }
   }
 });
 

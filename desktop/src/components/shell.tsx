@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, FolderOpen, History, Info, RotateCw, X, XCircle } from "lucide-react";
 import { PREVIEW_CORE_FAILED, isTauri, native, type BackupFile } from "@/lib/native";
 import { dismissToast, pauseToasts, useJarvis } from "@/lib/store";
-import { Button, Spinner, cx } from "./ui";
+import { Button, Modal, Spinner, cx } from "./ui";
 import { SatelliteBanner } from "@/dashboard/Satellite";
 
 export interface CoreProblem {
@@ -93,6 +93,7 @@ function RestoreBackupAction({ size }: { size: "sm" | "md" }) {
   const core = useJarvis((s) => s.core);
   const [backups, setBackups] = useState<BackupFile[] | null>(null);
   const [tried, setTried] = useState<string[]>([]);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const damaged = core?.state === "failed" && core.fatal === "db-damaged";
@@ -111,19 +112,32 @@ function RestoreBackupAction({ size }: { size: "sm" | "md" }) {
         variant="ghost"
         icon={<History size={13} />}
         loading={busy}
-        title="Chats and changes since then are lost; paired devices stay as they are now."
-        onClick={() => {
-          setBusy(true);
-          setError(null);
-          setTried((t) => [...t, next.name]);
-          native.restoreCoreBackup(next.name).catch((e) => {
-            setBusy(false);
-            setError(String(e));
-          });
-        }}
+        onClick={() => setConfirming(next.name)}
       >
         {tried.length ? "Try an older backup" : "Restore newest backup"} ({backupWhen(next.name)})
       </Button>
+      <Modal
+        open={confirming === next.name}
+        title="Restore this backup?"
+        onClose={() => setConfirming(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirming(null)} data-autofocus>Cancel</Button>
+            <Button variant="danger" onClick={() => {
+              setConfirming(null);
+              setBusy(true);
+              setError(null);
+              setTried((t) => [...t, next.name]);
+              native.restoreCoreBackup(next.name).catch((e) => {
+                setBusy(false);
+                setError(String(e));
+              });
+            }}>Restore</Button>
+          </>
+        }
+      >
+        <p>You'll lose chats and changes since {backupWhen(next.name)}. If Argus can't read the current device or approval list, it uses the backup's copy. Devices or permissions you removed could regain access.</p>
+      </Modal>
       {error && <span className="core-actions__note">{error}</span>}
     </>
   );

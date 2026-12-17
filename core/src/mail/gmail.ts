@@ -5,7 +5,7 @@
 import { fmtYmd, toEpoch, wallOf } from "../calendar/zone.ts";
 import { api, mapLimit, type ApiDeps } from "./http.ts";
 import { buildMime, draftNewText, draftParts, htmlToText, parseAddrs } from "./text.ts";
-import { MailError, type AcctEvent, type CalProvider, type Draft, type DraftSpec, type EventInput, type MailChanges, type MailMessage, type MailProvider, type MailQuery, type MailSummary, type Response3 } from "./types.ts";
+import { MailError, type AcctEvent, type AttachmentFile, type CalProvider, type Draft, type DraftSpec, type EventInput, type MailChanges, type MailMessage, type MailProvider, type MailQuery, type MailSummary, type Response3 } from "./types.ts";
 
 export const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 export const GCAL = "https://www.googleapis.com/calendar/v3";
@@ -67,6 +67,20 @@ function walk(p: GPart | undefined, acc: { plain: string[]; html: string[]; file
   return acc;
 }
 
+/** The message's own attachments, in order. An attached email (message/rfc822) is a message of its own: its parts are
+ *  left out. */
+export function gmailFiles(p: GPart | undefined, out: AttachmentFile[] = []): AttachmentFile[] {
+  if (!p) return out;
+  if (p.filename && p.body?.attachmentId) out.push({ ref: p.body.attachmentId, name: p.filename, mime: (p.mimeType ?? "").toLowerCase(), size: p.body.size ?? 0 });
+  else if (p.filename && p.body?.data) {
+    const data = Buffer.from(p.body.data, "base64url");
+    out.push({ ref: "", name: p.filename, mime: (p.mimeType ?? "").toLowerCase(), size: data.length, data });
+  }
+  if ((p.mimeType ?? "").toLowerCase() === "message/rfc822") return out;
+  for (const c of p.parts ?? []) gmailFiles(c, out);
+  return out;
+}
+
 export function parseGmail(m: GMessage, account: string): MailMessage {
   const h = new Map((m.payload?.headers ?? []).map((x) => [x.name.toLowerCase(), x.value]));
   const body = walk(m.payload, { plain: [], html: [], files: [] });
@@ -125,6 +139,22 @@ export class GmailProvider implements MailProvider, CalProvider {
 
   async message(id: string): Promise<MailMessage> {
     return parseGmail(await this.get(`/messages/${encodeURIComponent(id)}?format=full`), this.account);
+  }
+
+  async files(id: string): Promise<AttachmentFile[]> {
+    const m = (await this.get(`/messages/${encodeURIComponent(id)}?format=full`)) as GMessage;
+    return gmailFiles(m?.payload);
+  }
+
+  async fileBytes(id: string, file: AttachmentFile, max: number): Promise<Buffer> {
+    if (file.data) return file.data;
+    if (!file.ref) throw new MailError("That attachment couldn't be fetched.");
+    const r = await this.get(`/messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file.ref)}`);
+    if (typeof r?.data !== "string") throw new MailError("Gmail sent the attachment back empty.");
+    if (r.data.length > Math.ceil((max * 4) / 3) + 4) throw new MailError(`"${file.name}" is too big.`);
+    const data = Buffer.from(r.data, "base64url");
+    if (data.length > max) throw new MailError(`"${file.name}" is too big.`);
+    return data;
   }
 
   async thread(threadId: string): Promise<MailMessage[]> {
@@ -203,9 +233,17 @@ export class GmailProvider implements MailProvider, CalProvider {
     if (!cursor) return baseline();
     const added: string[] = [];
     let page: string | undefined;
-    let latest = cursor;
+    // A large delta can span more than one poll. Keep the original history ID with the
+    // continuation token until the final page, whose history ID becomes the new baseline.
+    let start = cursor;
+    if (cursor.startsWith("{")) {
+      const saved = JSON.parse(cursor) as { start: string; page: string };
+      start = saved.start;
+      page = saved.page;
+    }
+    let latest = start;
     for (let i = 0; i < 10; i++) {
-      const p = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded", labelId: "INBOX", maxResults: "100" });
+      const p = new URLSearchParams({ startHistoryId: start, historyTypes: "messageAdded", labelId: "INBOX", maxResults: "100" });
       if (page) p.set("pageToken", page);
       let r: any;
       try {
@@ -224,7 +262,7 @@ export class GmailProvider implements MailProvider, CalProvider {
       page = r?.nextPageToken;
       if (!page) break;
     }
-    return { cursor: latest, added };
+    return { cursor: page ? JSON.stringify({ start, page }) : latest, added };
   }
 
   // ───────────── Google Calendar ─────────────

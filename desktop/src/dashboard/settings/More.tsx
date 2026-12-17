@@ -774,6 +774,15 @@ function MirrorRow({ mirror, editable, onChange }: { mirror: BackupMirror | null
   );
 }
 
+function restoreAccessNote(r: BackupRestoreResult): string {
+  // Older cores could report success after skipping a missing table. Only trust per-list results.
+  if (!r.carriedLists) return "This restore didn't record the source of each list. Check Devices and the remembered approvals in Settings → Autonomy.";
+  if (r.carriedLists.devices && r.carriedLists.grants) return "Paired devices and remembered approvals stayed as they were before the restore.";
+  if (r.carriedLists.devices) return "Paired devices stayed current. Review the backup's remembered approvals in Settings → Autonomy.";
+  if (r.carriedLists.grants) return "Remembered approvals stayed current. Review the backup's paired devices in Devices.";
+  return "Review the backup's paired devices in Devices and remembered approvals in Settings → Autonomy. Removed access may have returned.";
+}
+
 /** Copies of Argus's database (chats, memories, lists, calendar, timers, paired devices) and restoring one. */
 export function BackupsSection() {
   const conn = useJarvis((x) => x.conn);
@@ -860,7 +869,10 @@ export function BackupsSection() {
         {lastRestore?.result === "restored" && Date.now() - lastRestore.at < 7 * 86_400_000 && (
           <Row
             label="Last restore"
-            hint={`The backup ${lastRestore.name ? `from ${backupWhenName(lastRestore.name)} ` : ""}was restored on ${backupWhen(lastRestore.at)}.${lastRestore.carried ? " Paired devices and remembered permissions stayed as they were before it." : ""}`}
+            hint={<>
+              The backup {lastRestore.name ? `from ${backupWhenName(lastRestore.name)} ` : ""}was restored on {backupWhen(lastRestore.at)}.{" "}
+              <span className={lastRestore.carriedLists?.devices && lastRestore.carriedLists.grants ? undefined : "row__hint-warn"}>{restoreAccessNote(lastRestore)}</span>
+            </>}
           >
             {null}
           </Row>
@@ -906,6 +918,7 @@ export function BackupsSection() {
         {restoring && (
           <p>
             Chats, memories, lists and everything else go back to {backupWhen(restoring.at)}. {who} keeps today's as a backup first, then restarts{main ? "; this PC reconnects when it's back" : ""}.
+            {" "}If a current device or approval list is unreadable, the backup's copy can bring back access you removed.
           </p>
         )}
       </Modal>

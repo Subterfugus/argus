@@ -1,329 +1,459 @@
-/* ───────── Money (dashboard/Money.tsx) ───────── */
-.money__month {
+/* Money register. The columns and footer stay in view while the rows scroll. */
+.money {
+  container: ledger / inline-size;
+  flex: 1;
+  min-height: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--hairline-strong);
+  flex-direction: column;
+  padding: 18px 32px 0;
+  font-size: 13px;
+  --ledger-rule: rgba(208, 225, 255, 0.083);
+  --ledger-ink: color-mix(in srgb, var(--accent) 60%, var(--text-faint));
 }
-.money__month h2 {
-  font-family: var(--font-serif);
-  font-size: 20px;
-  font-weight: 560;
-  min-width: 156px;
-  margin: 0 4px;
-}
-.money__totals {
-  margin-left: auto;
-  color: var(--text-dim);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.money__totals .num {
-  color: var(--text);
-}
-.money__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-  gap: 32px 48px;
-  align-items: start;
-}
-.money__col {
-  display: grid;
-  gap: 24px;
-  min-width: 0;
-}
-/* Sections in a column are divided by a hairline, not boxed. */
-.money__col > .act-card + .act-card {
-  padding-top: 24px;
-  border-top: 1px solid var(--hairline);
-}
-@media (max-width: 1080px) {
-  .money__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .money__grid > .money__ledger {
-    padding-top: 24px;
-    border-top: 1px solid var(--hairline);
-  }
-}
-.money__dim {
-  color: var(--text-quiet);
-  font-size: 12.5px;
-}
-.money__flags {
-  margin-bottom: 32px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--hairline);
-}
-.money__flags h2 {
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 560;
-  color: var(--text);
-  margin: 0 0 4px;
-}
-.money__flags ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.money__flags li {
+.money__head,
+.money__actions,
+.money__month,
+.money__month button,
+.money__tools,
+.money__footer,
+.money__tool,
+.money__cell,
+.money__chart,
+.money__track {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 0;
-  color: var(--text);
+  gap: 7px;
 }
-.money__flags li > svg {
-  color: var(--warm);
+.money__head {
+  gap: 10px;
   flex: none;
 }
-.money__flag-text {
-  flex: 1;
-  min-width: 0;
+.money__month {
+  gap: 3px;
+  margin-left: 8px;
+  margin-right: auto;
 }
-.money__bars {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
+.money__month::before {
+  content: "";
+  height: 19px;
+  width: 1px;
+  background: var(--hairline-strong);
+  margin-right: 8px;
 }
-.money__bars li {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 84px;
-  align-items: center;
-  gap: 12px;
-  font-size: 13.5px;
+.money__month button:not(.icon-btn) {
+  justify-content: center;
+  min-width: 118px;
+  height: 28px;
+  font-size: 14px;
+  font-weight: 520;
+  border-radius: var(--r);
 }
-.money__bars li > .num {
-  text-align: right;
+.money__month button:not(.icon-btn):hover {
+  background: rgba(255, 255, 255, 0.05);
 }
-.money__bar-name {
+.money__month button:not(.icon-btn) svg {
+  color: var(--text-quiet);
+}
+.money__device {
+  color: var(--text-dim);
+  max-width: 16ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.money__actions .btn {
+  padding-inline: 12px;
+  font-size: 13px;
+  height: 31px;
+}
+.money__actions .btn--primary {
+  font-weight: 600;
+}
+.money__spacer {
+  flex: 1;
+}
+
+/* One bar per day, including zero-spend days with a transfer or a matching refund. */
+.money__chart {
+  gap: clamp(28px, 4cqw, 69px);
+  margin: 27px 0 4px;
+}
+.money__total {
+  min-width: 165px;
+}
+.money__figure {
+  font: 500 34px/1.2 var(--font-ui);
+  letter-spacing: -0.042em;
+  font-variant-numeric: tabular-nums;
+}
+.money__figure span {
   color: var(--text-dim);
 }
+.money__caption,
+.money__dim {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+.money__caption {
+  margin-top: 3px;
+}
+.money__bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: clamp(2px, 0.42cqw, 7px);
+  flex: 1;
+  height: 75px;
+}
 .money__bar {
-  height: 3px;
-  border-radius: 0;
-  background: var(--hairline);
-  overflow: hidden;
+  position: relative;
+  min-width: 0;
 }
-.money__bar > span {
-  display: block;
-  height: 100%;
+.money__bar i {
+  position: absolute;
+  inset: auto 0 21px;
+  min-height: 2px;
+  background: var(--ledger-ink);
+  border-radius: 1.5px 1.5px 0 0;
+}
+.money__bar span {
+  font: 11px var(--font-mono);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  color: var(--text-quiet);
+}
+.money__bar.is-today i,
+.money__bar[aria-pressed="true"] i,
+.money__bar:enabled:hover i {
   background: var(--accent);
-  opacity: 0.75;
 }
-/* Budgets: the bars of "By category", warm from 80%, red past the limit. */
-.money__budgets {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
+.money__bar.is-refund i {
+  background: var(--success);
 }
-/* Name, amount and actions on one line; the bar under them, full width. */
-.money__budgets li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  column-gap: 12px;
-  row-gap: 4px;
-  font-size: 13.5px;
+.money__bar:disabled i {
+  background: var(--hairline-strong);
 }
-.money__budgets .money__bar {
-  grid-column: 1 / -1;
-  grid-row: 2;
+.money__bar.is-today span,
+.money__bar[aria-pressed="true"] span {
+  color: var(--text);
 }
-.money__budgets li.is-near .money__bar > span {
-  background: var(--warm);
-  opacity: 0.85;
+.money__bars.is-filtered .money__bar[aria-pressed="false"] i {
+  opacity: 0.45;
 }
-.money__budgets li.is-over .money__bar > span {
-  background: var(--danger);
-  opacity: 0.85;
-}
-.money__budgets li.is-over .money__budget-amt {
-  color: var(--danger);
-}
-.money__budget-amt {
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.money__budget-actions {
-  display: flex;
-  justify-content: flex-end;
-  color: var(--text-quiet);
-}
-.money__budget-edit {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.money__budget-edit .text-input {
-  width: 72px;
-}
-.money__budget-edit input {
-  height: 28px;
-  font-size: 12.5px;
-}
-.money__budget-add {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px auto;
-  gap: 8px;
-  align-items: center;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-.money__budget-add .select {
-  min-width: 0;
-}
-.money__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-.money__table th {
-  text-align: left;
-  font-weight: 500;
-  color: var(--text-quiet);
-  font-size: 12.5px;
-  padding: 0 8px 8px;
-}
-.money__table :is(th, td):first-child {
-  padding-left: 0;
-}
-.money__table td {
-  padding: 8px;
-  border-top: 1px solid var(--hairline);
-  vertical-align: middle;
-}
-.money__table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.money__tx td:first-child {
-  white-space: nowrap;
-}
-.money__tx {
-  table-layout: fixed;
-}
-.money__tx th:nth-child(1) {
-  width: 52px;
-}
-.money__tx th:nth-child(3) {
-  width: 138px;
-}
-.money__tx th:nth-child(4) {
-  width: 92px;
-}
-.money__tx th:nth-child(5) {
-  width: 62px;
-}
-.money__tx .select {
-  width: 100%;
-  min-width: 0;
-}
-.money__mapping .select {
-  min-width: 0;
-}
-.money__tx select {
-  width: 100%;
-  height: 28px;
+.money__bar:is(:hover, :focus-visible):enabled::after {
+  content: attr(data-label);
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: 50%;
+  transform: translate(-50%, -4px);
+  background: var(--elevated);
+  box-shadow: var(--shadow-float);
+  border-radius: 4px;
+  padding: 3px 8px;
   font-size: 12px;
+  white-space: nowrap;
 }
-.money__tx tr.is-busy {
-  opacity: 0.5;
+.money__bar:nth-last-child(-n+6):is(:hover, :focus-visible):enabled::after {
+  right: 0;
+  left: auto;
+  transform: translateY(-4px);
 }
-/* A flagged charge: a warm bar in the margin, left of the date. */
-.money__tx tr.is-flagged td:first-child {
-  box-shadow: -10px 0 0 -8px var(--warm);
+
+.money__tools {
+  min-height: 46px;
+  margin-top: 19px;
+  flex: none;
+  gap: clamp(14px, 2.5cqw, 24px);
+  border-bottom: 1px solid var(--hairline-strong);
+  white-space: nowrap;
 }
-.money__merchant {
-  display: block;
+.money__tab {
+  font-weight: 500;
+  font-size: 14px;
+  height: 45px;
+  position: relative;
+  color: var(--text-dim);
+}
+.money__tab[aria-current="true"],
+.money__tab:hover,
+.money__tool:hover,
+.money__columns button:hover {
+  color: var(--text);
+}
+.money__tab[aria-current="true"]::after {
+  content: "";
+  height: 2px;
+  background: var(--accent);
+  position: absolute;
+  inset: auto 0 -1px;
+}
+.money__tool {
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.money__warning {
+  color: var(--warm);
+}
+.money__filter {
+  width: clamp(120px, 18cqw, 230px);
+  min-width: 100px;
+}
+.money__filter input {
+  border-color: var(--hairline-strong);
+  height: 29px;
+  background: none;
+  font-size: 13px;
+}
+.money__columns,
+.money__record {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--ledger-rule);
+}
+.money__grid {
+  grid-template-columns: clamp(80px, 9cqw, 146px) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) clamp(112px, 11cqw, 160px);
+}
+.money__columns {
+  height: 37px;
+  flex: none;
+  color: var(--text-quiet);
+  font-size: 12px;
+  font-weight: 500;
+}
+.money__columns button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  justify-self: start;
+}
+.money__columns button:last-child {
+  justify-self: end;
+}
+.money__list {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  margin-right: -16px;
+  padding-right: 6px;
+  scrollbar-gutter: stable;
+}
+.money__record {
+  width: 100%;
+  min-height: 43px;
+  padding-block: 4px;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--text-dim);
+}
+button.money__record:hover,
+.money__history:hover {
+  background: rgba(192, 212, 244, 0.055);
+}
+.money__record:focus-visible {
+  outline-offset: -2px;
+}
+.money__record > span,
+.money__cell > span,
+.money__record small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.money__sub {
+.money__record small {
   display: block;
-  font-size: 12px;
   color: var(--text-quiet);
+  font: 12px/1.25 var(--font-ui);
 }
-.money__sub:empty {
-  display: none;
+.money__name {
+  color: var(--text);
+  font-weight: 500;
+}
+.money__date,
+.money__value {
+  font: 12.5px var(--font-mono);
+  letter-spacing: -0.015em;
+}
+.money__value {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+  color: var(--text);
+  white-space: nowrap;
 }
 .money__in {
   color: var(--success);
 }
-.money__actions {
-  white-space: nowrap;
+.money__cell svg {
+  flex: none;
+}
+.money__source,
+.money__account,
+.money__path {
+  font-size: 12.5px;
+}
+.money__source svg {
+  color: var(--text-quiet);
+}
+.money__path {
+  user-select: text;
+}
+.money__footer {
+  height: 41px;
+  flex: none;
+  font-size: 12px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--hairline-strong);
+  padding: 0 6px;
+}
+.money__empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 0 8%;
+  color: var(--text-dim);
+}
+.money__list .money__empty {
+  height: 100%;
+}
+.money__empty h2 {
+  color: var(--text);
+  font: 500 23px var(--font-serif);
+}
+
+.money__budget {
+  grid-template-columns: minmax(0, 1fr) 1.6fr 1fr 1fr;
+}
+.money__budget > span:nth-last-child(-n+2),
+.money__bill > span:nth-last-child(2),
+.money__receipt > span:last-child {
   text-align: right;
-  opacity: 0;
-  transition: opacity var(--d-fast) var(--ease);
 }
-.money__tx tr:hover .money__actions,
-.money__tx tr:focus-within .money__actions {
-  opacity: 1;
+.money__track {
+  gap: 10px;
+  font: 12px var(--font-mono);
 }
-.money__mapping {
-  position: absolute;
-  right: 0;
-  top: 40px;
-  z-index: 5;
-  width: 300px;
-  padding: 16px;
-  border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--hairline-strong);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+.money__track > span {
+  flex: 1;
+  height: 4px;
+  background: var(--hairline-strong);
+}
+.money__track i {
+  display: block;
+  height: 100%;
+  background: var(--ledger-ink);
+}
+.money__track.is-near i {
+  background: var(--warm);
+}
+.money__track.is-over i {
+  background: var(--danger);
+}
+.money__track.is-over {
+  color: var(--danger);
+}
+.money__bill {
+  grid-template-columns: minmax(0, 2fr) 1fr 1fr 1fr 28px;
+}
+.money__receipt {
+  grid-template-columns: 86px minmax(0, 1fr) minmax(0, 2fr) 120px;
+}
+.money__history,
+.money__review,
+.money-form__pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.money__history,
+.money__review {
+  border-bottom: 1px solid var(--hairline);
+  padding: 11px 0;
+  font-size: 13.5px;
+}
+
+/* The shared Modal portals these forms outside the Money view. */
+.money-form {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  font-size: 13.5px;
 }
+.money-form__wide {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.money-form label,
 .money__mapping label {
   display: grid;
-  grid-template-columns: 90px 1fr;
+  gap: 5px;
+  color: var(--text-dim);
+}
+.money-form label.money-form__check {
+  display: flex;
   align-items: center;
+}
+.money-form .select,
+.money__mapping .select,
+.money-form .text-input {
+  min-width: 0;
+}
+.money-form :is(input, select) {
+  color: var(--text);
+}
+.money-form label > input:not([type="checkbox"]) {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r);
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--line-control);
+  width: 100%;
+  min-width: 0;
+}
+.money-form__actions,
+.money__mapping-actions {
+  display: flex;
   gap: 8px;
-  font-size: 13px;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  margin-top: 6px;
 }
-.money__mapping p {
-  margin: 0;
-  font-size: 13px;
+.money-form__actions .btn--danger {
+  margin-right: auto;
 }
-/* The row asked about: its words, then the amount as the file has it (with its sign) and the day. */
+.money__mapping {
+  display: grid;
+  gap: 12px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.money__mapping label {
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+}
 .money__sign-row {
   display: grid;
   gap: 2px;
   padding: 8px 0;
   border-block: 1px solid var(--hairline);
 }
-.money__sign-row span:first-child {
-  overflow-wrap: anywhere;
-}
 .money__sign-row span:last-child {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font: 12px var(--font-mono);
   color: var(--text-dim);
 }
-.money__mapping-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.money .page__actions {
-  position: relative;
-}
+
 /* Settings → My details */
 .money-field {
   display: grid;
@@ -338,57 +468,69 @@
   padding-top: 8px;
 }
 
-/* Add expense / Add bill: one line of fields under the page head (no card). */
-.money__add {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 24px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--hairline);
+@container ledger (max-width: 881px) {
+  .money__grid {
+    grid-template-columns: 76px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.9fr) 112px;
+  }
+  .money__grid .money__account {
+    display: none;
+  }
+  .money__record {
+    font-size: 13px;
+  }
+  .money__tools {
+    gap: 15px;
+  }
 }
-.money__add input:not([type="checkbox"]) {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--hairline-strong);
-  background: var(--bg);
-  color: var(--text);
-  font-size: 14px;
+@container ledger (max-width: 790px) {
+  .money__tab, .money__tool {
+    font-size: 13px;
+  }
+  .money__tools {
+    gap: 12px;
+  }
+  .money__month {
+    margin-left: 3px;
+  }
+  .money__head, .money__grid {
+    gap: 8px;
+  }
+  .money__filter {
+    width: 120px;
+  }
+  .money__device {
+    max-width: 8ch;
+  }
 }
-.money__add input:focus-visible {
-  outline: 2px solid rgba(var(--accent-rgb), 0.35);
-  outline-offset: 1px;
-  border-color: rgba(var(--accent-rgb), 0.6);
+@container ledger (max-width: 665px) {
+  .money__head, .money__tools {
+    flex-wrap: wrap;
+  }
+  .money__tools {
+    padding-bottom: 4px;
+  }
+  .money__grid {
+    grid-template-columns: 69px minmax(0, 1.3fr) minmax(0, 1fr) 110px;
+  }
+  .money__grid > :nth-child(4) {
+    display: none;
+  }
 }
-.money__add-amount {
-  width: 96px;
-}
-.money__add-name {
-  flex: 1 1 180px;
-  max-width: 260px;
-}
-.money__add-day {
-  width: 56px;
-}
-.money__add-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.money__add input[type="date"] {
-  color-scheme: dark;
-}
-
-/* Transactions: the filter sits at the right of the heading. */
-.money__ledger .act-card__head {
-  justify-content: flex-start;
-}
-.money__filter {
-  margin-left: auto;
-  max-width: 220px;
-  height: 30px;
+@container ledger (min-width: 1216px) {
+  .money__record {
+    min-height: 46px;
+    font-size: 14px;
+  }
+  .money__total {
+    min-width: 206px;
+  }
+  .money__chart {
+    margin: 31px 0 12px;
+  }
+  .money__bars {
+    height: 88px;
+  }
+  .money__figure {
+    font-size: 37px;
+  }
 }

@@ -65,7 +65,9 @@ Ctrl+K opens a command box from anywhere in the app: search your chats, jump to 
 
 **Conversations** lists every chat. Point at a row for its Settle button (the tick), which moves a finished chat down to Settled, and a “…” menu to pin, rename or delete. A deleted chat can be brought back for ten minutes.
 
-In a chat you can ask for the same answer from a different model (“Try again with another model”) and copy the whole chat as text.
+In a chat you can ask for the same answer from a different model (“Try again with another model”) and copy the whole chat as text. Editing an earlier message uses the model pinned to the chat or your current default. The usual [rules for browser and screen requests](guide:models) still apply.
+
+If you see “Couldn't confirm delivery” on the desktop, try sending the same draft again in that window. Even if you visited another chat in between, Argus can recognize the retry. Changing the message or its attachments starts a new request.
 
 Argus starts some chats itself: a finished research job, a phone call it made, texts it answered. They appear in the same list.
 

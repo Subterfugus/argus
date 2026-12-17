@@ -25,7 +25,14 @@ When Google can't be used (no key, the month's allowance spent, the internet dow
 - **Wake word** turns “Hey Argus” on or off.
 - **Wake word sensitivity**: lower it if the TV sets Argus off; raise it if you have to repeat yourself.
 - **Double-check the wake word** takes a second look before waking, which cuts false starts.
-- The microphone and speakers Argus uses are picked in [Settings → Microphone & speakers](settings:audio).
+
+## Checking the microphone and speakers
+
+Open [Settings → Microphone & speakers](settings:audio) to see which microphone Argus is using on this PC. If the call cable is the only input, plug in a microphone. If another mic is available, you can switch to it on this page. **Undo switch** restores your previous choice.
+
+Click **Test mic** and speak normally for three seconds. The bars should reach about halfway. If you see **No signal**, check the mute switch and the **Input device**. Under **Speakers**, choose the output and click **Play test** to hear a short sentence.
+
+If you pick a microphone by name, **If the mic disconnects** lets you choose what happens next. **Use system default** skips the call cable when a microphone is available. You can also pick a specific backup or choose **Wait for this mic** to pause input. With a named backup, input pauses if both mics are missing. Argus returns to your first choice when it reconnects. These choices apply only to Argus on this PC.
 
 ## Talking over Argus
 

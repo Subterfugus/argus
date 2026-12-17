@@ -61,6 +61,7 @@ await page.screenshot({ path: path.join(OUT, "calls-edit-time.png") });
 
 // Activity → Coming up, with calls among the timers.
 await page.goto(`${APP}/?port=${PORT}&view=activity`);
+await page.getByRole("button", { name: "Reminders", exact: true }).click();
 await page.locator("text=Coming up").first().waitFor({ timeout: 20_000 });
 await sleep(700);
 await page.screenshot({ path: path.join(OUT, "calls-activity.png"), fullPage: true });

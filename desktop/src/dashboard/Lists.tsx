@@ -30,7 +30,7 @@ export function ListsSection() {
   // Tabs in the order the lists were made, so they don't jump around as items change.
   const tabs = useMemo(() => [...(lists ?? [])].sort((a, b) => a.createdAt - b.createdAt), [lists]);
   const cur = tabs.find((l) => l.id === sel) ?? tabs.find((l) => l.name === "To-do") ?? tabs[0];
-  if (lists === null) return null;
+  if (lists === null) return <p className="act-card__empty">{conn === "connected" ? "Loading lists…" : "Your lists will appear when connected."}</p>;
 
   const pick = (id: string) => {
     setSel(id);

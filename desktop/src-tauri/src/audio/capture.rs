@@ -23,7 +23,8 @@ use cpal::{
 use ringbuf::{traits::*, HeapCons, HeapRb};
 use tokio::sync::mpsc as tmpsc;
 
-use super::{default_device, device_name, find_device, is_benign_stream_error, resample::Resampler, rms_to_level, AudioShared};
+use super::{default_device, device_name, is_benign_stream_error, named_device, resample::Resampler, rms_to_level, AudioShared};
+use crate::config::InputFallback;
 
 pub const TARGET_RATE: u32 = 16_000;
 pub const FRAME_SAMPLES: usize = 320; // 20 ms at 16 kHz
@@ -31,6 +32,7 @@ const POLL_INTERVAL: Duration = Duration::from_secs(3);
 
 enum CaptureCmd {
     SetDevice(Option<String>),
+    FallbackChanged,
     StreamError(String),
     Shutdown,
 }
@@ -52,6 +54,10 @@ pub struct CaptureHandle {
 impl CaptureHandle {
     pub fn set_device(&self, name: Option<String>) {
         let _ = self.tx.send(CaptureCmd::SetDevice(name));
+    }
+
+    pub fn fallback_changed(&self) {
+        let _ = self.tx.send(CaptureCmd::FallbackChanged);
     }
 
     pub fn shutdown(&self) {
@@ -114,7 +120,6 @@ struct OpenInput {
     // Held only to keep the stream alive.
     _stream: cpal::Stream,
     name: String,
-    matched: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -126,16 +131,21 @@ fn capture_loop(
     src_tx: mpsc::Sender<Source>,
     worker: Thread,
     in_ctrl: tmpsc::UnboundedSender<String>,
-    device_name: Arc<Mutex<Option<String>>>,
+    current_name: Arc<Mutex<Option<String>>>,
 ) {
     let mut failures: u32 = 0;
     loop {
-        let opened = open_input(wanted.as_deref(), &src_tx, &worker, &self_tx);
+        let fallback = shared.status().input_fallback;
+        let opened = match input_device(wanted.as_deref(), &fallback) {
+            Some(dev) => open_input(dev, &src_tx, &worker, &self_tx).map(Some),
+            None if wanted.is_some() && fallback != InputFallback::Auto => Ok(None),
+            None => Err("No microphone found".to_string()),
+        };
         let current = match opened {
-            Ok(open) => {
+            Ok(Some(open)) => {
                 failures = 0;
                 log::info!("mic opened: {} (requested {:?})", open.name, wanted);
-                if let Ok(mut n) = device_name.lock() {
+                if let Ok(mut n) = current_name.lock() {
                     *n = Some(open.name.clone());
                 }
                 let name = open.name.clone();
@@ -146,18 +156,22 @@ fn capture_loop(
                 let _ = in_ctrl.send(serde_json::json!({ "t": "mic", "device": open.name }).to_string());
                 Some(open)
             }
-            Err(e) => {
-                failures += 1;
-                if failures <= 3 || failures % 20 == 0 {
-                    log::warn!("mic open failed: {e}");
+            unavailable => {
+                // Waiting for the named device(s) is a normal idle state. Retry quietly on each poll.
+                let error = unavailable.err();
+                if let Some(e) = &error {
+                    failures += 1;
+                    if failures <= 3 || failures % 20 == 0 {
+                        log::warn!("mic open failed: {e}");
+                    }
                 }
-                if let Ok(mut n) = device_name.lock() {
+                if let Ok(mut n) = current_name.lock() {
                     *n = None;
                 }
                 shared.mic_level.store(0.0);
                 shared.update_status(|s| {
                     s.input_device = None;
-                    s.error = Some(e);
+                    s.error = error;
                 });
                 None
             }
@@ -170,6 +184,12 @@ fn capture_loop(
                     wanted = d;
                     break;
                 }
+                Ok(CaptureCmd::FallbackChanged) => {
+                    // Changing a backup needn't interrupt the preferred microphone.
+                    if current.as_ref().is_none_or(|open| Some(open.name.as_str()) != wanted.as_deref()) {
+                        break;
+                    }
+                }
                 Ok(CaptureCmd::StreamError(e)) => {
                     log::warn!("mic stream error: {e}");
                     shared.update_status(|s| s.error = Some(format!("Microphone error: {e}")));
@@ -179,7 +199,10 @@ fn capture_loop(
                 Ok(CaptureCmd::Shutdown) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {
                     let Some(open) = &current else { break }; // retry opening
-                    if should_reopen(wanted.as_deref(), open) {
+                    // Re-evaluate the actual route while on a fallback, even when the preferred mic
+                    // is still absent. A newly plugged-in microphone can replace a silent call cable.
+                    let next = input_device(wanted.as_deref(), &fallback).and_then(|d| device_name(&d));
+                    if next.as_deref() != Some(open.name.as_str()) {
                         log::info!("mic device changed; reopening");
                         break;
                     }
@@ -190,25 +213,63 @@ fn capture_loop(
     }
 }
 
-fn should_reopen(wanted: Option<&str>, open: &OpenInput) -> bool {
-    match wanted {
-        // Following the system default: reopen when the default endpoint changes.
-        None => default_device(true)
-            .and_then(|d| device_name(&d))
-            .is_some_and(|name| name != open.name),
-        // Fell back to the default because the requested device was missing: reopen once it appears.
-        Some(want) if !open.matched => find_device(true, Some(want)).is_some_and(|(_, found)| found),
-        Some(_) => false,
+fn input_device(wanted: Option<&str>, fallback: &InputFallback) -> Option<cpal::Device> {
+    choose_input(wanted, fallback, |name| match name {
+        Some(name) => named_device(true, name),
+        None => default_device(true),
+    })
+}
+
+fn choose_input<T>(
+    wanted: Option<&str>,
+    fallback: &InputFallback,
+    mut find: impl FnMut(Option<&str>) -> Option<T>,
+) -> Option<T> {
+    let Some(name) = wanted else { return find(None) };
+    find(Some(name)).or_else(|| match fallback {
+        InputFallback::Auto => find(None),
+        InputFallback::Device(backup) => find(Some(backup)),
+        InputFallback::Wait => None,
+    })
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+
+    fn choose(devices: &[&str], wanted: Option<&str>, fallback: InputFallback) -> Option<String> {
+        choose_input(wanted, &fallback, |name| {
+            let choice = name.or_else(|| devices.first().copied())?;
+            devices.contains(&choice).then(|| choice.to_string())
+        })
+    }
+
+    #[test]
+    fn fallback_tracks_a_new_default_and_returns_to_the_saved_mic() {
+        let pick = |devices: &[&str]| choose(devices, Some("USB"), InputFallback::Auto);
+        assert_eq!(pick(&["CABLE Output"]).as_deref(), Some("CABLE Output"));
+        assert_eq!(pick(&["Array", "CABLE Output"]).as_deref(), Some("Array"));
+        assert_eq!(pick(&["Array", "USB"]).as_deref(), Some("USB"));
+        assert_eq!(choose(&["Array", "CABLE Output"], Some("CABLE Output"), InputFallback::Auto).as_deref(), Some("CABLE Output"));
+    }
+
+    #[test]
+    fn wait_and_named_backup_never_open_an_unselected_mic() {
+        assert_eq!(choose(&["Array"], Some("USB"), InputFallback::Wait), None);
+        let backup = InputFallback::Device("Headset".into());
+        assert_eq!(choose(&["Array"], Some("USB"), backup.clone()), None);
+        assert_eq!(choose(&["Array", "Headset"], Some("USB"), backup).as_deref(), Some("Headset"));
+        assert_eq!(choose(&["Array", "USB"], Some("USB"), InputFallback::Wait).as_deref(), Some("USB"));
+        assert_eq!(choose(&["Array"], None, InputFallback::Wait).as_deref(), Some("Array"));
     }
 }
 
 fn open_input(
-    wanted: Option<&str>,
+    dev: cpal::Device,
     src_tx: &mpsc::Sender<Source>,
     worker: &Thread,
     err_tx: &mpsc::Sender<CaptureCmd>,
 ) -> Result<OpenInput, String> {
-    let (dev, matched) = find_device(true, wanted).ok_or_else(|| "No microphone found".to_string())?;
     let name = device_name(&dev).unwrap_or_else(|| "Microphone".to_string());
     let supported = dev
         .default_input_config()
@@ -245,7 +306,6 @@ fn open_input(
     Ok(OpenInput {
         _stream: stream,
         name,
-        matched,
     })
 }
 

@@ -1,27 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlarmClock, Bell, ChevronLeft, ChevronRight, Copy, Download, Lock, MapPin, Plus, Repeat2, Smartphone, Timer, Trash2 } from "lucide-react";
-import type { CalendarAlarmInfo, CalendarEvent, CalendarEventInput, CalendarRepeat } from "@jarvis/protocol";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { AlarmClock, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Link2, Lock, MapPin, Plus, Repeat2, Settings2, Timer, Trash2, X } from "lucide-react";
+import type { CalendarAlarmInfo, CalendarEvent, CalendarEventInput, CalendarFeed, CalendarRepeat } from "@jarvis/protocol";
 import { Button, IconButton, Modal, Segmented, Select, Switch, TextArea, TextInput, cx } from "@/components/ui";
 import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
+import { addDays, allDaySpans, endOf, eventsOn, minuteOfDay, monthRange, sameDay, slotTime, sod, timedBlocks, weekStart } from "./calendarLayout";
 import { useNav } from "./Dashboard";
+import "@/styles/calendar.css";
 
 // ───────────────────────── Dates (the PC's local time) ─────────────────────────
 
 const DAY = 86_400_000;
-const sod = (d: Date | number) => {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-};
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const addMonths = (d: Date, n: number) => {
   const first = new Date(d.getFullYear(), d.getMonth() + n, 1);
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last));
 };
-/** Weeks start on Monday, like the calendar Argus writes (WKST=MO). */
-const weekStart = (d: Date) => addDays(sod(d), -((d.getDay() + 6) % 7));
-const sameDay = (a: Date | number, b: Date | number) => sod(a).getTime() === sod(b).getTime();
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -31,10 +24,11 @@ const fromInputs = (date: string, time: string): Date | null => {
   if (!dm || !tm) return null;
   return new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), Number(tm[1]), Number(tm[2]));
 };
-const timeText = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const shortTime = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+const timeText = (ms: number) => shortTime.format(ms);
 /** The month grid's short time ("10am", "11:59pm"; a 24-hour clock stays "10:00"), so a title has room beside it. */
 function chipTime(ms: number): string {
-  const parts = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" }).formatToParts(new Date(ms));
+  const parts = shortTime.formatToParts(ms);
   const period = parts.find((p) => p.type === "dayPeriod")?.value.toLowerCase().replace(/[^a-z]/g, "");
   const hour = parts.find((p) => p.type === "hour")?.value;
   const minute = parts.find((p) => p.type === "minute")?.value;
@@ -57,8 +51,6 @@ const localZone = (() => {
   }
 })();
 
-/** End of an event for layout: all-day ends are the midnight after; a timed event without an end takes no time. */
-const endOf = (e: CalendarEvent) => e.end ?? (e.allDay ? e.start + DAY : e.start);
 const isJarvis = (e: CalendarEvent) => e.source === "jarvis" || e.feedId === "jarvis";
 
 // ───────────────────────── Reminders and alarms Argus set (CalendarEvent.alarm) ─────────────────────────
@@ -88,17 +80,6 @@ function AlarmIcon({ a, size }: { a: CalendarAlarmInfo; size: number }) {
   return <Bell size={size} aria-hidden="true" />;
 }
 
-function eventsOn(events: CalendarEvent[], day: Date): CalendarEvent[] {
-  const a = day.getTime();
-  const b = addDays(day, 1).getTime();
-  return events
-    .filter((e) => {
-      const end = endOf(e);
-      return end > e.start ? e.start < b && end > a : e.start >= a && e.start < b;
-    })
-    .sort((x, y) => Number(!!y.allDay) - Number(!!x.allDay) || x.start - y.start || x.title.localeCompare(y.title));
-}
-
 function spanText(e: CalendarEvent): string {
   if (e.allDay) {
     const last = addDays(sod(endOf(e)), -1);
@@ -108,16 +89,6 @@ function spanText(e: CalendarEvent): string {
   const s = `${dayText(new Date(e.start))}, ${timeText(e.start)}`;
   if (!e.end || e.end <= e.start) return s;
   return sameDay(e.start, e.end) ? `${s} – ${timeText(e.end)}` : `${s} – ${dayText(new Date(e.end))}, ${timeText(e.end)}`;
-}
-
-/** The time column in agenda rows, for the day being shown. */
-function rowTime(e: CalendarEvent, day: Date): string {
-  if (e.allDay) return "All day";
-  if (e.due) return `Due ${timeText(e.start)}`;
-  const startsToday = sameDay(e.start, day);
-  const endsToday = !!e.end && e.end > e.start && sameDay(e.end, day);
-  if (!startsToday) return endsToday ? `Until ${timeText(e.end!)}` : "All day";
-  return e.end && e.end > e.start && endsToday ? `${timeText(e.start)} – ${timeText(e.end)}` : timeText(e.start);
 }
 
 export function describeRepeat(r: CalendarRepeat | undefined, start: Date): string {
@@ -166,9 +137,9 @@ const VIEW_KEY = "jarvis.calendar.view";
 const readView = (): CalView => {
   try {
     const v = localStorage.getItem(VIEW_KEY);
-    return v === "week" || v === "day" ? v : "month";
+    return v === "month" || v === "day" ? v : "week";
   } catch {
-    return "month";
+    return "week";
   }
 };
 
@@ -192,8 +163,13 @@ export function CalendarView() {
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [jump, setJump] = useState(0);
+  const focusDay = useRef(false);
+  const jumpTo = (d: Date) => {
+    setCursor(d);
+    setJump((n) => n + 1);
+  };
   const now = useNow(30_000);
-  const today = sod(now);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const setView = (v: CalView) => {
@@ -206,10 +182,7 @@ export function CalendarView() {
   };
 
   const range = useMemo(() => {
-    if (view === "month") {
-      const from = weekStart(new Date(cursor.getFullYear(), cursor.getMonth(), 1));
-      return { from, days: 42 };
-    }
+    if (view === "month") return monthRange(cursor);
     if (view === "week") return { from: weekStart(cursor), days: 7 };
     return { from: sod(cursor), days: 1 };
   }, [view, cursor]);
@@ -237,19 +210,16 @@ export function CalendarView() {
     void load();
   }, [conn, load, rev]);
 
-  // Whether any calendar is linked, for the header's "Linked calendars" / "Link a calendar" (on a PC connected to a
-  // main PC, the main PC's list, relayed).
   const go = useNav((s) => s.go);
-  const [hasFeeds, setHasFeeds] = useState<boolean | null>(null);
+  const [feeds, setFeeds] = useState<CalendarFeed[]>([]);
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     if (conn !== "connected") return;
     let stale = false;
     void rpc("calendar.feeds", {})
-      .then((f) => !stale && setHasFeeds(f.length > 0))
-      .catch(() => !stale && setHasFeeds(null));
-    return () => {
-      stale = true;
-    };
+      .then((f) => !stale && setFeeds(f))
+      .catch(() => !stale && setFeeds([]));
+    return () => { stale = true; };
   }, [conn, rev]);
 
   const step = (dir: 1 | -1) => setCursor((c) => (view === "month" ? addMonths(c, dir) : addDays(c, dir * (view === "week" ? 7 : 1))));
@@ -258,11 +228,8 @@ export function CalendarView() {
     if (!canEdit) return;
     const d = new Date(day);
     if (sameDay(d, now)) {
-      // The next whole hour, today.
-      const t = new Date(now);
-      t.setMinutes(0, 0, 0);
-      t.setHours(t.getHours() + 1);
-      d.setHours(Math.min(t.getHours(), 23), 0, 0, 0);
+      // The next whole hour, including midnight after 11 PM.
+      d.setHours(new Date(now).getHours() + 1, 0, 0, 0);
     } else d.setHours(9, 0, 0, 0);
     setDialog({ kind: "new", start: d });
   };
@@ -274,11 +241,14 @@ export function CalendarView() {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if (dialog || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.closest("input, textarea, select, [contenteditable='true']") || t.closest('[role="radiogroup"]'))) return;
+      if (t?.closest("input, textarea, select, [contenteditable='true'], .cw-menu")) return;
       if (!rootRef.current?.isConnected) return;
       const k = e.key;
+      // When the time grid itself has focus, let the browser scroll it with the up and down keys.
+      if (t?.classList.contains("cw-scroll") && (k === "ArrowUp" || k === "ArrowDown")) return;
       const move = (n: number) => {
         e.preventDefault();
+        focusDay.current = true;
         setCursor((c) => addDays(c, n));
       };
       if (k === "ArrowLeft") move(-1);
@@ -287,11 +257,13 @@ export function CalendarView() {
       else if (k === "ArrowDown" && view !== "day") move(7);
       else if (k === "PageUp") {
         e.preventDefault();
+        focusDay.current = !!t?.hasAttribute("data-day");
         step(-1);
       } else if (k === "PageDown") {
         e.preventDefault();
+        focusDay.current = !!t?.hasAttribute("data-day");
         step(1);
-      } else if (k === "t" || k === "T") setCursor(sod(Date.now()));
+      } else if (k === "t" || k === "T") jumpTo(sod(Date.now()));
       else if (k === "m" || k === "M") setView("month");
       else if (k === "w" || k === "W") setView("week");
       else if (k === "d" || k === "D") setView("day");
@@ -310,7 +282,8 @@ export function CalendarView() {
   // Keep the selected day cell focused as it moves, so the focus ring follows the arrows.
   useEffect(() => {
     const cell = rootRef.current?.querySelector<HTMLElement>(`[data-day="${ymd(cursor)}"]`);
-    if (cell && rootRef.current?.contains(document.activeElement) && document.activeElement?.hasAttribute("data-day")) cell.focus();
+    if (cell && (focusDay.current || document.activeElement?.hasAttribute("data-day"))) cell.focus();
+    focusDay.current = false;
   }, [cursor, view]);
 
   const exportIcs = async () => {
@@ -325,91 +298,88 @@ export function CalendarView() {
     }
   };
 
-  const title =
-    view === "month"
-      ? cursor.toLocaleDateString([], { month: "long", year: "numeric" })
-      : view === "week"
-        ? (() => {
-            const a = weekStart(cursor);
-            const b = addDays(a, 6);
-            return a.getMonth() === b.getMonth()
-              ? `${a.getDate()} – ${b.toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" })}`
-              : `${dayText(a, { day: "numeric", month: "short" })} – ${dayText(b, { day: "numeric", month: "short", year: "numeric" })}`;
-          })()
-        : cursor.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-
-  const list = events ?? [];
+  const last = addDays(range.from, range.days - 1);
+  const crossMonth = view === "week" && range.from.getMonth() !== last.getMonth();
+  const label = crossMonth
+    ? [range.from, last].map((d) => dayText(d, { month: "short", year: d.getFullYear() !== last.getFullYear() ? "numeric" : undefined })).join(" – ")
+    : dayText(cursor, { month: "long", day: view === "day" ? "numeric" : undefined });
+  const year = (crossMonth ? last : cursor).getFullYear();
+  const visible = useMemo(() => (events ?? []).filter((e) => !hidden.has(sourceId(e))), [events, hidden]);
+  const days = useMemo(() => Array.from({ length: range.days }, (_, i) => addDays(range.from, i)), [range]);
+  const onOpenDay = (d: Date) => {
+    setCursor(d);
+    setView("day");
+  };
+  const grid = { days, cursor, now, events: visible, loading: events == null, onOpenDay, onOpen: open };
   return (
-    <div className="page page--wide calendar" ref={rootRef}>
-      <header className="page__head">
-        <div>
+    <div className="cw-root" ref={rootRef}>
+      <div className="cw-page">
+        <header className="cw-toolbar">
           <h1 className="view-title">Calendar</h1>
-          <p className="page__sub">Your events, your linked calendars (read-only), and the reminders and alarms Argus set.</p>
-        </div>
-        <div className="page__actions">
-          {hasFeeds !== null && (
-            <Button size="sm" variant="secondary" onClick={() => go("settings", "calendar")} title={hasFeeds ? "Settings → Linked calendars" : "Link a school or work calendar (.ics) so its events show up here and in your briefing"}>
-              {hasFeeds ? "Linked calendars" : "Link a calendar"}
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" icon={<Download size={14} />} loading={exporting} disabled={!canEdit} onClick={() => void exportIcs()} title="Download Argus's calendar as an .ics file">
-            Download .ics
-          </Button>
+          <CalendarSources
+            feeds={feeds}
+            events={events ?? []}
+            hidden={hidden}
+            onToggle={(key) => setHidden((prev) => {
+              const next = new Set(prev);
+              if (next.has(key)) next.delete(key);
+              else next.add(key);
+              return next;
+            })}
+            onSettings={() => go("settings", "calendar")}
+            onExport={() => void exportIcs()}
+            exporting={exporting}
+            canEdit={canEdit}
+          />
           <Button size="sm" variant="primary" icon={<Plus size={14} />} disabled={!canEdit} onClick={() => newAt(cursor)} title="New event (N)">
             New event
           </Button>
-        </div>
-      </header>
-
-      <div className="calendar__bar">
-        <div className="calendar__nav">
+        </header>
+        <div className="cw-nav">
+          <Button size="sm" onClick={() => jumpTo(sod(Date.now()))} title="Today (T)">Today</Button>
           <IconButton size="sm" label={`Previous ${view} (PageUp)`} icon={<ChevronLeft size={16} />} onClick={() => step(-1)} />
-          <Button size="sm" variant="secondary" onClick={() => setCursor(sod(Date.now()))} title="Today (T)">
-            Today
-          </Button>
           <IconButton size="sm" label={`Next ${view} (PageDown)`} icon={<ChevronRight size={16} />} onClick={() => step(1)} />
-          <h2 className="calendar__title" aria-live="polite">
-            {title}
+          <h2 className="cw-range" aria-live="polite">
+            <span>{label} <span>{year}</span></span>
+            {view === "week" && <span className="sr-only">{dayText(range.from)} to {dayText(last)}</span>}
+            <input
+              type="date" value={ymd(cursor)} aria-label="Jump to date" title="Jump to date"
+              onClick={(e) => { if (navigator.userActivation.isActive) e.currentTarget.showPicker?.(); }}
+              onChange={(e) => {
+                const date = fromInputs(e.target.value, "");
+                if (date) jumpTo(date);
+              }}
+            />
           </h2>
+          <Segmented<CalView>
+            size="sm"
+            label="Calendar view"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "day", label: "Day", hint: "D" },
+              { value: "week", label: "Week", hint: "W" },
+              { value: "month", label: "Month", hint: "M" },
+            ]}
+          />
         </div>
-        <Segmented<CalView>
-          size="sm"
-          label="Calendar view"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "month", label: "Month", hint: "M" },
-            { value: "week", label: "Week", hint: "W" },
-            { value: "day", label: "Day", hint: "D" },
-          ]}
-        />
+
+        {error && (
+          <div className="cw-error" role="alert">
+            <span>Couldn't load the calendar. {error}</span>
+            <Button size="sm" onClick={() => void load()}>Try again</Button>
+          </div>
+        )}
+        {view === "month" ? (
+          <MonthGrid {...grid} onPick={setCursor} onNew={newAt} />
+        ) : (
+          <TimeGrid
+            {...grid}
+            jump={jump}
+            onNew={canEdit ? (start, allDay) => setDialog({ kind: "new", start, allDay }) : undefined}
+          />
+        )}
       </div>
-
-      {error && events == null ? (
-        <div className="calendar__error" role="alert">
-          <span>Couldn't load the calendar: {error}</span>
-          <Button size="sm" variant="secondary" onClick={() => void load()}>
-            Try again
-          </Button>
-        </div>
-      ) : view === "month" ? (
-        <MonthGrid from={range.from} month={cursor.getMonth()} cursor={cursor} today={today} events={list} loading={events == null} onPick={setCursor} onOpenDay={(d) => (setCursor(d), setView("day"))} onNew={newAt} onOpen={open} />
-      ) : (
-        <Agenda
-          days={Array.from({ length: range.days }, (_, i) => addDays(range.from, i))}
-          single={view === "day"}
-          cursor={cursor}
-          now={now}
-          events={list}
-          loading={events == null}
-          onPick={setCursor}
-          onOpenDay={(d) => (setCursor(d), setView("day"))}
-          onNew={newAt}
-          onOpen={open}
-        />
-      )}
-
-
       {dialog && (
         <EventDialog
           key={dialog.kind === "new" ? `new-${dialog.start.getTime()}-${dialog.copy?.id ?? ""}` : dialog.event.id}
@@ -423,81 +393,163 @@ export function CalendarView() {
   );
 }
 
-// ───────────────────────── Month ─────────────────────────
+// Linked account calendars may share a feed id. Preserve separately named calendars in the menu.
+function sourceId(e: CalendarEvent) {
+  if (e.alarm) return "alarms";
+  if (isJarvis(e)) return "jarvis";
+  return e.feedId.startsWith("acct:") ? `${e.feedId}:${e.calendarName ?? ""}` : e.feedId;
+}
 
-function EventChip({ e, onOpen, compact }: { e: CalendarEvent; onOpen: (e: CalendarEvent) => void; compact?: boolean }) {
-  if (e.alarm) return <AlarmChip e={e} a={e.alarm} onOpen={onOpen} compact={compact} />;
-  const feed = !isJarvis(e);
+function CalendarSources(p: {
+  feeds: CalendarFeed[];
+  events: CalendarEvent[];
+  hidden: Set<string>;
+  onToggle: (id: string) => void;
+  onSettings: () => void;
+  onExport: () => void;
+  exporting: boolean;
+  canEdit: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (ev: Event) => {
+      if (!ref.current?.contains(ev.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    ref.current?.querySelector<HTMLButtonElement>("[aria-pressed]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+
+  const sources = new Map(p.feeds.map((f) => [f.id, f.name]));
+  for (const e of p.events) {
+    if (!isJarvis(e) && !e.alarm && !sources.has(sourceId(e))) sources.set(sourceId(e), e.calendarName ?? "Linked calendar");
+  }
+  sources.set("jarvis", "Argus");
+  sources.set("alarms", "Alarms & reminders");
+  const filtered = Array.from(sources.keys()).some((key) => p.hidden.has(key));
   return (
-    <button
-      type="button"
-      className={cx("cal-chip", feed ? "is-feed" : "is-jarvis", e.allDay && "is-allday", e.due && "is-due")}
-      title={`${e.title} · ${spanText(e)}${feed ? ` · ${e.calendarName ?? "Linked calendar"} (read-only)` : ""}`}
-      onClick={(ev) => {
-        ev.stopPropagation();
-        onOpen(e);
-      }}
-      onDoubleClick={(ev) => ev.stopPropagation()}
-    >
-      {!e.allDay && !compact && <span className="cal-chip__time num">{chipTime(e.start)}</span>}
-      <span className="cal-chip__title">{e.title}</span>
-      {feed && <Lock size={10} className="cal-chip__lock" aria-label="Read-only" />}
-    </button>
+    <div className="cw-sources" ref={ref} onKeyDown={(e) => {
+      if (open && e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+    }}>
+      <Button ref={button} variant="ghost" size="sm" icon={<Link2 size={15} />} trailing={<ChevronDown size={12} />}
+        aria-controls={open ? id : undefined} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        {filtered ? "Calendars filtered" : "Linked calendars"}
+      </Button>
+      {open && (
+        <div className="cw-menu" id={id} role="dialog" aria-label="Linked calendars">
+          <header>Show on calendar <IconButton size="sm" label="Close" icon={<X size={14} />} onClick={close} /></header>
+          {[...sources].map(([key, name]) => (
+            <button key={key} className="cw-filter" data-source={key} aria-pressed={!p.hidden.has(key)} onClick={() => p.onToggle(key)} title={name}>
+              <i aria-hidden="true" />
+              <span>{name}</span>
+              {key !== "jarvis" && key !== "alarms" && <Link2 size={13} aria-hidden="true" />}
+              {!p.hidden.has(key) && <Check size={14} aria-hidden="true" />}
+            </button>
+          ))}
+          <hr />
+          <button className="cw-filter" onClick={p.onSettings}><Settings2 size={14} /> Manage linked calendars</button>
+          <button className="cw-filter" disabled={!p.canEdit || p.exporting} onClick={() => { close(); p.onExport(); }}><Download size={14} /> Download .ics</button>
+        </div>
+      )}
+    </div>
   );
 }
 
-/** A reminder or alarm in the month grid: its icon where an event has its dot, quieter text, no lock. */
-function AlarmChip({ e, a, onOpen, compact }: { e: CalendarEvent; a: CalendarAlarmInfo; onOpen: (e: CalendarEvent) => void; compact?: boolean }) {
-  return (
-    <button
-      type="button"
-      className={cx("cal-chip", "is-alarm", `is-${a.state}`)}
-      title={[alarmName(a), timeText(e.start), a.device, alarmState(a)].filter(Boolean).join(" · ")}
-      onClick={(ev) => {
-        ev.stopPropagation();
-        onOpen(e);
-      }}
-      onDoubleClick={(ev) => ev.stopPropagation()}
-    >
-      <span className="cal-chip__icon">
-        <AlarmIcon a={a} size={10} />
-      </span>
-      {!compact && <span className="cal-chip__time num">{chipTime(e.start)}</span>}
-      <span className="cal-chip__title">{alarmLabel(a) || ALARM_KIND[a.kind]}</span>
-    </button>
-  );
-}
-
-function MonthGrid(p: {
-  from: Date;
-  month: number;
+interface GridProps {
+  days: Date[];
   cursor: Date;
-  today: Date;
+  now: number;
   events: CalendarEvent[];
   loading: boolean;
-  onPick: (d: Date) => void;
-  onOpenDay: (d: Date) => void;
-  onNew: (d: Date) => void;
+  onOpenDay: (day: Date) => void;
   onOpen: (e: CalendarEvent) => void;
-}) {
-  const weeks = Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, i) => addDays(p.from, w * 7 + i)));
-  const MAX = 3;
+}
+
+interface EventProps {
+  e: CalendarEvent;
+  now: number;
+  onOpen: (e: CalendarEvent) => void;
+  style?: CSSProperties;
+  month?: boolean;
+  minutes?: number;
+  day?: Date;
+}
+
+function gridTime(ms: number) {
+  return shortTime.formatToParts(ms).filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim();
+}
+
+function EventBlock({ e, now, onOpen, style, month, minutes = 0, day }: EventProps) {
+  const a = e.alarm;
+  const label = a ? alarmLabel(a) || ALARM_KIND[a.kind] : e.title;
+  const repeat = e.repeat && describeRepeat(e.repeat, new Date(e.start));
+  const title = [
+    a ? alarmName(a) : e.title, spanText(e), e.location, repeat, a?.device, a?.repeat, a?.trigger, a && alarmState(a),
+    !a && !isJarvis(e) && `${e.calendarName ?? "Linked calendar"} (read-only)`,
+  ].filter(Boolean).join(" · ");
+  const entered = day && e.start < day.getTime();
+  const continues = day && endOf(e) > addDays(day, 1).getTime();
+  const tall = minutes >= 60;
+  const name = (
+    <span className="cw-name">
+      {a && <AlarmIcon a={a} size={12} />}
+      {!e.allDay && (month || !tall) && <span className="cw-chip-time">{chipTime(e.start)}</span>}
+      <span>{e.due && "Due "}{label}</span>
+    </span>
+  );
   return (
-    <div className={cx("cal-month", p.loading && "is-loading")} role="grid" aria-label="Month">
-      <div className="cal-month__head" role="row">
-        {MON_FIRST.map((d) => (
-          <div key={d} role="columnheader" className="cal-month__wd">
-            {WEEKDAYS[d]}
-          </div>
-        ))}
+    <button
+      type="button"
+      className={cx("cw-event", !tall && "cw-short", endOf(e) < now && "cw-past", a && `cw-${a.state}`)}
+      data-source={sourceId(e)}
+      style={style}
+      title={title}
+      aria-label={title}
+      onClick={(ev) => { ev.stopPropagation(); onOpen(e); }}
+      onDoubleClick={(ev) => ev.stopPropagation()}
+    >
+      {name}
+      {tall && (
+        <span className="cw-meta">
+          {entered ? "← " : gridTime(e.start)}
+          {!entered && !continues && <span>–</span>}
+          {continues ? " →" : <span>{gridTime(endOf(e))}</span>}
+        </span>
+      )}
+      {minutes >= 90 && e.location && <span className="cw-place">{e.location}</span>}
+    </button>
+  );
+}
+
+function MonthGrid(p: GridProps & { onPick: (d: Date) => void; onNew: (d: Date) => void }) {
+  const weeks = Array.from({ length: p.days.length / 7 }, (_, w) => p.days.slice(w * 7, w * 7 + 7));
+  const max = 3;
+  return (
+    <div className="cw-month" role="grid" aria-label="Month" aria-busy={p.loading}>
+      <div className="cw-month-head" role="row">
+        {MON_FIRST.map((d) => <div key={d} role="columnheader">{WEEKDAYS[d]}</div>)}
       </div>
-      {weeks.map((w) => (
-        <div key={ymd(w[0]!)} className="cal-month__week" role="row">
-          {w.map((d) => {
-            // Real events take the few lines a day has; reminders and alarms Argus set come after them.
+      {weeks.map((week) => (
+        <div key={ymd(week[0]!)} className="cw-week" role="row">
+          {week.map((d) => {
             const list = eventsOn(p.events, d).sort((x, y) => Number(!!x.alarm) - Number(!!y.alarm));
             const selected = sameDay(d, p.cursor);
-            const isToday = sameDay(d, p.today);
+            const isToday = sameDay(d, p.now);
             return (
               <div
                 key={ymd(d)}
@@ -506,24 +558,22 @@ function MonthGrid(p: {
                 tabIndex={selected ? 0 : -1}
                 aria-selected={selected}
                 aria-current={isToday ? "date" : undefined}
-                aria-label={`${d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}${list.length ? `, ${list.length} event${list.length > 1 ? "s" : ""}` : ""}`}
-                className={cx("cal-day", d.getMonth() !== p.month && "is-other", selected && "is-selected", isToday && "is-today", (d.getDay() === 0 || d.getDay() === 6) && "is-weekend")}
+                aria-label={`${dayText(d, { weekday: "long", day: "numeric", month: "long" })}, ${list.length} event${list.length === 1 ? "" : "s"}`}
+                className={cx("cw-cell", d.getMonth() !== p.cursor.getMonth() && "cw-other", isToday && "cw-today")}
                 onClick={() => p.onPick(d)}
                 onDoubleClick={() => p.onNew(d)}
               >
-                <button type="button" className="cal-day__num num" tabIndex={-1} onClick={(e) => (e.stopPropagation(), p.onOpenDay(d))} title="Open this day">
+                <button type="button" className="cw-date" tabIndex={-1} onClick={(e) => (e.stopPropagation(), p.onOpenDay(d))} title="Open this day">
                   {d.getDate()}
                 </button>
-                <div className="cal-day__events">
-                  {list.slice(0, list.length > MAX ? MAX - 1 : MAX).map((e) => (
-                    <EventChip key={e.id} e={e} onOpen={p.onOpen} />
-                  ))}
-                  {list.length > MAX && (
-                    <button type="button" className="cal-day__more" onClick={(e) => (e.stopPropagation(), p.onOpenDay(d))}>
-                      +{list.length - MAX + 1} more
-                    </button>
-                  )}
-                </div>
+                {list.slice(0, list.length > max ? max - 1 : max).map((e) => (
+                  <EventBlock key={e.id} e={e} month now={p.now} onOpen={p.onOpen} />
+                ))}
+                {list.length > max && (
+                  <button type="button" className="cw-more" onClick={(e) => (e.stopPropagation(), p.onOpenDay(d))}>
+                    +{list.length - max + 1} more
+                  </button>
+                )}
               </div>
             );
           })}
@@ -533,150 +583,108 @@ function MonthGrid(p: {
   );
 }
 
-// ───────────────────────── Week / day agenda ─────────────────────────
+const percent = (minutes: number) => `${(minutes / 1440) * 100}%`;
+const hourFormat = new Intl.DateTimeFormat([], { hour: "numeric" });
+const zoneFormat = new Intl.DateTimeFormat([], { timeZoneName: "short" });
 
-function Agenda(p: {
-  days: Date[];
-  single: boolean;
-  cursor: Date;
-  now: number;
-  events: CalendarEvent[];
-  loading: boolean;
-  onPick: (d: Date) => void;
-  onOpenDay: (d: Date) => void;
-  onNew: (d: Date) => void;
-  onOpen: (e: CalendarEvent) => void;
-}) {
+function TimeGrid(p: GridProps & { jump: number; onNew?: (d: Date, allDay?: boolean) => void }) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const single = p.days.length === 1;
+  const minute = minuteOfDay(p.now);
+  const here = p.days.some((d) => sameDay(d, p.now));
+  const zone = zoneFormat.formatToParts(p.cursor).find((part) => part.type === "timeZoneName")?.value;
+  const columns = useMemo(() => p.days.map((d) => timedBlocks(p.events, d)), [p.days, p.events]);
+  const spans = useMemo(() => allDaySpans(p.events, p.days), [p.days, p.events]);
+
+  // Start with daytime hours. An explicit jump to today also reveals the clock outside that range.
+  // Neither new events nor the ticking clock should reset manual scroll.
+  useLayoutEffect(() => {
+    const el = scroll.current!;
+    const hour = el.scrollHeight / 24;
+    const current = minuteOfDay(Date.now()) / 60;
+    const start = p.jump > 0 && here && (current < 8 || current > 7 + el.clientHeight / hour) ? current - el.clientHeight / hour / 2 : 7.55;
+    el.scrollTop = start * hour;
+  }, [p.jump, here, single]);
+
   return (
-    <div className={cx("cal-agenda", p.single && "is-single", p.loading && "is-loading")}>
-      {p.days.map((d) => {
-        const list = eventsOn(p.events, d);
-        const isToday = sameDay(d, p.now);
-        const selected = sameDay(d, p.cursor);
-        // The now line goes before the first timed event that hasn't started yet.
-        const nowAt = isToday ? list.findIndex((e) => !e.allDay && e.start > p.now) : -2;
-        const nowIndex = nowAt === -1 ? list.length : nowAt;
-        return (
-          <section
-            key={ymd(d)}
-            data-day={ymd(d)}
-            tabIndex={selected ? 0 : -1}
-            className={cx("cal-aday", isToday && "is-today", selected && !p.single && "is-selected")}
-            aria-current={isToday ? "date" : undefined}
-            aria-label={d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}
-            onClick={() => p.onPick(d)}
-          >
-            <header className="cal-aday__head">
-              {p.single ? (
-                <span className="cal-aday__label">{isToday ? "Today" : d.toLocaleDateString([], { weekday: "long" })}</span>
-              ) : (
-                <button type="button" className="cal-aday__label" onClick={(e) => (e.stopPropagation(), p.onOpenDay(d))}>
-                  <span className="cal-aday__wd">{WEEKDAYS[d.getDay()]}</span>
-                  <span className="cal-aday__date num">{d.getDate()}</span>
-                  {isToday && <span className="cal-aday__today">Today</span>}
-                </button>
-              )}
-              <IconButton size="sm" label={`New event on ${dayText(d)}`} icon={<Plus size={14} />} onClick={(e) => (e.stopPropagation(), p.onNew(d))} />
-            </header>
-            {list.length === 0 ? (
-              <>
-                {isToday && <NowLine now={p.now} />}
-                <p className="cal-aday__empty">{p.loading ? "" : "Nothing planned"}</p>
-              </>
-            ) : (
-              <ul className="cal-aday__list" role="list">
-                {list.map((e, i) => (
-                  <AgendaRow key={e.id} e={e} day={d} now={p.now} before={isToday && i === nowIndex ? <NowLine now={p.now} /> : null} onOpen={p.onOpen} />
-                ))}
-                {isToday && nowIndex === list.length && (
-                  <li className="cal-now-li">
-                    <NowLine now={p.now} />
-                  </li>
+    <div className={cx("cw-schedule", single && "cw-single")} aria-busy={p.loading}>
+      <div className="cw-grid cw-head">
+        <span className="cw-axis" title={localZone}>{zone}</span>
+        {p.days.map((day) => {
+          const isToday = sameDay(day, p.now);
+          const selected = sameDay(day, p.cursor);
+          return (
+            <button
+              key={ymd(day)}
+              className={cx("cw-day", isToday && "cw-today", !isToday && day.getDay() % 6 === 0 && "cw-weekend")}
+              data-day={ymd(day)}
+              tabIndex={selected ? 0 : -1}
+              aria-current={isToday ? "date" : undefined}
+              aria-label={single ? dayText(day) : `Open ${dayText(day)}`}
+              onClick={() => p.onOpenDay(day)}
+            >
+              {WEEKDAYS[day.getDay()]} <span className="cw-date">{day.getDate()}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="cw-grid cw-allday">
+        <span className="cw-axis">All day</span>
+        {p.days.map((d, i) => spans.some(({ from, to }) => from <= i && i < to) ? null : (
+          <button key={ymd(d)} className="cw-add" disabled={!p.onNew} style={{ gridColumn: i + 2, gridRow: 1 }}
+            title={`New all-day event on ${dayText(d)}`} onClick={() => p.onNew?.(d, true)}>
+            <Plus size={13} aria-hidden="true" />
+          </button>
+        ))}
+        {spans.map(({ e, from, to }) => (
+          <EventBlock key={e.id} e={e} now={p.now} onOpen={p.onOpen} style={{ gridColumn: `${from + 2}/${to + 2}` }} />
+        ))}
+      </div>
+      <div className="cw-scroll" ref={scroll} role="region" aria-label={single ? "Day" : "Week"} tabIndex={0}>
+        <div className="cw-grid cw-hours">
+          <div className="cw-times" aria-hidden="true">
+            {Array.from({ length: 24 }, (_, h) => here && Math.abs(h * 60 - minute) < 22 ? null : (
+              <span key={h} className={cx("cw-time", h === 0 && "cw-midnight")} style={{ top: percent(h * 60) }}>
+                {hourFormat.format(new Date(2000, 0, 1, h))}
+              </span>
+            ))}
+            {here && <span className="cw-time cw-clock" style={{ top: `clamp(8px, ${percent(minute)}, 100% - 8px)` }}>{gridTime(p.now)}</span>}
+          </div>
+          {p.days.map((day, i) => {
+            const isToday = sameDay(day, p.now);
+            const selected = sameDay(day, p.cursor);
+            return (
+              <section
+                className={cx("cw-col", isToday ? "cw-current" : day.getDay() % 6 === 0 && "cw-off", selected && !isToday && "cw-selected")}
+                key={ymd(day)}
+                aria-label={dayText(day)}
+              >
+                {p.onNew && (
+                  <button type="button" className="cw-slot" tabIndex={-1}
+                    aria-label={`New event on ${dayText(day)}`}
+                    onClick={(ev) => {
+                      const rect = ev.currentTarget.getBoundingClientRect();
+                      p.onNew?.(slotTime(day, ev.detail ? (ev.clientY - rect.top) / rect.height : 9 / 24));
+                    }}
+                  />
                 )}
-              </ul>
-            )}
-          </section>
-        );
-      })}
+                {columns[i]!.map(({ e, start, end, column, columns }) => (
+                  <EventBlock key={e.id} e={e} day={day} now={p.now} onOpen={p.onOpen} minutes={end - start}
+                    style={{
+                      left: `calc(${100 * column / columns}% + 3px)`,
+                      width: `calc(${100 / columns}% - ${columns === 1 ? 6 : 4}px)`,
+                      top: `calc(${percent(start)} + 1px)`,
+                      height: `calc(${percent(end - start)} - 2px)`,
+                    }}
+                  />
+                ))}
+                {isToday && <div className="cw-now" style={{ top: percent(minute) }} role="img" aria-label={`Now, ${timeText(p.now)}`} />}
+              </section>
+            );
+          })}
+        </div>
+      </div>
     </div>
-  );
-}
-
-function NowLine({ now }: { now: number }) {
-  return (
-    <div className="cal-now" role="presentation">
-      <span className="cal-now__time num">{timeText(now)}</span>
-    </div>
-  );
-}
-
-function AgendaRow({ e, day, now, before, onOpen }: { e: CalendarEvent; day: Date; now: number; before: ReactNode; onOpen: (e: CalendarEvent) => void }) {
-  if (e.alarm) return <AlarmRow e={e} a={e.alarm} day={day} before={before} onOpen={onOpen} />;
-  const feed = !isJarvis(e);
-  const past = !e.allDay && Math.max(e.end ?? e.start, e.start) < now;
-  return (
-    <>
-      {before && <li className="cal-now-li">{before}</li>}
-      <li>
-        <button type="button" className={cx("cal-row", feed ? "is-feed" : "is-jarvis", e.due && "is-due", past && "is-past")} onClick={(ev) => (ev.stopPropagation(), onOpen(e))}>
-          <span className="cal-row__time num">{rowTime(e, day)}</span>
-          <span className="cal-row__main">
-            <span className="cal-row__title">{e.title}</span>
-            <span className="cal-row__meta">
-              {e.location && (
-                <span>
-                  <MapPin size={11} /> {e.location}
-                </span>
-              )}
-              {e.repeat && (
-                <span>
-                  <Repeat2 size={11} /> {describeRepeat(e.repeat, new Date(e.start))}
-                </span>
-              )}
-              {feed && (
-                <span>
-                  <Lock size={11} /> {e.calendarName ?? "Linked calendar"}
-                </span>
-              )}
-            </span>
-          </span>
-        </button>
-      </li>
-    </>
-  );
-}
-
-/** A reminder or alarm in the agenda: the same row without an event's bar and tint, dimmer once it's gone by. */
-function AlarmRow({ e, a, day, before, onOpen }: { e: CalendarEvent; a: CalendarAlarmInfo; day: Date; before: ReactNode; onOpen: (e: CalendarEvent) => void }) {
-  const state = alarmState(a);
-  return (
-    <>
-      {before && <li className="cal-now-li">{before}</li>}
-      <li>
-        <button type="button" className={cx("cal-row", "is-alarm", `is-${a.state}`)} onClick={(ev) => (ev.stopPropagation(), onOpen(e))}>
-          <span className="cal-row__time num">{rowTime(e, day)}</span>
-          <span className="cal-row__main">
-            <span className="cal-row__title">
-              <AlarmIcon a={a} size={12} /> {alarmName(a)}
-            </span>
-            <span className="cal-row__meta">
-              {a.device && (
-                <span>
-                  <Smartphone size={11} /> {a.device}
-                </span>
-              )}
-              {a.trigger && <span>{a.trigger.charAt(0).toUpperCase() + a.trigger.slice(1)}</span>}
-              {a.repeat && (
-                <span>
-                  <Repeat2 size={11} /> {a.repeat.charAt(0).toUpperCase() + a.repeat.slice(1)}
-                </span>
-              )}
-              {state && <span>{state}</span>}
-            </span>
-          </span>
-        </button>
-      </li>
-    </>
   );
 }
 

@@ -68,6 +68,9 @@ class OwnTurns(private val maxAgeMs: Long = MAX_AGE_MS) {
     }
 
     @Synchronized
+    fun clear() = entries.clear()
+
+    @Synchronized
     fun isEmpty(now: Long): Boolean {
         prune(now)
         return entries.isEmpty()

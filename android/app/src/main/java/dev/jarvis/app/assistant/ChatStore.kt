@@ -1,6 +1,8 @@
 package dev.jarvis.app.assistant
 
 import android.util.Log
+import dev.jarvis.app.reminders.SnoozeRequest
+import dev.jarvis.app.net.NotConnectedException
 import dev.jarvis.app.net.ChatMessage
 import dev.jarvis.app.net.ConfirmRequest
 import dev.jarvis.app.net.ConfirmResolved
@@ -9,7 +11,7 @@ import dev.jarvis.app.net.ConversationDetail
 import dev.jarvis.app.net.ConversationSummary
 import dev.jarvis.app.net.ConversationSearchHit
 import dev.jarvis.app.net.RpcException
-import dev.jarvis.app.net.CoreClient
+import dev.jarvis.app.net.PcConnection
 import dev.jarvis.app.net.EventMsg
 import dev.jarvis.app.net.Events
 import dev.jarvis.app.net.MessageDelta
@@ -24,6 +26,9 @@ import java.util.concurrent.ConcurrentHashMap
 import dev.jarvis.app.net.Settings
 import dev.jarvis.app.net.ToolUpdate
 import dev.jarvis.app.net.WireJson
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,7 +41,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +48,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -53,8 +58,13 @@ import kotlinx.serialization.json.put
  * owner of truth; this only caches what the phone has looked at.
  */
 @OptIn(FlowPreview::class)
-class ChatStore(private val client: CoreClient, private val cache: ChatCache? = null) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+class ChatStore(
+    private val client: PcConnection,
+    private val cache: ChatCache? = null,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
+    private var owner = client.owner
+    private var historyRevision = 0L
 
     private val _conversations = MutableStateFlow<List<ConversationSummary>>(emptyList())
     val conversations: StateFlow<List<ConversationSummary>> = _conversations.asStateFlow()
@@ -73,7 +83,7 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
 
     /** Chats whose history the phone has fetched since it last connected (the rest are reloaded when opened). */
     private val loaded: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val lru = ThreadLru()
+    private var lru = ThreadLru()
 
     /** Chats that must stay cached even when not open (one this phone is waiting on a reply in). */
     @Volatile var keepThread: (String) -> Boolean = { false }
@@ -114,6 +124,15 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
     private val _timers = MutableStateFlow<List<TimerInfo>>(emptyList())
     val timers: StateFlow<List<TimerInfo>> = _timers.asStateFlow()
 
+    /**
+     * This phone's event-automation place fences (automations.places, fetched after connecting and pushed). Kept
+     * apart from [timers] so no reminder or timer screen ever lists them. Empty on an older core.
+     */
+    private val _automationPlaces = MutableStateFlow<List<TimerInfo>>(emptyList())
+    val automationPlaces: StateFlow<List<TimerInfo>> = _automationPlaces.asStateFlow()
+    /** Bumped by every applied push and pairing change: a fetch started before one never overwrites it. */
+    private var automationRev = 0L
+
     /** Whether the PC answers conversations.search (1.7+). null until asked after connecting. */
     private val _searchSupported = MutableStateFlow<Boolean?>(null)
     val searchSupported: StateFlow<Boolean?> = _searchSupported.asStateFlow()
@@ -124,8 +143,11 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
     /** Core's full pending list, whenever it arrives (timers.list after connecting, timers.updated). */
     var onCoreTimers: ((List<TimerInfo>) -> Unit)? = null
 
+    /** automations.places, whenever it arrives (the fetch after connecting, or a push), with the session it came on. */
+    var onCoreAutomationPlaces: ((List<TimerInfo>, ConnState.Connected) -> Unit)? = null
+
     /** Core's lists, whenever they arrive (lists.list after connecting, lists.updated). */
-    var onCoreLists: ((List<UserList>) -> Unit)? = null
+    var onCoreLists: ((List<UserList>, ConnState.Connected) -> Unit)? = null
 
     /** calendar.updated: the calendar changed on the PC; carries its pending event alerts. */
     var onCoreCalendar: ((List<dev.jarvis.app.net.CalendarAlert>) -> Unit)? = null
@@ -139,10 +161,19 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
 
     init {
         restoreCache()
-        scope.launch { client.events.collect { runCatching { apply(it) }.onFailure { e -> Log.w(TAG, "event ${it.ev}", e) } } }
+        scope.launch { client.pairing.collect { resetIfChanged() } }
+        scope.launch {
+            client.events.collect { event ->
+                event.session?.let { session ->
+                    withSession(session) {
+                        runCatching { apply(event) }.onFailure { e -> Log.w(TAG, "event ${event.ev}", e) }
+                    }
+                }
+            }
+        }
         scope.launch {
             client.welcome.collect { w ->
-                if (w != null) {
+                if (w?.session != null) withSession(w.session) {
                     _settings.value = w.settings
                     // Replace, don't merge: cards resolved/expired while we were offline must disappear.
                     w.pendingConfirms?.let { _confirms.value = it }
@@ -150,14 +181,51 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
             }
         }
         scope.launch {
-            client.state.distinctUntilChangedBy { it is ConnState.Connected }.collect { st ->
-                if (st is ConnState.Connected) refreshAfterConnect()
-                else _confirms.value = emptyList()
+            client.state.collect { st ->
+                resetIfChanged()
+                if (st is ConnState.Connected) withSession(st) { refreshAfterConnect() }
+                else if (client.connected == null) _confirms.value = emptyList()
             }
         }
     }
 
+    // Pairing changes and applying an asynchronous result share a lock. A delayed StateFlow
+    // collector must not clear a new PC's first page or allow an old response to repopulate it.
+    @Synchronized
+    private fun resetIfChanged() {
+        val next = client.owner.takeUnless { client.state.value is ConnState.Rejected }
+        if (owner == next) return
+        owner = next
+        historyRevision++
+        applyPaging(ConversationPaging.State(emptyList(), null, false))
+        _conversationsLoaded.value = false
+        _currentId.value = null
+        _threads.value = emptyMap()
+        _queues.value = emptyMap()
+        _confirms.value = emptyList()
+        _providers.value = emptyList()
+        _settings.value = null
+        _lists.value = emptyList()
+        _timers.value = emptyList()
+        _automationPlaces.value = emptyList()
+        automationRev++
+        _searchSupported.value = null
+        _cachedAt.value = null
+        _cachedThreads.value = emptySet()
+        loaded.clear()
+        synchronized(opened) { opened.clear() }
+        lru = ThreadLru()
+        cache?.clear()
+    }
+
+    private inline fun withSession(session: ConnState.Connected, apply: () -> Unit) = synchronized(this) {
+        resetIfChanged()
+        if (client.connected === session && owner == session.owner) apply()
+    }
+
+    @Synchronized
     fun setCurrent(id: String?) {
+        resetIfChanged()
         _currentId.value = id
         if (id != null) lru.touch(id)
         if (id != null && id != LOCAL_ID) synchronized(opened) {
@@ -165,7 +233,7 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
             opened.addFirst(id)
             while (opened.size > ChatCacheRules.MAX_THREADS * 2) opened.removeLast()
         }
-        if (id != null && needsLoad(id)) scope.launch { loadThread(id) }
+        if (id != null && needsLoad(id)) loadSoon(id)
     }
 
     /**
@@ -181,9 +249,18 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
         scope.launch { refreshConversations() }
         scope.launch { refreshProviders() }
         scope.launch { refreshTimers() }
+        scope.launch { refreshAutomationPlaces() }
         scope.launch { refreshLists() }
         scope.launch { probeSearch() }
-        _currentId.value?.takeIf { it != LOCAL_ID }?.let { id -> scope.launch { loadThread(id) } }
+        _currentId.value?.takeIf { it != LOCAL_ID }?.let(::loadSoon)
+    }
+
+    private fun loadSoon(id: String) {
+        val session = client.connected ?: return
+        scope.launch {
+            // An authoritative page can remove the current chat before this coroutine gets to run.
+            if (_currentId.value == id && session === client.connected) fetchThread(id, session)
+        }
     }
 
     private fun pagingState() = ConversationPaging.State(_conversations.value, cursor, _moreConversations.value)
@@ -195,27 +272,43 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
     }
 
     suspend fun refreshConversations() {
+        val session = client.connected ?: return
         runCatching {
             val params = buildJsonObject { put("limit", ConversationPaging.PAGE) }
-            val res = client.rpc(Methods.CONVERSATIONS_LIST, params) ?: return
+            val res = client.rpc(Methods.CONVERSATIONS_LIST, params, session = session) ?: return
             val page = WireJson.decodeFromJsonElement(ListSerializer(ConversationSummary.serializer()), res)
-            pageLock.withLock { applyPaging(ConversationPaging.firstPage(pagingState(), page)) }
-            _conversationsLoaded.value = true
-            _cachedAt.value = null
+            pageLock.withLock {
+                withSession(session) {
+                    applyPaging(ConversationPaging.firstPage(pagingState(), page))
+                    if (page.size < ConversationPaging.PAGE) {
+                        historyRevision++
+                        val keep = page.mapTo(hashSetOf(LOCAL_ID)) { it.id }
+                        _threads.update { it.filterKeys(keep::contains) }
+                        _queues.update { it.filterKeys(keep::contains) }
+                        _cachedThreads.update { it.intersect(keep) }
+                        loaded.retainAll(keep)
+                        synchronized(opened) { opened.retainAll(keep) }
+                        if (_currentId.value !in keep) _currentId.value = null
+                    }
+                    _conversationsLoaded.value = true
+                    _cachedAt.value = null
+                }
+            }
         }.onFailure { Log.i(TAG, "conversations.list: ${it.message}") }
     }
 
     /** The next page of older chats. No-op while one is loading or when there are no more. */
     suspend fun loadMoreConversations() {
+        val session = client.connected ?: return
         if (!pageLock.tryLock()) return
         try {
             val before = cursor ?: return
             if (!_moreConversations.value) return
             runCatching {
                 val params = buildJsonObject { put("limit", ConversationPaging.PAGE); put("before", before) }
-                val res = client.rpc(Methods.CONVERSATIONS_LIST, params) ?: return
+                val res = client.rpc(Methods.CONVERSATIONS_LIST, params, session = session) ?: return
                 val page = WireJson.decodeFromJsonElement(ListSerializer(ConversationSummary.serializer()), res)
-                applyPaging(ConversationPaging.nextPage(pagingState(), page))
+                withSession(session) { applyPaging(ConversationPaging.nextPage(pagingState(), page)) }
             }.onFailure { Log.i(TAG, "conversations.list (older): ${it.message}") }
         } finally {
             pageLock.unlock()
@@ -223,35 +316,64 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
     }
 
     suspend fun refreshProviders() {
+        val session = client.connected ?: return
         runCatching {
-            val res = client.rpc(Methods.PROVIDERS_LIST) ?: return
-            _providers.value = WireJson.decodeFromJsonElement(ListSerializer(ProviderInfo.serializer()), res)
+            val res = client.rpc(Methods.PROVIDERS_LIST, session = session) ?: return
+            withSession(session) { _providers.value = WireJson.decodeFromJsonElement(ListSerializer(ProviderInfo.serializer()), res) }
         }.onFailure { Log.i(TAG, "providers.list: ${it.message}") }
     }
 
     suspend fun refreshTimers() {
+        val session = client.connected ?: return
         runCatching {
-            val res = client.rpc(Methods.TIMERS_LIST) ?: return
-            _timers.value = WireJson.decodeFromJsonElement(ListSerializer(TimerInfo.serializer()), res).sortedBy { it.dueAt }
-            onCoreTimers?.invoke(_timers.value)
+            val res = client.rpc(Methods.TIMERS_LIST, session = session) ?: return
+            withSession(session) { _timers.value = WireJson.decodeFromJsonElement(ListSerializer(TimerInfo.serializer()), res).sortedBy { it.dueAt } }
+            withSession(session) { onCoreTimers?.invoke(_timers.value) }
         }.onFailure { Log.i(TAG, "timers.list: ${it.message}") } // older cores don't have it
     }
 
+    /**
+     * automations.places. An older core refuses the method ("Unknown method"): that counts as none. No answer (the
+     * PC went) changes nothing. A push applied while this was waiting wins.
+     */
+    suspend fun refreshAutomationPlaces() {
+        val session = client.connected ?: return
+        val rev = synchronized(this) { automationRev }
+        val list = try {
+            automationList(client.rpc(Methods.AUTOMATIONS_PLACES, session = session)) ?: return
+        } catch (e: RpcException) {
+            Log.i(TAG, "automations.places: ${e.message}") // an older core
+            emptyList()
+        } catch (e: Exception) {
+            if (e is CancellationException) currentCoroutineContext().ensureActive() // else the request's own timeout
+            Log.i(TAG, "automations.places: ${e.message}")
+            return
+        }
+        withSession(session) { if (automationRev == rev) applyAutomationPlaces(list, session) }
+    }
+
+    private fun applyAutomationPlaces(list: List<TimerInfo>, session: ConnState.Connected) {
+        _automationPlaces.value = list
+        onCoreAutomationPlaces?.invoke(list, session)
+    }
+
     suspend fun refreshLists() {
+        val session = client.connected ?: return
         runCatching {
-            val res = client.rpc(Methods.LISTS_LIST) ?: return
-            _lists.value = WireJson.decodeFromJsonElement(ListSerializer(UserList.serializer()), res)
-            onCoreLists?.invoke(_lists.value)
+            val res = client.rpc(Methods.LISTS_LIST, session = session) ?: return
+            withSession(session) { _lists.value = WireJson.decodeFromJsonElement(ListSerializer(UserList.serializer()), res) }
+            withSession(session) { onCoreLists?.invoke(_lists.value, session) }
         }.onFailure { Log.i(TAG, "lists.list: ${it.message}") } // older cores don't have it
     }
 
     /** Asks the PC once per connection whether it has conversations.search (an empty query costs nothing). */
     private suspend fun probeSearch() {
+        val session = client.connected ?: return
         try {
-            client.rpc(Methods.CONVERSATIONS_SEARCH, buildJsonObject { put("query", ""); put("limit", 1) }, 10_000)
-            _searchSupported.value = true
+            client.rpc(Methods.CONVERSATIONS_SEARCH, buildJsonObject { put("query", ""); put("limit", 1) }, 10_000, session)
+            withSession(session) { _searchSupported.value = true }
         } catch (e: RpcException) {
-            _searchSupported.value = !SearchText.isUnknownMethod(e.message)
+            withSession(session) { _searchSupported.value = !SearchText.isUnknownMethod(e.message) }
         } catch (e: Exception) {
             Log.i(TAG, "conversations.search probe: ${e.message}")
         }
@@ -259,7 +381,9 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
 
     /** Chats by what was said in them, best first (conversations.search). */
     suspend fun search(query: String, limit: Int = 30): List<ConversationSearchHit> {
-        val res = client.rpc(Methods.CONVERSATIONS_SEARCH, buildJsonObject { put("query", query); put("limit", limit) }) ?: return emptyList()
+        val session = client.connected ?: return emptyList()
+        val res = client.rpc(Methods.CONVERSATIONS_SEARCH, buildJsonObject { put("query", query); put("limit", limit) }, session = session) ?: return emptyList()
+        if (session !== client.connected) return emptyList()
         return WireJson.decodeFromJsonElement(ListSerializer(ConversationSearchHit.serializer()), res)
     }
 
@@ -289,14 +413,8 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
         _timers.update { list -> (list.filterNot { it.id == t.id } + t).sortedBy { it.dueAt } }
     }
 
-    /** [at]: go off then exactly (PC 1.7+; an older PC uses [minutes]). */
-    suspend fun snoozeTimer(id: String, minutes: Int = 10, at: Long? = null) {
-        val params = buildJsonObject {
-            put("id", id)
-            put("minutes", minutes)
-            at?.let { put("at", it) }
-        }
-        val res = client.rpc(Methods.TIMERS_SNOOZE, params) ?: return
+    suspend fun snoozeTimer(request: SnoozeRequest) {
+        val res = client.rpc(Methods.TIMERS_SNOOZE, request.params()) ?: return
         val t = WireJson.decodeFromJsonElement(TimerInfo.serializer(), res)
         _timers.update { list -> (list.filterNot { it.id == t.id } + t).sortedBy { it.dueAt } }
     }
@@ -308,14 +426,15 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
 
     /** Settle (file away) or reopen a chat. Optimistic; reverts if the PC refuses. */
     suspend fun settle(id: String, settled: Boolean) {
+        val session = client.connected ?: throw NotConnectedException()
         val before = _conversations.value.firstOrNull { it.id == id }
         _conversations.update { list ->
             list.map { if (it.id == id) it.copy(settledAt = if (settled) System.currentTimeMillis() else null) else it }
         }
         try {
-            client.rpc(Methods.CONVERSATIONS_SETTLE, buildJsonObject { put("id", id); put("settled", settled) })
+            client.rpc(Methods.CONVERSATIONS_SETTLE, buildJsonObject { put("id", id); put("settled", settled) }, session = session)
         } catch (e: Exception) {
-            if (before != null) upsertSummary(before)
+            if (before != null) withSession(session) { upsertSummary(before) }
             throw e
         }
     }
@@ -326,18 +445,27 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
      * Loads a chat from the PC and returns the PC's messages (null when it couldn't). The PC stores a reply only
      * once it has finished, so an assistant message in this list is complete.
      */
-    suspend fun fetchThread(id: String): List<ChatMessage>? = runCatching {
-        val res = client.rpc(Methods.CONVERSATIONS_GET, buildJsonObject { put("id", id) }) ?: return null
+    suspend fun fetchThread(id: String): List<ChatMessage>? {
+        val session = client.connected ?: return null
+        return fetchThread(id, session)
+    }
+
+    private suspend fun fetchThread(id: String, session: ConnState.Connected): List<ChatMessage>? = runCatching {
+        val revision = synchronized(this) { historyRevision }
+        val res = client.rpc(Methods.CONVERSATIONS_GET, buildJsonObject { put("id", id) }, session = session) ?: return null
         val detail = WireJson.decodeFromJsonElement(ConversationDetail.serializer(), res)
         val server = detail.messages.sortedBy { m -> m.createdAt }
-        _threads.update { it + (id to OfflineRouting.merge(server, it[id])) }
-        // A saved copy gives way to the PC's.
-        _cachedThreads.update { it - id }
-        loaded += id
-        lru.touch(id)
-        upsertSummary(detail.conversation)
-        trim()
-        server
+        withSession(session) {
+            if (historyRevision != revision && _conversations.value.none { it.id == id }) return null
+            _threads.update { it + (id to OfflineRouting.merge(server, it[id])) }
+            _cachedThreads.update { it - id }
+            loaded += id
+            lru.touch(id)
+            upsertSummary(detail.conversation)
+            trim()
+            return server
+        }
+        null
     }.getOrElse {
         Log.i(TAG, "conversations.get: ${it.message}")
         null
@@ -359,12 +487,13 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
     // ── Waiting messages (chat.queue) ──
 
     private suspend fun refreshQueues() {
+        val session = client.connected ?: return
         try {
-            val res = client.rpc(Methods.CHAT_QUEUE, timeoutMs = 10_000) ?: return
+            val res = client.rpc(Methods.CHAT_QUEUE, timeoutMs = 10_000, session = session) ?: return
             val all = WireJson.decodeFromJsonElement(ListSerializer(QueuedMessage.serializer()), res)
-            _queues.value = all.groupBy { it.conversationId }.mapValues { (_, l) -> l.sortedBy { it.createdAt } }
+            withSession(session) { _queues.value = all.groupBy { it.conversationId }.mapValues { (_, l) -> l.sortedBy { it.createdAt } } }
         } catch (e: RpcException) {
-            _queues.value = emptyMap() // an older PC: nothing ever waits there
+            withSession(session) { _queues.value = emptyMap() }
         } catch (e: Exception) {
             Log.i(TAG, "chat.queue: ${e.message}")
         }
@@ -372,12 +501,13 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
 
     /** Takes a waiting message out of its chat's queue; it is never sent. Optimistic; comes back if the PC refuses. */
     suspend fun removeQueued(conversationId: String, id: String) {
+        val session = client.connected ?: throw NotConnectedException()
         val before = _queues.value
         _queues.update { m -> m + (conversationId to m[conversationId].orEmpty().filterNot { it.id == id }) }
         try {
-            client.rpc(Methods.CHAT_QUEUE_REMOVE, buildJsonObject { put("conversationId", conversationId); put("id", id) })
+            client.rpc(Methods.CHAT_QUEUE_REMOVE, buildJsonObject { put("conversationId", conversationId); put("id", id) }, session = session)
         } catch (e: Exception) {
-            _queues.value = before
+            withSession(session) { _queues.value = before }
             throw e
         }
     }
@@ -391,7 +521,16 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
     }
 
     suspend fun delete(id: String) {
-        client.rpc(Methods.CONVERSATIONS_DELETE, buildJsonObject { put("id", id) })
+        val session = client.connected ?: throw NotConnectedException()
+        client.rpc(Methods.CONVERSATIONS_DELETE, buildJsonObject { put("id", id) }, session = session)
+        withSession(session) { forgetThread(id) }
+    }
+
+    private fun forgetThread(id: String) {
+        historyRevision++
+        _queues.update { it - id }
+        _cachedThreads.update { it - id }
+        synchronized(opened) { opened.remove(id) }
         _conversations.update { list -> list.filterNot { it.id == id } }
         _threads.update { it - id }
         loaded.remove(id)
@@ -401,6 +540,7 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
 
     /** Pin a chat to a model on the PC, or (provider null) let it follow the PC's default again. PC 1.5+. */
     suspend fun setModel(id: String, provider: String?, model: String?) {
+        val session = client.connected ?: throw NotConnectedException()
         val res = client.rpc(
             Methods.CONVERSATIONS_SET_MODEL,
             buildJsonObject {
@@ -408,14 +548,16 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
                 put("provider", provider)
                 put("model", model)
             },
+            session = session,
         ) ?: return
-        upsertSummary(WireJson.decodeFromJsonElement(ConversationSummary.serializer(), res))
+        withSession(session) { upsertSummary(WireJson.decodeFromJsonElement(ConversationSummary.serializer(), res)) }
     }
 
     suspend fun rename(id: String, title: String) {
 
-        client.rpc(Methods.CONVERSATIONS_RENAME, buildJsonObject { put("id", id); put("title", title) })
-        _conversations.update { list -> list.map { if (it.id == id) it.copy(title = title) else it } }
+        val session = client.connected ?: throw NotConnectedException()
+        client.rpc(Methods.CONVERSATIONS_RENAME, buildJsonObject { put("id", id); put("title", title) }, session = session)
+        withSession(session) { _conversations.update { list -> list.map { if (it.id == id) it.copy(title = title) else it } } }
     }
 
     suspend fun respondConfirm(confirmId: String, approved: Boolean) {
@@ -510,21 +652,23 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
             }
             Events.CONVERSATION_DELETED -> data?.let {
                 val id = (it as? kotlinx.serialization.json.JsonObject)?.get("id")?.let { v -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content }
-                if (id != null) {
-                    _conversations.update { list -> list.filterNot { c -> c.id == id } }
-                    _threads.update { map -> map - id }
-                    loaded.remove(id)
-                    lru.forget(id)
-                    _queues.update { it - id }
-                }
+                if (id != null) forgetThread(id)
             }
             Events.TIMERS_UPDATED -> data?.let {
                 _timers.value = WireJson.decodeFromJsonElement(ListSerializer(TimerInfo.serializer()), it).sortedBy { t -> t.dueAt }
                 onCoreTimers?.invoke(_timers.value)
             }
+            Events.AUTOMATIONS_PLACES -> {
+                val session = e.session
+                val list = automationList(data)
+                if (session != null && list != null) {
+                    automationRev++
+                    applyAutomationPlaces(list, session)
+                }
+            }
             Events.LISTS_UPDATED -> data?.let {
                 runCatching { _lists.value = WireJson.decodeFromJsonElement(ListSerializer(UserList.serializer()), it) }
-                    .onSuccess { onCoreLists?.invoke(_lists.value) }
+                    .onSuccess { e.session?.let { session -> onCoreLists?.invoke(_lists.value, session) } }
             }
             Events.CHAT_QUEUE -> data?.let {
                 val q = WireJson.decodeFromJsonElement(ChatQueue.serializer(), it)
@@ -565,7 +709,7 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
         trim()
         // The open chat lost its history to an earlier trim (or never had it): fetch it.
         if (m.conversationId == _currentId.value && needsLoad(m.conversationId) && client.state.value is ConnState.Connected) {
-            scope.launch { loadThread(m.conversationId) }
+            loadSoon(m.conversationId)
         }
         // Sending a message reopens a settled chat (core does the same and confirms with conversation.updated).
         if (m.role == "user") {
@@ -587,16 +731,20 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
         // Read off the main thread; whatever the PC has sent meanwhile wins over the saved copy.
         scope.launch {
             val snap = c.load() ?: return@launch
-            if (!_conversationsLoaded.value && _conversations.value.isEmpty() && snap.conversations.isNotEmpty()) {
-                _conversations.value = snap.conversations
-                _cachedAt.value = snap.savedAt
+            synchronized(this@ChatStore) {
+                resetIfChanged()
+                if (snap.owner != owner || _conversationsLoaded.value) return@launch
+                if (_conversations.value.isEmpty() && snap.conversations.isNotEmpty()) {
+                    _conversations.value = snap.conversations
+                    _cachedAt.value = snap.savedAt
+                }
+                val fresh = snap.threads.filter { it.id !in loaded && _threads.value[it.id] == null }
+                _threads.update { m -> m + fresh.associate { it.id to OfflineRouting.merge(it.messages, m[it.id]) } }
+                _cachedThreads.update { it + fresh.map { t -> t.id } }
+                synchronized(opened) { snap.threads.forEach { if (it.id !in opened) opened.addLast(it.id) } }
+                snap.threads.asReversed().forEach { lru.touch(it.id) }
+                if (_cachedAt.value == null && fresh.isNotEmpty()) _cachedAt.value = snap.savedAt
             }
-            val fresh = snap.threads.filter { it.id !in loaded && _threads.value[it.id] == null }
-            _threads.update { m -> m + fresh.associate { it.id to OfflineRouting.merge(it.messages, m[it.id]) } }
-            _cachedThreads.update { it + fresh.map { t -> t.id } }
-            synchronized(opened) { snap.threads.forEach { if (it.id !in opened) opened.addLast(it.id) } }
-            snap.threads.asReversed().forEach { lru.touch(it.id) }
-            if (_cachedAt.value == null && fresh.isNotEmpty()) _cachedAt.value = snap.savedAt
         }
         // Saved a few seconds after things settle (not on every streamed word).
         scope.launch {
@@ -604,29 +752,25 @@ class ChatStore(private val client: CoreClient, private val cache: ChatCache? = 
                 .drop(1)
                 .debounce(CACHE_DEBOUNCE_MS)
                 .collect {
-                    val st = client.state.value
-                    if (st == ConnState.Unpaired || st is ConnState.Rejected) return@collect
-                    val order = synchronized(opened) { opened.toList() }
-                    c.save(ChatCacheRules.snapshot(_conversations.value, _threads.value, order, System.currentTimeMillis()))
-                }
-        }
-        // Unpaired or revoked: the chats belong to a PC this phone no longer has.
-        scope.launch {
-            client.state.collect { st ->
-                if (st == ConnState.Unpaired || st is ConnState.Rejected) {
-                    c.clear()
-                    if (_cachedAt.value != null) {
-                        _conversations.value = emptyList()
-                        _threads.update { m -> m.filterKeys { it == LOCAL_ID } }
-                        _cachedThreads.value = emptySet()
-                        _cachedAt.value = null
+                    val (who, snapshot) = synchronized(this@ChatStore) {
+                        val who = owner ?: return@collect
+                        val order = synchronized(opened) { opened.toList() }
+                        who to ChatCacheRules.snapshot(_conversations.value, _threads.value, order, System.currentTimeMillis())
                     }
+                    c.save(snapshot, who)
                 }
-            }
         }
     }
 
     companion object {
+        /** automations.places' list (answer or event); null/absent is an empty list; null when unreadable. */
+        internal fun automationList(data: JsonElement?): List<TimerInfo>? {
+            if (data == null || data is JsonNull) return emptyList()
+            return runCatching { WireJson.decodeFromJsonElement(ListSerializer(TimerInfo.serializer()), data) }
+                .onFailure { Log.w(TAG, "automations.places unreadable: ${it.message}") }
+                .getOrNull()
+        }
+
         private const val TAG = "ChatStore"
         private const val CACHE_DEBOUNCE_MS = 3_000L
         const val LOCAL_ID = "local"

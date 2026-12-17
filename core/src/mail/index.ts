@@ -83,6 +83,8 @@ export const DEFAULT_CONFIG: MailConfig = { pollMinutes: 5, triage: true, notify
 
 interface State {
   cursors: Record<string, string>;
+  /** Unprocessed inbox IDs, saved atomically with the provider cursor. Absent in older state files. */
+  pending?: Record<string, string[]>;
   seen: Record<string, string[]>;
   lastPoll: Record<string, number>;
   errors: Record<string, string>;
@@ -126,6 +128,8 @@ export function cleanConfig(p: Partial<MailConfig> & Record<string, unknown>, cu
 // ───────────── the service ─────────────
 
 export interface MailDeps {
+  /** Bound to this mailbox service so event rules never see mail from another instance. */
+  onInbox?: NewMailListener;
   dataDir: string;
   log: Logger;
   zone: () => string;
@@ -393,6 +397,7 @@ export class MailService {
     const ok = this.store.remove(id);
     this.providers.delete(id);
     delete this.st.cursors[id];
+    delete this.st.pending?.[id];
     delete this.st.seen[id];
     delete this.st.lastPoll[id];
     delete this.st.errors[id];
@@ -435,14 +440,15 @@ export class MailService {
       for (const a of this.store.list()) {
         if (a.broken) continue;
         try {
-          await this.pollAccount(a);
-          delete this.st.errors[a.id];
+          const retry = await this.pollAccount(a);
+          if (retry) this.st.errors[a.id] = "Some messages couldn't be fetched. Argus will try again at the next check.";
+          else delete this.st.errors[a.id];
         } catch (e) {
           this.st.errors[a.id] = errMsg(e);
           this.d.log.warn("mail poll failed", { provider: a.provider, err: errMsg(e) });
         }
+        this.saveState();
       }
-      this.saveState();
       if (this.now() - this.lastCal >= CAL_EVERY_MS && this.calendars.any()) {
         this.lastCal = this.now();
         try {
@@ -456,24 +462,47 @@ export class MailService {
     return this.polling;
   }
 
-  private async pollAccount(a: StoredAccount): Promise<void> {
+  private async pollAccount(a: StoredAccount): Promise<number> {
     const p = this.provider(a.id)!;
+    const pending = (this.st.pending ??= {});
+    const previous = (pending[a.id] ??= []);
     const r = await p.changes(this.st.cursors[a.id]);
+    if (pending[a.id] !== previous) return 0; // disconnected during the poll
+    const seen = new Set(this.st.seen[a.id] ?? []);
+    const queue = [...new Set([...previous, ...r.added].filter((id) => !seen.has(id)))];
+    // Save the *whole* delta with the cursor, even if another operation saves state mid-fetch.
+    pending[a.id] = queue;
     this.st.cursors[a.id] = r.cursor;
     this.st.lastPoll[a.id] = this.now();
-    const seen = new Set(this.st.seen[a.id] ?? []);
-    const fresh = r.added.filter((id) => !seen.has(id)).slice(0, PER_POLL);
-    if (!fresh.length) return;
-    const msgs = (await mapLimit(fresh, 3, (id) => p.message(id).catch(() => null))).filter((m): m is MailMessage => !!m);
-    this.st.seen[a.id] = [...seen, ...fresh].slice(-SEEN_MAX);
-    await this.takeNew(a, msgs);
+    if (!queue.length) return 0;
+    const batch = queue.slice(0, PER_POLL);
+    const fetched = await mapLimit(batch, 3, async (id) => {
+      try {
+        return await p.message(id);
+      } catch (e) {
+        // A deleted message won't come back. Retry transport errors and service failures behind the backlog.
+        return e instanceof MailError && (e.status === 404 || e.status === 410) ? null : undefined;
+      }
+    });
+    if (pending[a.id] !== queue) return 0;
+    const messages = fetched.filter((m): m is MailMessage => !!m);
+    if (messages.length) await this.takeNew(a, messages);
+    if (pending[a.id] !== queue) return 0;
+    const retry: string[] = [];
+    for (const [i, id] of batch.entries()) {
+      if (fetched[i] === undefined) retry.push(id);
+      else seen.add(id);
+    }
+    pending[a.id] = [...queue.slice(batch.length), ...retry];
+    this.st.seen[a.id] = [...seen].slice(-SEEN_MAX);
+    return retry.length;
   }
 
   /** New messages: listeners, the owner's rules, triage, notices. */
   async takeNew(a: StoredAccount, msgs: MailMessage[]): Promise<void> {
     for (const m of msgs) {
       const nm: NewMail = { account: a.id, accountEmail: a.email, provider: a.provider, id: m.id, threadId: m.threadId, from: m.from, to: m.to, subject: m.subject, date: m.date, text: m.text, newText: newPart(m.text), snippet: m.snippet, labels: m.labels, bulk: m.bulk, attachments: m.attachments };
-      for (const l of listeners) {
+      for (const l of this.d.onInbox ? [...listeners, this.d.onInbox] : listeners) {
         try {
           await l(nm);
         } catch (e) {

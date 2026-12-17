@@ -1,0 +1,211 @@
+/* Activity → Automations. Built on the act-card / act-row / act-form pieces in dashboard.css. */
+
+.auto-empty {
+  display: grid;
+  gap: 8px;
+}
+.auto-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.auto-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* A row with its history folded under it. */
+.act-row.auto-row {
+  display: block;
+}
+.auto-row__line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.auto-row__summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 340px;
+}
+.auto-run--done {
+  color: var(--success);
+}
+.auto-run--failed {
+  color: var(--danger);
+}
+.auto-run--running {
+  color: var(--accent);
+}
+.auto-run--skipped {
+  color: var(--text-quiet);
+}
+.auto-history {
+  list-style: none;
+  margin: 6px 0 2px 28px;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--hairline);
+  display: grid;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+.auto-history__row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+.auto-history__status {
+  flex: none;
+  width: 56px;
+}
+.auto-history__when {
+  flex: none;
+  width: 76px;
+}
+.auto-history__detail {
+  min-width: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* The form. */
+.auto-form__group {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.auto-form__group legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+.auto-form__pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.auto-form__pair > * {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.auto-form__num {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.auto-form__num .act-form__input {
+  width: 76px;
+}
+.auto-form__switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.auto-form__switch .act-form__input {
+  width: 116px;
+}
+.auto-form__switch .act-form__input:disabled {
+  opacity: 0.45;
+}
+.auto-form__hint {
+  align-self: center;
+  margin-left: 4px;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+
+.auto-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.auto-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.auto-action__n {
+  flex: none;
+  width: 14px;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+  text-align: right;
+}
+.auto-action > .select {
+  flex: 0 0 180px;
+}
+.auto-action__fields {
+  flex: 1 1 200px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.auto-action__fields > .act-form__input:not([type="number"]) {
+  flex: 1;
+  min-width: 0;
+}
+.auto-action__note {
+  align-self: center;
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+.auto-action__tools {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+
+/* What it does by itself (quiet), and what stops it saving (red). */
+.auto-notes {
+  margin: 2px 0 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--warm);
+}
+.auto-notes--problem {
+  color: var(--danger);
+}
+.auto-preview {
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.auto-preview__tag {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: var(--text-quiet);
+}
+.auto-preview p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.auto-form__test {
+  margin-right: auto;
+}

@@ -1,0 +1,126 @@
+.audio-title,
+.audio-link,
+.audio-feedback {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.audio-title {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.audio-title h2 {
+  font: inherit;
+  letter-spacing: inherit;
+}
+.audio-link {
+  gap: 5px;
+  color: var(--text-dim);
+  font: 13px/1.5 var(--font-ui);
+  white-space: nowrap;
+}
+.audio-link:hover {
+  color: var(--text);
+}
+.audio-settings {
+  container: audio-settings / inline-size;
+}
+.audio-settings .group {
+  --audio-width: 276px;
+  padding-bottom: 14px;
+}
+.audio-settings .row {
+  gap: 18px;
+}
+.audio-settings .btn {
+  height: 31px;
+  padding-inline: 12px;
+}
+.audio-settings .row__control .select {
+  width: var(--audio-width);
+}
+.audio-settings .select select {
+  background: rgba(255, 255, 255, 0.026);
+}
+.audio-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 0 17px;
+  border-bottom: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
+}
+.audio-note > svg {
+  align-self: start;
+  margin-top: 3px;
+  color: var(--success);
+}
+.audio-note.is-warning > svg {
+  color: var(--warm);
+}
+.audio-settings .audio-note + .row {
+  margin-top: 3px;
+}
+.audio-level {
+  padding-block: 17px;
+}
+.audio-meter {
+  width: var(--audio-width);
+}
+.audio-meter .meter {
+  width: 100%;
+  height: 19px;
+  gap: 2px;
+}
+.audio-meter .meter span {
+  height: 15px;
+  background: rgba(255, 255, 255, 0.125);
+}
+.audio-meter .meter span:nth-child(9n + 1),
+.audio-meter .meter span:last-child {
+  height: 19px;
+}
+.audio-meter .meter span[data-on="1"] {
+  background: var(--accent);
+}
+.audio-meter .meter span[data-on="p"] {
+  background: var(--text-quiet);
+}
+.audio-meter > [aria-hidden] {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--text-quiet);
+  font: 10.5px/1.3 var(--font-mono);
+}
+@container audio-settings (max-width: 570px) {
+  .audio-settings .group {
+    --audio-width: 240px;
+  }
+  .audio-feedback {
+    gap: 10px;
+  }
+}
+@container audio-settings (max-width: 465px) {
+  .audio-settings .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .audio-settings .row__control,
+  .audio-feedback {
+    justify-content: space-between;
+  }
+  .audio-settings .row__control .select,
+  .audio-meter {
+    width: 100%;
+  }
+  .audio-note {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .audio-note button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

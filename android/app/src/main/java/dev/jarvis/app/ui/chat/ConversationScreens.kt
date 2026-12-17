@@ -164,6 +164,7 @@ fun ConversationsScreen(
     val g = LocalContext.current.graph
     val conn by g.client.state.collectAsStateWithLifecycle()
     val list by g.store.conversations.collectAsStateWithLifecycle()
+    val pairing by g.secure.pairing.collectAsStateWithLifecycle()
     val loaded by g.store.conversationsLoaded.collectAsStateWithLifecycle()
     val more by g.store.moreConversations.collectAsStateWithLifecycle()
     val cachedAt by g.store.cachedAt.collectAsStateWithLifecycle()
@@ -179,12 +180,12 @@ fun ConversationsScreen(
     // Search (PC 1.7+; hidden for an older PC and while it's out of reach).
     val searchSupported by g.store.searchSupported.collectAsStateWithLifecycle()
     val canSearch = online && searchSupported == true
-    var query by rememberSaveable { mutableStateOf("") }
-    var hits by remember { mutableStateOf<List<ConversationSearchHit>?>(null) }
+    var query by rememberSaveable(pairing?.owner) { mutableStateOf("") }
+    var hits by remember(pairing?.owner) { mutableStateOf<List<ConversationSearchHit>?>(null) }
     var searching by remember { mutableStateOf(false) }
     var searchFailed by remember { mutableStateOf(false) }
     val q = SearchText.normalize(query)?.takeIf { canSearch }
-    LaunchedEffect(q) {
+    LaunchedEffect(q, pairing?.owner) {
         searchFailed = false
         if (q == null) {
             hits = null
@@ -399,6 +400,12 @@ fun copyText(ctx: Context, text: String) {
 fun ThreadScreen(id: String, onBack: () -> Unit, focusMessageId: String? = null) {
     val ctx = LocalContext.current
     val g = ctx.graph
+    val pairing by g.secure.pairing.collectAsStateWithLifecycle()
+    val openedFor = rememberSaveable(id) { g.client.owner.orEmpty() }
+    if (openedFor != pairing?.owner.orEmpty()) {
+        LaunchedEffect(id) { onBack() }
+        return
+    }
     val threads by g.store.threads.collectAsStateWithLifecycle()
     val list by g.store.conversations.collectAsStateWithLifecycle()
     val phase by g.assistant.phase.collectAsStateWithLifecycle()

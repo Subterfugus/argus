@@ -58,6 +58,7 @@ export const ACTIVITY_TABLE: Record<string, "act" | "read"> = {
   set_timer: "act",
   set_reminder: "act",
   set_routine: "act",
+  automation: "act",
   cancel_timer: "act",
   update_timer: "act",
   parking: "act", // its find action opts out (ToolResult.noActivity)
@@ -236,9 +237,15 @@ export class ActivityLog {
     return r ? toItem(r) : undefined;
   }
 
-  /** Newest first. `before` = epoch ms (exclusive) for paging. */
-  list(limit = 50, before?: number): ActivityItem[] {
+  /** The optional id makes the cursor unambiguous when a batch shares a millisecond. */
+  list(limit = 50, before?: number, beforeId?: string): ActivityItem[] {
     const n = Math.max(1, Math.min(500, Math.round(Number(limit) || 50)));
+    if (beforeId && before !== undefined) {
+      return this.db.all<ActivityRow>(
+        "SELECT * FROM activity WHERE (at, rowid) < (?, coalesce((SELECT rowid FROM activity WHERE id = ? AND at = ?), 0)) ORDER BY at DESC, rowid DESC LIMIT ?",
+        before, beforeId, before, n,
+      ).map(toItem);
+    }
     return this.db.all<ActivityRow>("SELECT * FROM activity WHERE at < ? ORDER BY at DESC, rowid DESC LIMIT ?", Number(before) || Number.MAX_SAFE_INTEGER, n).map(toItem);
   }
 

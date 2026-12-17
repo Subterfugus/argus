@@ -1359,6 +1359,47 @@ export interface BriefingPrefs {
   less: string[];
 }
 
+/** Event automations run on the main PC. Event data is only used for matching, never as instructions. */
+export type AutomationTrigger =
+  | { kind: "download"; name?: string }
+  | { kind: "app"; name: string }
+  | { kind: "game" }
+  | { kind: "place"; where: "home" | "work"; on: "arrive" | "leave" }
+  | { kind: "agent"; state: "finished" | "failed" | "waiting"; name?: string; count?: number }
+  | { kind: "mail"; from?: string; subject?: string };
+
+export type AutomationAction =
+  | { kind: "notify"; text?: string }
+  | { kind: "gaming"; enabled: boolean }
+  | { kind: "quiet"; minutes: number }
+  | { kind: "lights"; room: string; on: boolean }
+  | { kind: "save_pdfs" };
+
+export interface AutomationRule {
+  label: string;
+  trigger: AutomationTrigger;
+  actions: AutomationAction[];
+  /** Local time on the main PC. Sunday = 0. A time window can cross midnight. */
+  days?: number[];
+  start?: string;
+  end?: string;
+  once?: boolean;
+}
+
+export interface AutomationRun {
+  at: number;
+  status: "done" | "failed" | "skipped" | "running";
+  detail: string;
+}
+
+export interface AutomationInfo extends AutomationRule {
+  id: string;
+  paused: boolean;
+  summary: string;
+  /** Most recent first. */
+  history: AutomationRun[];
+}
+
 /** ADDITIVE (1.10): something Argus checks over time (core/src/watchers). */
 export interface WatcherInfo {
   id: string;
@@ -1539,6 +1580,8 @@ export interface BackupRestoreResult {
   error?: string;
   /** The live paired devices and tool grants were carried into the restored copy. */
   carried?: boolean;
+  /** Per list, true means copied from the live database. False means the backup's list was used. */
+  carriedLists?: { devices: boolean; grants: boolean };
   files?: string[];
 }
 
@@ -1675,6 +1718,8 @@ export interface SatelliteStatus {
   state?: "connecting" | "connected" | "unreachable" | "revoked";
   /** Main PC's display name. */
   mainName?: string;
+  /** Stable identifier for this pairing, even if the main PC is renamed or changes address. */
+  mainId?: string;
   /** Host we are (or were last) connected through. */
   host?: string;
   /** Human-readable reason for the current state. */
@@ -2356,6 +2401,14 @@ export interface RpcMethods {
   "research.open": { params: { path: string }; result: { ok: true } };
   /** ADDITIVE (1.10): watchers (price, news, quotes, packages, flights). */
   "watchers.list": { params: {}; result: WatcherInfo[] };
+  "automations.list": { params: {}; result: AutomationInfo[] };
+  "automations.save": { params: { id?: string; rule: AutomationRule }; result: AutomationInfo[] };
+  "automations.pause": { params: { id: string; paused: boolean }; result: AutomationInfo[] };
+  "automations.remove": { params: { id: string }; result: AutomationInfo[] };
+  /** Simulate the trigger at the current time, without changing anything. */
+  "automations.test": { params: { rule: AutomationRule }; result: string };
+  /** Only this phone's automation fences. Separate from actual reminders. */
+  "automations.places": { params: {}; result: TimerInfo[] };
   "watchers.pause": { params: { id: string; paused: boolean }; result: WatcherInfo[] };
   "watchers.remove": { params: { id: string }; result: WatcherInfo[] };
 
@@ -2446,7 +2499,10 @@ export interface RpcMethods {
   "lists.clearDone": { params: { list: string }; result: { list: UserList; removed: number; activityId?: string } };
 
   /** Recent things Argus did, newest first. */
-  "activity.list": { params: { limit?: number; before?: number }; result: ActivityItem[] };
+  "activity.list": { params: { limit?: number; before?: number; beforeId?: string }; result: ActivityItem[] };
+  /** Main PC only. Recent requests from the agent watch, then a fresh status check on expansion. */
+  "activity.waiting": { params: {}; result: T3Thread[] };
+  "activity.request": { params: { threadId: string }; result: T3Thread | null };
   /** Reverse an undoable activity item (e.g. restore a file's previous contents). */
   "activity.undo": { params: { id: string }; result: ActivityItem };
 
@@ -2523,7 +2579,7 @@ export interface RpcMethods {
    *  whether a fullscreen game/app or presentation is in front. Decides where and whether a notice goes. */
   /** ADDITIVE (proactive) `app`: the process name of the app in front ("Code.exe"): typing in an editor holds what can
    *  wait, and "when I open Spotify" reminders go off. Never a window title. */
-  "presence.state": { params: { idleMs: number; busy?: PcBusy | null; app?: string | null }; result: { ok: true } };
+  "presence.state": { params: { idleMs: number; busy?: PcBusy | null; app?: string | null }; result: { ok: true; watchForeground?: boolean } };
   /** ADDITIVE: the phone pushes new notifications (`items`), ones the user dismissed there (`removed` keys) and
    *  whether Do Not Disturb is on. Core drops anything sensitive-looking again and ignores apps not allowed. */
   "notices.phone": { params: { items?: PhoneNoticeIn[]; removed?: string[]; dnd?: boolean }; result: { ok: true; accepted: number } };
@@ -2807,6 +2863,8 @@ export type EventMsg =
   | { t: "ev"; ev: "goals.updated"; data: GoalInfo[] }
   /** ADDITIVE (1.10): the watcher list after any change (same shape as watchers.list). */
   | { t: "ev"; ev: "watchers.updated"; data: WatcherInfo[] }
+  | { t: "ev"; ev: "automations.updated"; data: AutomationInfo[] }
+  | { t: "ev"; ev: "automations.places"; data: TimerInfo[] }
   /** ADDITIVE (money): the ledger changed (refetch money.overview). Desktop app only. */
   | { t: "ev"; ev: "money.updated"; data: { at: number } }
   /** ADDITIVE (1.3): something Argus did was recorded or changed (undo). */

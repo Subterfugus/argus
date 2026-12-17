@@ -20,6 +20,7 @@ use cpal::traits::{DeviceTrait, HostTrait};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::{mpsc, watch, Notify};
+use crate::config::InputFallback;
 
 /// Atomic f32 (bit-cast through a u32).
 #[derive(Default)]
@@ -50,6 +51,7 @@ pub struct AudioStatus {
     pub input: &'static str,
     pub out: &'static str,
     pub input_device: Option<String>,
+    pub input_fallback: InputFallback,
     pub error: Option<String>,
 }
 
@@ -86,6 +88,7 @@ impl AudioShared {
             input: "disconnected",
             out: "disconnected",
             input_device: None,
+            input_fallback: InputFallback::Auto,
             error: None,
         })
     }
@@ -129,6 +132,7 @@ impl AudioSystem {
         app: AppHandle,
         port_rx: watch::Receiver<Option<u16>>,
         input_device: Option<String>,
+        input_fallback: InputFallback,
         output_device: Option<String>,
     ) -> Self {
         let shared = Arc::new(AudioShared {
@@ -144,6 +148,7 @@ impl AudioSystem {
                 input: "disconnected",
                 out: "disconnected",
                 input_device: None,
+                input_fallback,
                 error: None,
             }),
         });
@@ -199,6 +204,11 @@ impl AudioSystem {
     pub fn set_devices(&self, input: Option<String>, output: Option<String>) {
         self.capture.set_device(input);
         self.playback.set_device(output);
+    }
+
+    pub fn set_input_fallback(&self, fallback: InputFallback) {
+        self.shared.update_status(|s| s.input_fallback = fallback);
+        self.capture.fallback_changed();
     }
 
     pub fn set_level_subscription(&self, label: &str, enabled: bool) {
@@ -296,17 +306,18 @@ pub fn device_name(d: &cpal::Device) -> Option<String> {
 /// Finds a device by name (input or output), falling back to the default device.
 /// Returns the device and whether it was the requested one.
 pub fn find_device(input: bool, wanted: Option<&str>) -> Option<(cpal::Device, bool)> {
-    let host = cpal::default_host();
-    if let Some(name) = wanted {
-        let devices = if input { host.input_devices() } else { host.output_devices() };
-        if let Ok(mut devs) = devices {
-            if let Some(d) = devs.find(|d| device_name(d).as_deref() == Some(name)) {
-                return Some((d, true));
-            }
-        }
+    if let Some(d) = wanted.and_then(|name| named_device(input, name)) {
+        return Some((d, true));
     }
     let d = default_device(input)?;
     Some((d, wanted.is_none()))
+}
+
+/// Exact lookup only. A mic set to wait must never open the default device on a miss.
+fn named_device(input: bool, name: &str) -> Option<cpal::Device> {
+    let host = cpal::default_host();
+    let devices = if input { host.input_devices() } else { host.output_devices() };
+    devices.ok()?.find(|d| device_name(d).as_deref() == Some(name))
 }
 
 /// VB-Audio's call cable (and its A/B and Hi-Fi variants). Calls open it by name; Argus's own voice never follows

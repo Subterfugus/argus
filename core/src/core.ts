@@ -13,6 +13,11 @@ import type { CalendarAlert, ChatMessage, ClaudeAccountRef, DeepPartial, PairedD
 import { PERSONA_PRESET_IDS, PORTS, wakeWordName } from "@jarvis/protocol";
 import { Db, SCHEMA_VERSION } from "./db.ts";
 import { BackupService, registerBackupRpc } from "./backup.ts";
+import { Automations } from "./automations/index.ts";
+import { automationTool } from "./automations/tools.ts";
+import { knownFolderPath } from "./util/knownfolders.ts";
+import { saveMailPdfs } from "./mail/save-pdfs.ts";
+import { monthOf } from "./money/service.ts";
 import { CLAUDE_ACCOUNT_ID, inQuietHours, MAX_CLAUDE_ACCOUNTS, SettingsStore } from "./settings.ts";
 import { run } from "./util/proc.ts";
 import { AuthStore, loadOrCreateLocalToken } from "./auth.ts";
@@ -44,7 +49,7 @@ import { geoTools } from "./tools/geo.ts";
 import { knowledgeTools } from "./tools/knowledge.ts";
 import { visualTools } from "./tools/visual.ts";
 import { T3Service, t3Tools } from "./tools/t3.ts";
-import { promisePrompt, RoutineStore, ROUTINE_CHAT_MAX, withRoutineApprovals } from "./routines.ts";
+import { promisePrompt, type RoutineRun, RoutineStore, ROUTINE_CHAT_MAX, withRoutineApprovals } from "./routines.ts";
 import { registerAgentWall } from "./agentwall/index.ts";
 import { frontierTool } from "./tools/frontier.ts";
 import { MemoryStore, parseSupersede, SUPERSEDE_SYSTEM } from "./memory/store.ts";
@@ -59,7 +64,7 @@ import { DeckStore } from "./learning/decks.ts";
 import { StudySessions, studyTool } from "./learning/tool.ts";
 import { briefingSection as studyBriefing, dueReminder, setStudyStore } from "./learning/briefing.ts";
 import { cleanCall, firedRunId, fmtClock, placeWhen, runKey, TimerService, timerTools, type FireInfo, type TimerChanges, type TimerRow } from "./timers.ts";
-import { cleanSpot, ParkingStore, parkingTool, parsePhoneGeo, type PhoneGeo, type PlaceEnv } from "./places.ts";
+import { cleanSpot, ParkingStore, parkingTool, parsePhoneGeo, resolvePlace, type PhoneGeo, type PlaceEnv } from "./places.ts";
 import { nextOccurrence, validateRepeat } from "./recurrence.ts";
 import { ActivityLog, entryFromReport } from "./activity.ts";
 import { ListStore, listRpc, listTool } from "./lists.ts";
@@ -156,7 +161,7 @@ const CALL_MODEL = "claude-sonnet-5-5";
 const CALL_SLOW_MS = 6_000;
 /** Core-only phone tool: location permission + a fix ("status"), or save the parking spot ("park"). */
 const PLACE_TOOL = "phone_core_place";
-export const CORE_VERSION = "1.20.0";
+export const CORE_VERSION = "1.21.0";
 
 export interface CoreOptions {
   dataDir: string;
@@ -241,6 +246,7 @@ export class Core {
   readonly judge: Judge;
   /** Prices, news topics, quotes, packages and flights checked over time (src/watchers). */
   readonly watchers: WatcherService;
+  readonly automations: Automations;
   /** The local money ledger (src/money): transactions, bills, unusual charges, receipts, "my details". */
   readonly money: MoneyService;
   /** Smart lights (AiDot: cloud sign-in once, then local control). */
@@ -440,6 +446,7 @@ export class Core {
       log: log.child("mail"),
       zone: () => this.calendar.jarvis.zone(),
       classify: () => this.mailClassify(),
+      onInbox: (mail) => this.automations.mail(mail),
       allEvents: (from, to) => this.calendar.events(from, to),
       travel: this.travelTime(),
       record: (label, detail) => void this.activity.record({ tool: "email", label, risk: "safe", status: "done", detail }),
@@ -655,6 +662,30 @@ export class Core {
       emit: (list) => this.hub.emit("watchers.updated", list, (c) => c.auth === "local" || c.device.kind === "pc"),
     });
     this.registry.register(watcherTools(this.watchers));
+    this.automations = new Automations({
+      db: this.db, log: log.child("automations"),
+      active: () => !this.satellite.active(),
+      downloads: () => knownFolderPath("downloads"),
+      resolve: (where, signal) => resolvePlace(where, this.placeEnv(), signal),
+      notify: (title, body, error) => this.notify({ title, body, quiet: inQuietHours(this.settings.get()), level: error ? "warning" : "info", hold: true }),
+      gaming: (enabled) => this.settings.patch({ gamingMode: enabled }),
+      quiet: (minutes) => {
+        const until = Math.max(this.settings.get().announce?.quietHours?.until ?? 0, Date.now() + minutes * 60_000);
+        this.settings.patch({ announce: { quietHours: { until } } });
+      },
+      lights: async (room, on) => {
+        await this.ignoredLights.setVisible(checkLightsSet({ room, on }));
+      },
+      savePdfs: (mail) => saveMailPdfs(this.mail, mail, path.join(this.money.config().receiptsDir, monthOf(mail.date))),
+      changed: (places) => {
+        this.hub.emit("automations.updated", this.automations.list(), (c) => c.auth === "local");
+        if (places) for (const c of this.hub.clients.values()) {
+          if (c.auth === "device" && c.device.kind === "android")
+            this.hub.send(c, { t: "ev", ev: "automations.places", data: this.automations.places(c.device.id) });
+        }
+      },
+    });
+    this.registry.register([automationTool(this.automations)]);
     // Stock analysis (core/src/markets): keyless market data, computed analysis and the stock widgets.
     this.registry.register([stockAnalysisTool(new MarketData({ log: log.child("markets") }))]);
     // Other features' briefing sections (each orders itself by priority; the PC's health is folded into the
@@ -901,6 +932,7 @@ export class Core {
       voice: () => this.voice,
       devices: () => this.connectedDevices(),
       defaultModel: (p) => this.defaultModel(p),
+      localModelMissing: () => this.llama.state() === "missing" && !this.llama.held(),
       fastComplete: (s, u, o) => this.fastComplete(s, u, o ?? {}),
       speakConfirm: (conv, id, q) => this.speakConfirm(conv, id, q),
       showOverlay: (r) => this.showOverlay(r),
@@ -924,6 +956,7 @@ export class Core {
         return [...(note ? [note] : []), ...(answers ? [answers] : []), ...this.proactive.turnNotes(info)];
       },
       onTurnDone: (info) => this.proactive.onTurnDone(info),
+      onRoutineReply: (run, reply) => this.finishRoutine(run, reply),
       // A routine's step waits for the user's OK: say so where they are (a card alone goes unseen when nobody's at the PC).
       onRoutineConfirm: (r) =>
         void this.notices.raise({
@@ -1062,7 +1095,10 @@ export class Core {
     // same "I can't hear you" each time would be noise.
     const told = this.db.getMeta("voice.micCableTold") === "1";
     if (!isCableName(device)) {
-      if (told) this.db.setMeta("voice.micCableTold", "0");
+      if (told) {
+        this.db.setMeta("voice.micCableTold", "0");
+        this.activity.record({ tool: "voice_input", label: "Microphone reconnected", risk: "safe", status: "done", detail: device });
+      }
       return;
     }
     // The owner picked the cable by name in Settings → Voice: their choice, and a microphone may well be connected.
@@ -1151,6 +1187,7 @@ export class Core {
       this.errands.start();
       this.proactive.start();
       this.watchers.start();
+      this.automations.start();
       // "Severe weather near home" from the National Weather Service (US homes only; tools/web/alerts.ts).
       const severe = new SevereWeatherWatch({ home: () => this.settings.get().location ?? null, raise: (n) => void this.notices.raise(n), store: { load: () => this.db.getMeta("weather.alertsTold"), save: (j) => this.db.setMeta("weather.alertsTold", j) } });
       severe.start();
@@ -1171,6 +1208,7 @@ export class Core {
         raise: (n) => void this.notices.raise(n),
         // Settings → Speaking up → Coding agents: all, only one that needs the user, or none.
         wants: () => this.settings.get().notices?.agents ?? "all",
+        onChange: (thread, state) => this.automations.agent(thread, state),
       });
       this.intervals.push(setInterval(() => void agents.poll(), AGENT_POLL_MS));
       this.reminderCalls.start();
@@ -1305,6 +1343,7 @@ export class Core {
     this.incomingCalls.dispose();
     this.judge.dispose();
     this.watchers.dispose();
+    this.automations.dispose();
     setActiveMoney(null);
     for (const off of this.unhook.splice(0)) off();
     this.notices.dispose();
@@ -1750,9 +1789,12 @@ export class Core {
       },
     });
     const reply = await this.chat.replyDone(r.conversationId, r.assistantMessageId);
+    if (this.chat.wasStopped(r.assistantMessageId) || reply?.text === "(stopped)") {
+      throw new Error("The task was stopped. Some steps may already have taken effect.");
+    }
     if (!reply) throw new Error("nothing came back");
     if (reply.error) throw new Error(truncate(reply.error, 200));
-    const text = reply.text && reply.text !== "(stopped)" ? stripMarkdown(reply.text).replace(/\s+/g, " ").trim() : "";
+    const text = stripMarkdown(reply.text).replace(/\s+/g, " ").trim();
     return truncate(text || "Done.", 500);
   }
 
@@ -2422,16 +2464,21 @@ export class Core {
    * The first start after a restore (backup.ts applyPendingRestore): the restored copy can't say what already ran
    * after it was made, so what it had waiting isn't done again. Messages are held in their chats (chat.queueRelease
    * sends one, chat.queueRemove drops it, HELD_KEEP_MS drops the rest) and due routines and reminder calls were
-   * skipped (TimerService.restoreSkipped). One notice says how many and where; none when nothing was held.
+   * skipped (TimerService.restoreSkipped). Also call out any access lists recovered from the backup.
    */
   private tellRestoreHeld(): void {
     const skipped = this.timers.restoreSkipped;
     if (!skipped) return;
     const held = this.chat.queued().filter((m) => m.held);
     this.log.info("after the restore", { heldMessages: held.length, skippedRoutines: skipped.length });
-    if (!held.length && !skipped.length) return;
+    const carried = this.db?.restoreInfo?.carriedLists;
+    const paused = this.automations?.restoredCount ?? 0;
+    if (!held.length && !skipped.length && !paused && (!carried || (carried.devices && carried.grants))) return;
     const chats = [...new Set(held.map((m) => m.conversationId))];
     const parts: string[] = [];
+    if (carried && !carried.devices) parts.push("Paired devices came from the backup. Check Devices for any you removed.");
+    if (carried && !carried.grants) parts.push("Remembered approvals came from the backup. Review them in Settings → Autonomy.");
+    if (paused) parts.push(`${paused === 1 ? "One automation was" : paused + " automations were"} paused. Review and resume in Activity.`);
     if (held.length) {
       const names = chats.slice(0, 2).map((id) => `“${truncate(this.chat.summary(id)?.title ?? "a chat", 40)}”`);
       if (chats.length > 2) names.push(`${chats.length - 2} other chats`);
@@ -2452,48 +2499,50 @@ export class Core {
   private async runRoutine(t: TimerRow, late: boolean, speak: boolean, quiet: boolean): Promise<void> {
     const prompt = t.prompt?.trim() || t.label;
     let conversationId: string | undefined;
-    let assistantMessageId: string | undefined;
-    const promise = this.routines.promise(t.id);
+    const run: RoutineRun = { id: t.id, label: t.label, late, commitmentId: this.routines.promise(t.id) };
     try {
       if (isBriefingPrompt(prompt)) {
         conversationId = (await runBriefing(this, { wantAudio: false, client: null, speakDesktop: speak, title: t.label })).conversationId;
+        if (speak) this.showOverlay("notify");
+        // A briefing is always in a new chat and doesn't carry routine options.
+        const reply = await this.chat.turnDone(conversationId);
+        if (reply && !this.chat.wasStopped(reply.id)) this.finishRoutine(run, reply);
       } else {
         // No provider/model: a routine's chat uses (and follows) the default model.
         // A promise's run goes into the chat it was promised in, as it is (queued if that chat is busy); other
         // routines reuse their own chat while it's short.
         const own = this.routines.chat(t.id);
-        const reuse = promise ? (own && this.chat.summary(own) ? own : undefined) : this.chat.routineChat(own, ROUTINE_CHAT_MAX);
+        const reuse = run.commitmentId ? (own && this.chat.summary(own) ? own : undefined) : this.chat.routineChat(own, ROUTINE_CHAT_MAX);
+        // The turn itself reports its reply (onRoutineReply), even if it runs in the next process.
         const r = this.chat.send({ text: prompt, source: "system", ...(reuse ? { conversationId: reuse } : {}) }, null, {
           speakDesktop: speak,
-          routine: { id: t.id, label: t.label, approved: this.routines.approved(t.id) },
+          routine: { ...run, approved: this.routines.approved(t.id) },
         });
         conversationId = r.conversationId;
-        assistantMessageId = r.assistantMessageId;
         if (!reuse) {
           this.chat.rename(conversationId, t.label);
           this.routines.setChat(t.id, conversationId);
         }
         this.routines.prune((id) => !!this.timers.get(id));
+        if (speak) this.showOverlay("notify");
       }
-      if (speak) this.showOverlay("notify");
-      // Its own reply, not whichever turn the chat had running (a promise's run can wait behind another in its chat).
-      const reply = assistantMessageId ? await this.chat.replyDone(conversationId, assistantMessageId) : await this.chat.turnDone(conversationId);
-      // Removed while it waited, cut off by a shutdown, or stopped: nothing to report, and a promise stays open.
-      if (!reply || (assistantMessageId ? this.chat.wasStopped(assistantMessageId) : reply.text === "(stopped)")) {
-        this.log.info("routine ended without a reply", { id: t.id, stopped: !!reply });
-        return;
-      }
-      if (promise && !reply.error) {
-        try {
-          this.proactive.commitments.setStatus(promise, "done");
-        } catch {}
-      }
-      const text = truncate(stripMarkdown(reply.text || reply.error || "Done.").replace(/\s+/g, " ").trim(), 240);
-      this.notify({ title: t.label, body: late ? `${text} (ran late: Argus was off)` : text, conversationId, quiet, level: reply?.error ? "warning" : "info" });
     } catch (e) {
       this.log.warn("routine failed", { id: t.id, err: errMsg(e) });
       this.notify({ title: t.label, body: `This routine couldn't run this time.${t.repeat ? " It runs again at its next time." : ""}`, conversationId, quiet, level: "error" });
     }
+  }
+
+  /** Only completed replies reach here. Recheck quiet hours because a promise may have waited through a restart. */
+  private finishRoutine(run: RoutineRun, reply: ChatMessage): void {
+    if (run.commitmentId && !reply.error) {
+      try {
+        this.proactive.commitments.setStatus(run.commitmentId, "done");
+      } catch (e) {
+        this.log.warn("couldn't close promise", { id: run.id, err: errMsg(e) });
+      }
+    }
+    const text = truncate(stripMarkdown(reply.text || reply.error || "Done.").replace(/\s+/g, " ").trim(), 240);
+    this.notify({ title: run.label, body: run.late ? `${text} (ran late: Argus was off)` : text, conversationId: reply.conversationId, quiet: inQuietHours(this.settings.get()), level: reply.error ? "warning" : "info" });
   }
 
   /** presence.active: the first use of the PC after an idle spell may start the morning briefing. */
@@ -3176,6 +3225,30 @@ export class Core {
       return briefingPrefs(this);
     });
     h.rpc("watchers.list", () => this.watchers.list());
+    // The main PC edits rules. The phone only sees the places assigned to its authenticated device.
+    const automationManager = (c: Client) => {
+      localOnly(c);
+      if (this.satellite.active()) throw new Error("Manage automations on the main PC.");
+      return this.automations;
+    };
+    h.rpc("automations.list", (_p, c) => automationManager(c).list());
+    h.rpc("automations.test", (p, c) => automationManager(c).preview(p.rule));
+    h.rpc("automations.save", async (p, c) => {
+      const service = automationManager(c);
+      await service.save(p.rule, p.id);
+      return service.list();
+    });
+    h.rpc("automations.pause", (p, c) => {
+      const service = automationManager(c);
+      service.pause(p.id, p.paused);
+      return service.list();
+    });
+    h.rpc("automations.remove", (p, c) => {
+      const service = automationManager(c);
+      service.remove(p.id);
+      return service.list();
+    });
+    h.rpc("automations.places", (_p, c) => c.auth === "device" && c.device.kind === "android" ? this.automations.places(c.device.id) : []);
     h.rpc("watchers.pause", (p) => {
       const id = String(p?.id ?? "");
       if (!this.watchers.get(id)) throw new Error("That watcher is gone.");
@@ -3209,7 +3282,8 @@ export class Core {
       const idle = Number(p?.idleMs);
       const app = typeof p?.app === "string" && p.app.trim() ? p.app.trim().slice(0, 80) : null;
       this.notices.onPresence(c.auth === "local" ? "local" : c.device.id, Number.isFinite(idle) ? idle : 0, busy, app);
-      return { ok: true as const };
+      if (c.auth === "local") void this.automations.presence(app, busy).catch((e) => this.log.warn("presence automation failed", { err: errMsg(e) }));
+      return { ok: true as const, ...(c.auth === "local" && this.automations.watchForeground() && { watchForeground: true }) };
     });
     h.rpc("notices.phone", (p, c) => {
       if (c.auth !== "device" || c.device.kind === "pc") throw new Error("Only a phone sends its notifications.");
@@ -3239,7 +3313,12 @@ export class Core {
       return { ok: true as const, used: [...this.timers.delivered(keys.filter((k) => !k.startsWith("cal:"))), ...this.calendarAlerts.delivered(keys)] };
     });
     h.rpc("timers.create", (p) => this.createTimer(p));
-    h.rpc("timers.placeFired", (p, c) => this.placeFired(String(p?.id ?? ""), Number(p?.at), c.device.name));
+    h.rpc("timers.placeFired", async (p, c) => {
+      const id = String(p?.id ?? "");
+      if (!id.startsWith("au_")) return this.placeFired(id, Number(p?.at), c.device.name);
+      const used = c.auth === "device" && c.device.kind === "android" && await this.automations.placeFired(id, Number(p?.at), c.device.id);
+      return { ok: true as const, used };
+    });
     h.rpc("parking.get", () => this.parking.get());
     h.rpc("parking.set", (p) => {
       const spot = cleanSpot(p?.spot);
@@ -3257,7 +3336,18 @@ export class Core {
     });
 
     // ── Activity log ──
-    h.rpc("activity.list", (p) => this.activity.list(p?.limit ?? 50, p?.before));
+    h.rpc("activity.list", (p) => this.activity.list(p?.limit ?? 50, p?.before, p?.beforeId));
+    h.rpc("activity.waiting", (_, c) => {
+      localOnly(c);
+      return this.t3.waiting();
+    });
+    h.rpc("activity.request", async (p, c) => {
+      localOnly(c);
+      const id = String(p?.threadId ?? "");
+      if (!this.t3.waiting().some((t) => t.id === id)) return null;
+      const { thread } = await this.t3.show(id, 2, AbortSignal.timeout(15_000));
+      return thread.status === "waiting" ? thread : null;
+    });
     h.rpc("call.current", () => this.calls.info());
     h.rpc("call.end", async (p) => ({ ok: await this.calls.end(typeof p?.callId === "string" ? p.callId : undefined) }));
     // What Argus says to someone else on the user's behalf: the PC, or a device trusted like it.
