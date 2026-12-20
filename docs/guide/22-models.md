@@ -9,7 +9,9 @@ Argus doesn't have one brain. It uses different models for different jobs, picki
 ## The models
 
 - **Claude**, from Anthropic. Opus is the strongest, Sonnet the middle, Haiku the quickest. Needs a sign-in: your Claude subscription, an API key, or both. You can add more than one account, and limit an API key to certain models.
-- **Codex**, from OpenAI, if you sign in to it.
+- **Codex**, from OpenAI, if you sign in to it. Its list of models is whatever Codex offers your ChatGPT account, so a newly released GPT model shows up within a few minutes. If it doesn't, update Codex on the PC.
+
+If Claude or ChatGPT ends Argus's sign-in (they do after a while, or when you sign out elsewhere), the row in Settings → Models says “Sign in” again. Press it and finish in the browser.
 - **The local model**, which runs on this PC's graphics card. Private and free, but slower and less capable, and it takes memory that games also want.
 
 ## What you choose

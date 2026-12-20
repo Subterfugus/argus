@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Argus",
   "mainBinaryName": "Argus",
-  "version": "1.21.0",
+  "version": "1.21.1",
   "identifier": "dev.jarvis.desktop",
   "build": {
     "devUrl": "http://127.0.0.1:1420",

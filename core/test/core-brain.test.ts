@@ -50,3 +50,22 @@ test(
     assert.equal((core as unknown as { heldNotices: unknown[] }).heldNotices.length, 1);
   }),
 );
+
+test(
+  "a sign-in lost mid-turn reaches Settings: setup.status goes out with claude false, so the Sign in button shows",
+  withCore(async (core) => {
+    const sent: { ev: string; data: Record<string, unknown> }[] = [];
+    (core.hub as unknown as { emit: unknown }).emit = (ev: string, data: Record<string, unknown>) => sent.push({ ev, data });
+    // The provider's view after a turn was refused for its sign-in (`signedOut` in claude.ts).
+    const claude = core.providers.claude as unknown as Record<string, unknown>;
+    claude.checkStatus = async () => ({ ok: false, detail: "Claude signed this account out." });
+    claude.info = async () => ({ id: "claude", label: "Claude Code", available: false, models: [] });
+    (core.providers.codex as unknown as Record<string, unknown>).checkStatus = async () => ({ ok: false, detail: "" });
+    (core as unknown as { brainNotice(n: object): void }).brainNotice({ key: "claude:auth:1", title: "Claude signed out", body: "Sign in again." });
+    for (let i = 0; i < 50 && !sent.some((s) => s.ev === "setup.status"); i++) await new Promise((r) => setTimeout(r, 50));
+    const st = sent.find((s) => s.ev === "setup.status");
+    assert.ok(st, "setup.status was sent");
+    assert.equal(st.data.claude, false);
+    assert.ok(sent.some((s) => s.ev === "providers.updated"));
+  }),
+);

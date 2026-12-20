@@ -4,6 +4,11 @@ group: Under the hood
 summary: What each version added, newest first.
 ---
 
+## 1.21.1
+
+- **Signing in to Claude again.** If Claude signs Argus out during a chat, Settings → Models shows a Sign in button straight away. Before, the Claude row kept saying “Signed in” and gave you no way to sign in. The same goes for Codex: Argus now asks ChatGPT whether its sign-in still works, instead of only checking that a sign-in file exists.
+- **New GPT models show up.** The Codex model list comes from Codex itself and stays current, so new models (GPT-6.3 Astra, for one) appear in the model pickers. Before, Argus kept the list from the last time it used Codex.
+
 ## 1.21.0
 
 - **Activity.** Recent actions fill the page. Expand a row for details, Undo or Open chat. Search history or choose a source. Repeated alerts stay together. The main PC shows recent coding requests and a shortcut to fix a disconnected microphone.

@@ -20,6 +20,7 @@ import type { McpHttpEndpoint } from "./mcp-http.ts";
 import type { BrainNotice, Provider, TurnHooks, TurnInput, TurnOutput } from "./types.ts";
 import { historyTranscript, throwIfCancelled } from "./types.ts";
 import { BrainNotices } from "./brain-notices.ts";
+import { askCodexAppServer, isSignInRefusal, listedModels } from "./codex-appserver.ts";
 import { killTree } from "../util/proc.ts";
 
 export function findCodex(): { cmd: string; pre: string[] } | null {
@@ -40,6 +41,13 @@ const tomlStr = (s: string) => JSON.stringify(s); // TOML basic strings accept J
 export class CodexProvider implements Provider {
   readonly id = "codex" as const;
   private status: { at: number; ok: boolean; detail: string } | null = null;
+  private checking: Promise<{ ok: boolean; detail: string }> | null = null;
+  /** The models the installed Codex last listed for this account (model/list); before that, its cache file. */
+  private live: { id: string; label: string }[] | null = null;
+  /** Talks to `codex app-server` (replaced in tests). */
+  appServer: typeof askCodexAppServer = askCodexAppServer;
+  /** Where the Codex CLI is, for the sign-in check (replaced in tests). */
+  findCli: typeof findCodex = findCodex;
   /** Thread id → whether its rollout is in Argus' own Codex home (looked up once per thread, off the main thread). */
   private threads = new Map<string, boolean>();
   private notices: BrainNotices;
@@ -66,14 +74,35 @@ export class CodexProvider implements Provider {
 
   async checkStatus(force = false): Promise<{ ok: boolean; detail: string }> {
     if (!force && this.status && Date.now() - this.status.at < 5 * 60_000) return this.status;
-    const c = findCodex();
+    if (this.checking) return this.checking;
+    const check = this.checkNow().finally(() => {
+      if (this.checking === check) this.checking = null;
+    });
+    this.checking = check;
+    return check;
+  }
+
+  private async checkNow(): Promise<{ ok: boolean; detail: string }> {
+    const c = this.findCli();
     let res: { ok: boolean; detail: string };
     if (!c) res = { ok: false, detail: "Codex isn't installed yet. Sign in to install it" };
     else {
-      const r = await run(c.cmd, [...c.pre, "login", "status"], { timeoutMs: 15_000, env: this.accounts.codexEnv() });
+      const env = this.accounts.codexEnv();
+      const r = await run(c.cmd, [...c.pre, "login", "status"], { timeoutMs: 15_000, env });
       const out = `${r.stdout}\n${r.stderr}`;
-      if (/logged in/i.test(out) && !/not logged in/i.test(out)) res = { ok: true, detail: out.trim().split(/\r?\n/)[0] };
-      else res = { ok: false, detail: "Not signed in to Codex for Argus. Sign in from Settings → Models" };
+      const hasLogin = /logged in/i.test(out) && !/not logged in/i.test(out);
+      // `login status` only finds the sign-in file. Ask Codex itself: the models this account gets (new ones show up
+      // without waiting for a Codex turn), and, with a sign-in, one real request so a revoked one is seen as signed out.
+      const [models, limits] = await this.appServer(c, env, [{ method: "model/list", params: {} }, ...(hasLogin ? [{ method: "account/rateLimits/read" }] : [])]);
+      const live = listedModels(models?.result);
+      if (live.length) this.live = live.map((m) => ({ id: m.id, label: m.label === m.id ? prettyGpt(m.id) : m.label }));
+      if (!hasLogin) res = { ok: false, detail: "Not signed in to Codex for Argus. Sign in from Settings → Models" };
+      else if (limits?.error && isSignInRefusal(limits.error.message)) {
+        this.log.info("codex sign-in refused by ChatGPT", { err: limits.error.message.slice(0, 160) });
+        res = { ok: false, detail: "Codex signed Argus out. Sign in again from Settings → Models" };
+      }
+      // A network problem or an older Codex without the request: go by the sign-in file, as before.
+      else res = { ok: true, detail: out.trim().split(/\r?\n/)[0] };
     }
     this.setStatus(res);
     return res;
@@ -90,6 +119,7 @@ export class CodexProvider implements Provider {
   }
 
   models(): { id: string; label: string }[] {
+    if (this.live?.length) return this.live;
     try {
       const file = path.join(this.accounts.codexHome, "models_cache.json");
       const j = JSON.parse(fs.readFileSync(file, "utf8")) as { models?: { slug: string; display_name?: string; visibility?: string }[] };

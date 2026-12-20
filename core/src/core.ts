@@ -161,7 +161,7 @@ const CALL_MODEL = "claude-sonnet-5-5";
 const CALL_SLOW_MS = 6_000;
 /** Core-only phone tool: location permission + a fix ("status"), or save the parking spot ("park"). */
 const PLACE_TOOL = "phone_core_place";
-export const CORE_VERSION = "1.21.0";
+export const CORE_VERSION = "1.21.1";
 
 export interface CoreOptions {
   dataDir: string;
@@ -1579,6 +1579,8 @@ export class Core {
   private brainNotice(n: { title: string; body: string }): void {
     this.log.warn("brain notice", { title: n.title });
     this.notify({ title: n.title, body: n.body, quiet: inQuietHours(this.settings.get()), level: "warning", hold: true });
+    // A sign-in lost mid-turn (Codex has no account-change hook of its own): show it in Settings at once.
+    this.providersChangedSoon();
   }
 
   /** The money ledger's model fallback for alerts its rules can't read: Claude Haiku, else the lightest Codex model; never the local model. */
@@ -3499,6 +3501,11 @@ ${truncate(message, 2000)}`, risk: "dangerous" },
       this.providersTimer = null;
       try {
         this.hub.emit("providers.updated", await this.providerList());
+      } catch {}
+      // Settings → Models shows a single Claude account (and Codex) from setup.status, not the provider list: a
+      // turn that found the sign-in gone must reach it too, or the row keeps "Signed in" and offers no Sign in.
+      try {
+        this.hub.emit("setup.status", await this.setup.status());
       } catch {}
     }, 300);
     this.providersTimer.unref?.();

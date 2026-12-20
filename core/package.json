@@ -1,6 +1,6 @@
 {
   "name": "@jarvis/core",
-  "version": "1.21.0",
+  "version": "1.21.1",
   "private": true,
   "type": "module",
   "description": "Argus core sidecar: brain, providers, tools, memory, voice pipeline, servers.",
