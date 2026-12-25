@@ -59,11 +59,11 @@ The page says what's still missing. Calls also need the free VB-CABLE audio driv
 
 ### Argus's browser
 
-Open it from **Sections → Browser** (or [Settings → Browser](settings:browser)), then sign in to the sites you'd like Argus to be able to read and work in. See [Argus's browser](guide:browser).
+Open it from **Sections → Browser** (in the Eclipse look, **Browser** at the top; or [Settings → Browser](settings:browser)), then sign in to the sites you'd like Argus to be able to read and work in. See [Argus's browser](guide:browser).
 
 ### Saved logins
 
-If you use Proton Pass, Argus can sign in to sites for you from one vault you choose. Set it up in [Settings → Passwords](settings:passwords). See [Sign-ins with Proton Pass](guide:passwords).
+Sign in to a site once in Argus's browser, press **Save**, and Argus can sign in there for you from then on. You can also add logins, or connect Proton Pass, in [Settings → Passwords](settings:passwords). See [Saved logins](guide:passwords).
 
 ### Your files
 

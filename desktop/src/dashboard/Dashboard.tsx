@@ -37,6 +37,7 @@ import { openJarvisBrowser } from "./settings/Browser";
 import { Onboarding } from "@/onboarding/Onboarding";
 import { useLook } from "@/looks/look";
 import { LookInvite } from "@/looks/LookInvite";
+import { TopBar } from "@/looks/eclipse/TopBar";
 
 const EclipseStage = lazy(() => import("@/looks/eclipse/Stage"));
 const ECLIPSE_ACCENT: [number, number, number] = [0.8, 0.84, 1];
@@ -165,6 +166,7 @@ function Titlebar() {
 function Shell() {
   const view = useNav((s) => s.view);
   const go = useNav((s) => s.go);
+  const eclipse = useLook() === "eclipse";
 
   useEffect(() => {
     startChecklist();
@@ -252,7 +254,7 @@ function Shell() {
 
   return (
     <div className={cx("shell", view === "home" && "shell--home")} data-view={view}>
-      <Navigation view={view} go={go} />
+      {eclipse ? <TopBar view={view} go={go} /> : <Navigation view={view} go={go} />}
       <main className="main" aria-label={NAV.find((n) => n.id === view)?.label ?? (view === "browser" ? "Browser" : "Guide")}>
         <CoreBanner />
         <CallBanner />
@@ -273,6 +275,7 @@ function Shell() {
 
 const RAIL_KEY = "jarvis.navigation.pinned";
 
+/** Classic's way around. Eclipse has a bar of its own (looks/eclipse/TopBar.tsx). */
 function Navigation({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
   const [pinned, setPinned] = useState(() => {
     try {
@@ -285,7 +288,6 @@ function Navigation({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const home = view === "home";
-  const eclipse = useLook() === "eclipse";
   const name = useJarvis((s) => s.settings?.persona.name || "Argus");
   const state = useJarvis((s) => s.conn === "connected" ? s.voiceState : "disconnected");
   const status = capitalize(describe(state));
@@ -412,7 +414,7 @@ function Navigation({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
       {!home && (
         <>
           <button className="dash-brand" onClick={() => go("home")} aria-label={`Home · ${name} · ${status}`} title={`${name} · ${status}`}>
-            {eclipse ? <span aria-hidden="true" className="dash-brand__eclipse" /> : <Orb size={30} className="dash-brand__orb" />}
+            <Orb size={30} className="dash-brand__orb" />
             <span>{name}</span>
             {state !== "idle" && <small className={state === "disconnected" ? "warm" : "accent"}>{status}</small>}
           </button>

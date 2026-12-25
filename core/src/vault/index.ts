@@ -1,10 +1,11 @@
 /**
- * Proton Pass sign-ins (the owner's request, 2026-11-25: "a way to securely give the model access to logins. I use
- * Proton Pass").
+ * Sign-ins with saved logins: the ones kept in Argus itself (own.ts, 2026-12-25: "a way to not even use Proton Pass"),
+ * and, when the owner set it up, one Proton Pass vault (2026-11-25). Argus's own login for a site wins; Proton Pass is
+ * asked only about sites Argus has none for.
  *
  * The rules (docs: info.md "Passwords"):
  *  1. The model never sees a secret. It gets which logins exist (titles and usernames) and how a sign-in ended. A
- *     password or one-time code goes from pass-cli straight into the page (vault/fill.ts) and is never in a tool
+ *     password or one-time code goes from the store or pass-cli straight into the page (vault/fill.ts) and is never in a tool
  *     result, the chat, a log, the activity feed, an error or a card.
  *  2. Domain binding: a login fills only into an https page (and same-site frames) whose registrable domain is one of
  *     the login's saved sites (vault/domain.ts). A phishing page, a lookalike, or a page that tells the model to "sign
@@ -17,14 +18,15 @@
  *     lock it (pass-cli's own session lock, else sign it out) from Settings, and by itself after N idle hours.
  *  6. Every fill is logged in jarvis.db (`vault_signins`) for Settings → Passwords → Recent sign-ins.
  */
-import type { Settings, VaultAlwaysOk, VaultSignIn, VaultSiteLogins, VaultStatus } from "@jarvis/protocol";
+import type { LoginOffer, OwnLoginInfo, Settings, VaultAlwaysOk, VaultSignIn, VaultSiteLogins, VaultStatus } from "@jarvis/protocol";
 import type { Db } from "../db.ts";
 import type { Hub, Client } from "../server.ts";
 import type { BrowserSession } from "../browser/session.ts";
 import { defineTool, ToolError, type ToolContext, type ToolDef, type ToolResult } from "../tools/types.ts";
 import type { Logger } from "../util/log.ts";
 import { errMsg, shortId, truncate } from "../util/misc.ts";
-import { itemSites, maskAccount, registrableDomain, siteOf } from "./domain.ts";
+import { OwnLoginError, OwnLogins, savedUrl, type KeyWrapper } from "./own.ts";
+import { itemSites, maskAccount, pageMatches, registrableDomain, siteOf } from "./domain.ts";
 import { fillSignIn, type FillResult } from "./fill.ts";
 import { HELD_TEXT } from "../browser/inapp.ts";
 import { PassCli, PassError } from "./passcli.ts";
@@ -35,6 +37,8 @@ export { PassCli, PassError } from "./passcli.ts";
 
 /** One login as listed (no secret in it). */
 export interface VaultEntry {
+  /** Where it's kept: in Argus (own.ts) or in Proton Pass. */
+  source: "argus" | "proton";
   id: string;
   shareId: string;
   title: string;
@@ -57,6 +61,10 @@ export interface VaultDeps {
   satellite(): boolean;
   /** A paired device's name, for "approved on <phone>". */
   deviceName?(id: string): string | undefined;
+  /** Where Argus's own saved logins live (logins.json). */
+  dataDir: string;
+  /** Tests: a stand-in for Windows' key wrapping (own.ts dpapi). */
+  keyWrapper?: KeyWrapper;
   /** Tests: a stand-in pass-cli. */
   cli?: PassCli;
   /** Tests: plain http on 127.0.0.1 counts as a site. Never set by the app. */
@@ -91,6 +99,17 @@ interface Plan {
 const STATUS_TTL_MS = 60_000;
 const INDEX_REASON = "Argus is listing which websites and usernames your Argus vault has, to offer the right login (no password is read)";
 const RECENT_KEEP = 500;
+/** How long a typed sign-in waits for the owner's Save, and a first step's username for its password page. */
+const TYPED_KEEP_MS = 10 * 60_000;
+
+/** A sign-in the owner just typed in the built-in browser, held in memory until they say Save or not. */
+interface Typed {
+  id: string;
+  site: string;
+  url: string;
+  username: string;
+  password: string;
+}
 
 const statusWords: Record<VaultStatus["state"], string> = {
   "not-installed": "Proton Pass's command line (pass-cli) isn't installed on this PC.",
@@ -105,6 +124,11 @@ const statusWords: Record<VaultStatus["state"], string> = {
 
 export class VaultService {
   readonly cli: PassCli;
+  readonly own: OwnLogins;
+  private typedNow: Typed | null = null;
+  private typedTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The username of a sign-in that asks for the password on its next page, by site. */
+  private firstStep = new Map<string, { username: string; at: number }>();
   private last: VaultStatus | null = null;
   private checking: Promise<VaultStatus> | null = null;
   private index = new Map<string, VaultEntry>();
@@ -123,6 +147,7 @@ export class VaultService {
   constructor(private d: VaultDeps) {
     this.cli = d.cli ?? new PassCli({ log: d.log.child("pass-cli") });
     this.now = d.now ?? Date.now;
+    this.own = new OwnLogins({ dir: d.dataDir, log: d.log.child("own"), now: this.now, ...(d.keyWrapper ? { wrap: d.keyWrapper } : {}) });
     d.db.sql.exec(`
       CREATE TABLE IF NOT EXISTS vault_signins (
         id TEXT PRIMARY KEY, at INTEGER NOT NULL, site TEXT NOT NULL, account TEXT NOT NULL, title TEXT NOT NULL,
@@ -227,7 +252,7 @@ export class VaultService {
           .map((u) => u.trim())
           .filter(Boolean)
           .slice(0, 30);
-        this.index.set(it.id, { id: it.id, shareId: it.shareId, title: it.title, username, email, urls, sites: itemSites(urls), modified: it.modified });
+        this.index.set(it.id, { source: "proton", id: it.id, shareId: it.shareId, title: it.title, username, email, urls, sites: itemSites(urls), modified: it.modified });
       }
       this.indexedAt = this.now();
       return [...this.index.values()];
@@ -251,6 +276,142 @@ export class VaultService {
     return this.cfg().alwaysOk.some((a) => a.site === site && (!a.account || acct.includes(a.account.trim().toLowerCase())));
   }
 
+  // ───────────── logins kept in Argus ─────────────
+
+  /** Argus's own logins, as entries like Proton Pass's. */
+  private ownEntries(): VaultEntry[] {
+    try {
+      return this.own.list().map((l) => ({ source: "argus" as const, id: l.id, shareId: "", title: l.sites[0] ?? "", username: l.username, email: "", urls: l.urls, sites: l.sites, modified: String(l.updatedAt) }));
+    } catch (e) {
+      throw e instanceof OwnLoginError ? new ToolError(e.message) : e;
+    }
+  }
+
+  /**
+   * Every login Argus may use. `site`: when Argus itself has one for it, Proton Pass isn't asked at all (it may be
+   * locked, slow, or not set up). With none of its own, Proton Pass's state decides, as before.
+   */
+  private async known(site?: string | null): Promise<VaultEntry[]> {
+    const own = this.ownEntries();
+    if (site && own.some((e) => e.sites.includes(site))) return own;
+    const st = await this.status();
+    if (st.state === "ready") return [...own, ...(await this.logins())];
+    // Proton Pass that was set up but can't answer is worth saying; one that was never installed isn't.
+    if (st.state !== "not-installed" && (site || !own.length)) throw new ToolError(`${own.length ? `Argus has no saved login for ${site}, and ` : ""}${st.message} (Settings → Passwords.)`);
+    if (!own.length) throw new ToolError("There are no saved logins yet. The user can add one in Settings → Passwords, or sign in once themselves in the built-in browser and press Save when Argus offers.");
+    return own;
+  }
+
+  ownList(): OwnLoginInfo[] {
+    return this.own.list().map((l) => ({ id: l.id, site: l.sites[0] ?? "", url: l.urls[0] ?? "", username: l.username, hasCode: l.hasTotp, updatedAt: l.updatedAt }));
+  }
+
+  async saveOwn(p: { id?: string; url: string; username: string; password?: string; totp?: string }): Promise<OwnLoginInfo[]> {
+    if (this.d.satellite()) throw new Error("Logins are saved on the main PC.");
+    await this.own.save(p);
+    return this.ownList();
+  }
+
+  removeOwn(id: string): OwnLoginInfo[] {
+    const l = this.own.list().find((x) => x.id === id);
+    if (l && this.own.remove(id)) {
+      // Its own "without asking" goes with it: a login saved again later asks first.
+      const ok = this.cfg().alwaysOk;
+      const left = ok.filter((a) => !(l.sites.includes(a.site) && a.account?.toLowerCase() === l.username.toLowerCase()));
+      if (left.length !== ok.length) this.setSites(left);
+    }
+    return this.ownList();
+  }
+
+  private forgetTyped(): void {
+    if (this.typedTimer) clearTimeout(this.typedTimer);
+    this.typedTimer = null;
+    if (this.typedNow) this.typedNow.password = "";
+    this.typedNow = null;
+  }
+
+  /**
+   * The owner sent a sign-in form in the built-in browser (desktop browser.rs `LOGIN_JS`). Returns what to offer, or null:
+   * already saved, a site they said never to, not https, or only a first step (its username waits for the password).
+   * The password stays here, in memory, until they answer or 10 minutes pass.
+   */
+  async typed(p: { url: string; username?: string; password?: string }): Promise<LoginOffer | null> {
+    if (this.d.satellite()) return null;
+    const url = /^https:\/\//i.test(p.url) ? savedUrl(p.url) : null;
+    const site = url ? siteOf(url) : null;
+    if (!url || !site) return null;
+    let username = String(p.username ?? "").trim().slice(0, 200);
+    const password = String(p.password ?? "");
+    if (!password) {
+      if (username) this.firstStep.set(site, { username, at: this.now() });
+      if (this.firstStep.size > 50) this.firstStep.delete(this.firstStep.keys().next().value!);
+      return null;
+    }
+    const step = this.firstStep.get(site);
+    if (!username && step && this.now() - step.at < TYPED_KEEP_MS) username = step.username;
+    this.firstStep.delete(site);
+    // Whatever waited is older than this one (often the same sign-in with a typo in it).
+    this.forgetTyped();
+    if (password.length > 1000) return null;
+    try {
+      if (this.own.never(site)) return null;
+      const here = this.own.list().filter((l) => l.sites.includes(site));
+      const mine = username ? here.filter((l) => l.username.toLowerCase() === username.toLowerCase()) : here;
+      for (const l of mine) if (await this.own.same(l.id, password)) return null;
+      // No username on the page and one login here: it's that one with a new password.
+      if (!username && here.length === 1) username = here[0]!.username;
+      const inProton = [...this.index.values()].some((e) => e.sites.includes(site) && !!username && [e.username, e.email].some((x) => x.toLowerCase() === username.toLowerCase()));
+      if (inProton) return null;
+      const t: Typed = { id: shortId("ty_"), site, url, username, password };
+      this.typedNow = t;
+      this.typedTimer = setTimeout(() => this.forgetTyped(), TYPED_KEEP_MS);
+      this.typedTimer.unref?.();
+      return { id: t.id, site, username, changed: here.some((l) => l.username.toLowerCase() === username.toLowerCase()) };
+    } catch (e) {
+      this.d.log.warn("typed sign-in not offered", { site, err: errMsg(e) });
+      return null;
+    }
+  }
+
+  /** The owner's answer to the offer. */
+  async answerTyped(id: string, answer: "save" | "no" | "never", username?: string): Promise<void> {
+    const t = this.typedNow;
+    if (!t || t.id !== id) {
+      if (answer === "save") throw new Error("That sign-in isn't waiting any more. Sign in again, or add it in Settings → Passwords.");
+      return;
+    }
+    if (answer === "save") {
+      const name = t.username || String(username ?? "").trim();
+      const old = this.own.list().find((l) => l.sites.includes(t.site) && l.username.toLowerCase() === name.toLowerCase());
+      // A login already here keeps its address (its sign-in page) unless this is a new one.
+      await this.own.save({ url: old?.urls[0] ?? t.url, username: name, password: t.password });
+    } else if (answer === "never") this.own.addNever(t.site);
+    this.forgetTyped();
+  }
+
+  /** Argus's own logins for the page the owner is on (the browser's key button). */
+  forPage(url: string): { id: string; username: string }[] {
+    const all = this.d.satellite() ? [] : this.own.list();
+    return all.filter((l) => pageMatches(url, l.urls, this.d.allowHttpLoopback ? { allowHttpLoopback: true } : {}).ok).map((l) => ({ id: l.id, username: l.username }));
+  }
+
+  /** The owner pressed the browser's key button: fill the form on their tab, and leave pressing Sign in to them. */
+  async fillForOwner(tab: string, id: string): Promise<FillResult> {
+    if (this.d.satellite()) throw new Error("The browser is on the main PC.");
+    const { page } = await this.d.session().tab(tab);
+    const login = await this.own.view(id);
+    try {
+      // Not through ownerStep: this is the owner's own fill, so it also works while they hold the browser.
+      return await fillSignIn(
+        page,
+        { username: login.username, email: login.email, urls: login.urls, hasTotp: login.hasTotp, password: () => login.password, totp: async () => login.totp() },
+        { submit: false, formWaitMs: 1000, ...(this.d.allowHttpLoopback ? { allowHttpLoopback: true } : {}) },
+      );
+    } finally {
+      login.wipe();
+    }
+  }
+
   // ───────────── sign-ins ─────────────
 
   /**
@@ -261,7 +422,7 @@ export class VaultService {
     const direct = siteOf(raw);
     if (direct) return direct;
     const words = String(raw).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 1);
-    const all = await this.logins();
+    const all = await this.known();
     const sites = [...new Set(all.flatMap((e) => e.sites))];
     const byName = sites.filter((st) => {
       const name = st.split(".")[0]!;
@@ -270,13 +431,11 @@ export class VaultService {
     const pick = byName.length ? byName : [...new Set(all.filter((e) => words.some((w) => w.length > 2 && e.title.toLowerCase().includes(w))).flatMap((e) => e.sites))];
     if (pick.length === 1) return pick[0]!;
     if (pick.length > 1) throw new ToolError(`"${truncate(String(raw), 80)}" could be ${pick.join(" or ")}. Say which site.`);
-    throw new ToolError(`"${truncate(String(raw), 80)}" isn't a website${sites.length ? `, and the ${this.cfg().vaultName} vault has no login named like it (it has: ${sites.slice(0, 20).join(", ")})` : ""}.`);
+    throw new ToolError(`"${truncate(String(raw), 80)}" isn't a website${sites.length ? `, and no saved login is named like it (it has: ${sites.slice(0, 20).join(", ")})` : ""}.`);
   }
 
   /** Which login and tab a sign-in will use. Throws ToolError with what the model should say or ask. */
   private async plan(a: LoginArgs): Promise<Plan> {
-    const st = await this.status();
-    if (st.state !== "ready") throw new ToolError(`${st.message} (Settings → Passwords.)`);
     const s = this.d.session();
     // The owner took over the built-in browser: no card for a sign-in that couldn't run.
     if (s.ownerHolds?.()) throw new ToolError(HELD_TEXT);
@@ -294,7 +453,7 @@ export class VaultService {
       if (!site) {
         const front = tabs.find((t) => t.working) ?? tabs.find((t) => t.front);
         const fsite = front ? registrableDomain(safeHost(front.url)) : null;
-        if (!front || !fsite) throw new ToolError("Which site? Say the site, or open its sign-in page in Argus's Chrome.");
+        if (!front || !fsite) throw new ToolError("Which site? Say the site, or open its sign-in page in Argus's browser.");
         site = fsite;
         tab = { id: front.id, ref: front.ref, url: front.url };
       } else {
@@ -303,9 +462,11 @@ export class VaultService {
         if (hit) tab = { id: hit.id, ref: hit.ref, url: hit.url };
       }
     }
-    const all = await this.logins();
+    const all = await this.known(site);
     let cands = all.filter((e) => e.sites.includes(site!));
     const want = typeof a.account === "string" ? a.account.trim().toLowerCase() : "";
+    // Argus's own logins first: the same login may be in Proton Pass too.
+    if (cands.some((e) => e.source === "argus")) cands = cands.filter((e) => e.source === "argus");
     if (want) {
       const exact = cands.filter((e) => [e.username, e.email, e.title].some((x) => x.toLowerCase() === want));
       cands = exact.length ? exact : cands.filter((e) => [e.username, e.email, e.title].some((x) => x.toLowerCase().includes(want)));
@@ -313,7 +474,7 @@ export class VaultService {
     const name = (e: VaultEntry) => `"${e.title}" (${e.username || e.email || "no username"})`;
     if (!cands.length) {
       const sites = [...new Set(all.flatMap((e) => e.sites))].slice(0, 20);
-      throw new ToolError(`The ${this.cfg().vaultName} vault has no login for ${site}${want ? ` matching "${a.account}"` : ""}.${sites.length ? ` It has logins for: ${sites.join(", ")}.` : " It has no logins yet."} The user can add one in Proton Pass.`);
+      throw new ToolError(`There's no saved login for ${site}${want ? ` matching "${a.account}"` : ""}.${sites.length ? ` There are logins for: ${sites.join(", ")}.` : ""} The user can add one in Settings → Passwords, or sign in once themselves in the built-in browser and press Save.`);
     }
     if (cands.length > 1) throw new ToolError(`There are ${cands.length} logins for ${site}: ${cands.map(name).join("; ")}. Ask the user which one, then call again with account.`);
     const entry = cands[0]!;
@@ -329,8 +490,9 @@ export class VaultService {
   private card(a: LoginArgs, p: Plan): { title: string; detail: string } {
     const who = maskAccount(p.entry.username || p.entry.email);
     const as = who ? ` as ${who}` : "";
-    const title = a.action === "code" ? `Fill a one-time code for ${p.site}${who ? ` (${who})` : ""} from Proton Pass?` : `Sign in to ${p.site}${as} with Proton Pass?`;
-    const where = p.tabUrl ? `In Argus's Chrome, tab ${p.tabRef}: ${truncate(p.tabUrl, 140)}` : `Opens ${truncate(p.openUrl ?? p.site, 140)} in Argus's Chrome first.`;
+    const from = p.entry.source === "argus" ? "your saved login" : "Proton Pass";
+    const title = a.action === "code" ? `Fill a one-time code for ${p.site}${who ? ` (${who})` : ""} from ${from}?` : `Sign in to ${p.site}${as} with ${from}?`;
+    const where = p.tabUrl ? `In Argus's browser, tab ${p.tabRef}: ${truncate(p.tabUrl, 140)}` : `Opens ${truncate(p.openUrl ?? p.site, 140)} in Argus's browser first.`;
     const detail = [
       `Login: ${p.entry.title || p.site}${who ? ` (${who})` : ""}`,
       where,
@@ -417,9 +579,10 @@ export class VaultService {
     const now = registrableDomain(safeHost(page.url()));
     if (now !== plan.site) return { outcome: "failed", site: plan.site, text: `The tab is on ${now ?? "another page"} now, not ${plan.site}, so nothing was filled.` };
     const reason = `Argus is signing you in to ${plan.site} in Argus's browser`;
-    const login = await this.cli.viewLogin(plan.entry.shareId, plan.entry.id, reason);
+    const mine = plan.entry.source === "argus" ? await this.own.view(plan.entry.id) : null;
+    const login = mine ?? (await this.cli.viewLogin(plan.entry.shareId, plan.entry.id, reason));
     try {
-      // The login's sites as Proton Pass has them NOW (they may have changed since the list).
+      // The login's sites as they are NOW (they may have changed since the list).
       if (!itemSites(login.urls).includes(plan.site)) return { outcome: "failed", site: plan.site, text: `That login isn't saved for ${plan.site} any more, so nothing was filled.` };
       const fl = {
         username: login.username,
@@ -427,7 +590,7 @@ export class VaultService {
         urls: login.urls,
         hasTotp: login.hasTotp,
         password: () => login.password,
-        totp: () => this.cli.totp(plan.entry.shareId, plan.entry.id, `${reason} (a one-time code)`),
+        totp: async () => mine?.totp() ?? this.cli.totp(plan.entry.shareId, plan.entry.id, `${reason} (a one-time code)`),
       };
       const fo = { submit: a.submit !== false, codeOnly: a.action === "code", signal: ctx.signal, ...(this.d.allowHttpLoopback ? { allowHttpLoopback: true } : {}) };
       // Through the session's Take over rule: refused while the owner holds the built-in browser, checked again between
@@ -455,7 +618,7 @@ export class VaultService {
     return defineTool<LoginArgs>({
       name: "logins",
       description:
-        "The user's Proton Pass logins (only their Argus vault). find: which logins exist (for a site, or all): titles and usernames, never passwords. sign_in: fill the sign-in on a site in Argus's Chrome (site, or the tab in front; account when there are several) and submit it, two-step and one-time-code pages included. code: fill just the one-time code. You never see or type a password: use this, never browser type. Asks the user first unless the site is on their always-OK list.",
+        "The user's saved logins (in Argus, or their Proton Pass vault). find: which logins exist (for a site, or all): titles and usernames, never passwords. sign_in: fill the sign-in on a site in Argus's Chrome (site, or the tab in front; account when there are several) and submit it, two-step and one-time-code pages included. code: fill just the one-time code. You never see or type a password: use this, never browser type. Asks the user first unless the site is on their always-OK list.",
       parameters: {
         type: "object",
         properties: {
@@ -473,7 +636,7 @@ export class VaultService {
         const site = (a.site && siteOf(String(a.site))) || "";
         if (a.action === "find") return site ? `Looking up your logins for ${site}` : "Looking up your logins";
         if (a.action === "code") return `Filling a one-time code${site ? ` for ${site}` : ""}`;
-        return `Signing in${site ? ` to ${site}` : ""} with Proton Pass`;
+        return `Signing in${site ? ` to ${site}` : ""} with your saved login`;
       },
       check: async (a, ctx) => {
         if (a.action === "find") return undefined;
@@ -498,11 +661,11 @@ export class VaultService {
         try {
           r = await this.signIn(a, plan, ctx);
         } catch (e) {
-          const msg = e instanceof ToolError || e instanceof PassError ? e.message : "Something went wrong before anything was filled.";
+          const msg = e instanceof ToolError || e instanceof PassError || e instanceof OwnLoginError ? e.message : "Something went wrong before anything was filled.";
           this.record({ plan, outcome: "failed", by, detail: msg, conversationId: ctx.conversationId });
           throw new ToolError(msg);
         }
-        this.lastUse = this.now();
+        if (plan.entry.source === "proton") this.lastUse = this.now();
         this.record({ plan, outcome: r.outcome, by, detail: r.text, conversationId: ctx.conversationId });
         this.d.log.info("vault sign-in", { site: plan.site, outcome: r.outcome, by });
         const who = maskAccount(plan.entry.username || plan.entry.email);
@@ -513,16 +676,14 @@ export class VaultService {
   }
 
   private async find(a: LoginArgs): Promise<string> {
-    const st = await this.status();
-    if (st.state !== "ready") throw new ToolError(`${st.message} (Settings → Passwords.)`);
     const site = a.site ? await this.resolveSite(a.site) : null;
-    const all = await this.logins();
+    const all = await this.known(site);
     const list = site ? all.filter((e) => e.sites.includes(site)) : all;
     const ok = (e: VaultEntry) => e.sites.some((s) => this.isAlwaysOk(s, e));
     const line = (e: VaultEntry) => `- "${e.title}": ${e.username || e.email || "(no username)"} on ${e.sites.join(", ") || "(no website saved)"}${ok(e) ? " (always OK)" : ""}`;
-    if (!list.length) return site ? `No login for ${site} in the ${this.cfg().vaultName} vault.${all.length ? ` It has logins for: ${[...new Set(all.flatMap((e) => e.sites))].slice(0, 20).join(", ")}.` : ""}` : `The ${this.cfg().vaultName} vault has no logins yet.`;
+    if (!list.length) return site ? `No saved login for ${site}.${all.length ? ` There are logins for: ${[...new Set(all.flatMap((e) => e.sites))].slice(0, 20).join(", ")}.` : ""}` : "There are no saved logins yet.";
     const shown = list.slice(0, 40);
-    return `${site ? `Logins for ${site}` : `Logins in the ${this.cfg().vaultName} vault`} (${list.length}; usernames only, passwords are never shown):\n${shown.map(line).join("\n")}${list.length > shown.length ? `\n(${list.length - shown.length} more)` : ""}`;
+    return `${site ? `Logins for ${site}` : "Saved logins"} (${list.length}; usernames only, passwords are never shown):\n${shown.map(line).join("\n")}${list.length > shown.length ? `\n(${list.length - shown.length} more)` : ""}`;
   }
 
   // ───────────── setup, lock ─────────────
@@ -595,6 +756,7 @@ export class VaultService {
   dispose(): void {
     if (this.lockTimer) clearInterval(this.lockTimer);
     this.lockTimer = null;
+    this.forgetTyped();
   }
 
   registerRpc(h: Hub, admin: (c: Client) => void, localOnly: (c: Client) => void): void {
@@ -606,6 +768,38 @@ export class VaultService {
     h.rpc("vault.setSites", (p, c) => {
       admin(c);
       return this.setSites(p?.sites);
+    });
+    // Argus's own logins. Nothing here gives a password back. Listing them is a settings page (a paired PC may look);
+    // whatever carries a password or types into the owner's tab is this PC's desktop app only.
+    h.rpc("vault.own", (_p, c) => {
+      admin(c);
+      return this.ownList();
+    });
+    h.rpc("vault.save", (p, c) => {
+      localOnly(c);
+      return this.saveOwn(p);
+    });
+    h.rpc("vault.remove", (p, c) => {
+      localOnly(c);
+      return this.removeOwn(String(p?.id ?? ""));
+    });
+    h.rpc("vault.typed", (p, c) => {
+      localOnly(c);
+      return this.typed({ url: String(p?.url ?? ""), username: p?.username, password: p?.password });
+    });
+    h.rpc("vault.answer", async (p, c) => {
+      localOnly(c);
+      await this.answerTyped(String(p?.id ?? ""), p?.answer === "save" || p?.answer === "never" ? p.answer : "no", p?.username);
+      return { ok: true as const };
+    });
+    h.rpc("vault.forPage", (p, c) => {
+      localOnly(c);
+      return this.forPage(String(p?.url ?? ""));
+    });
+    h.rpc("vault.fill", async (p, c) => {
+      localOnly(c);
+      const r = await this.fillForOwner(String(p?.tab ?? ""), String(p?.id ?? ""));
+      return { filled: r.outcome === "filled", text: r.text };
     });
     // Consoles open on this PC's screen.
     h.rpc("vault.install", async (_p, c) => {

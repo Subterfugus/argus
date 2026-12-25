@@ -45,7 +45,7 @@ setting up.
 - **Email and calendars:** Gmail or Outlook, with a one-time app registration the app walks you through.
 - **Your files, news topics, money tracking.**
 - **Lights:** AiDot bulbs only.
-- **Saved logins:** Proton Pass.
+- **Saved logins:** kept in Argus, encrypted, or read from a Proton Pass vault.
 - **Coding agents:** T3 Code, Claude Code or Codex on the same PC.
 - **A model on this PC:** private and offline; best with a strong NVIDIA graphics card, and 8 to 26 GB of disk.
 - **Another PC:** a laptop can share the main PC's brain, chats and memory.

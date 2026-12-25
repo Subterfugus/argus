@@ -256,6 +256,8 @@ export interface NativeEvents {
   "browser-state": AppBrowserState;
   /** A browser key, or one of the app's own, pressed while a web page had the keyboard (browser.rs `shortcut`). */
   "browser-key": BrowserKey;
+  /** The owner sent a sign-in form in the tab on screen (browser.rs `LOGIN_JS`). Holds a password: hand it to core, keep nothing. */
+  "browser-login": { tab: string; url: string; username: string; password: string };
 }
 
 export type BrowserKey =

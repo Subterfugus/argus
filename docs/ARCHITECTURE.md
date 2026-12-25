@@ -216,6 +216,13 @@ runs at once, as before.
     through the overlay window's relay (`browser.do` / `browser.done` / `browser.report`), to make, show and close
     tabs. Used whenever `Settings.browser.app` isn't false and the app is running; else Argus's Chrome. The owner can
     take over (`browser.hold`), which stops every step until they hand back or ask for a new job.
+  * Saved logins kept in Argus (1.23, `core/src/vault/own.ts`): `logins.json` in the data folder, each password and
+    one-time-code key AES-256-GCM encrypted with a key wrapped by Windows DPAPI, bound to the login's id, addresses and
+    username. They go through the same tool, card, domain binding and filler as Proton Pass (next item), and win for a site
+    both have. Saved from Settings → Passwords (`vault.own|save|remove`) or from a sign-in the owner typed in the built-in
+    browser: `login_capture.js` in the tab → browser.rs `watch_logins` → "browser-login" → `vault.typed` (an offer; core
+    holds the password at most 10 minutes) → `vault.answer`. `vault.forPage|fill` are the browser's key button. No RPC
+    returns a password.
   * Proton Pass sign-ins (1.15, `core/src/vault/`, wired in core.ts as `VaultService`): the tool `logins` (find /
     sign_in / code; `browser_task`'s loop may call it too) fills a login from ONE Proton Pass vault
     (`Settings.vault.vaultName`, "Argus") into Argus's Chrome. `passcli.ts` runs Proton's `pass-cli` (no shell, JSON,

@@ -70,14 +70,14 @@ for (const size of (process.env.SIZES ?? "1440x900,960x640").split(",")) {
     await page.goto(`${APP}/?port=${PORT}&${/look=/.test(j.query) ? "" : `look=${LOOK}&`}${j.query}`);
     await page.waitForSelector(".wc--close", { timeout: 20_000 });
     if (LOOK === "eclipse" && !/ecl=flat|look=classic/.test(j.query)) await page.waitForSelector(".ecl canvas.is-up", { timeout: 25_000, state: "attached" }).catch(() => j.name === "browser" || complain(`${j.name}: the scene never came up`));
-    await sleep(1800);
+    await sleep(3600); // the way in (Stage.tsx ARRIVE)
     if (j.voice) {
       await mock(VOICE[j.voice]);
       await sleep(2600);
     }
     await j.act?.(page).catch((e) => complain(`${j.name}: ${e.message.split("\n")[0]}`));
     await page.screenshot({ path: path.join(OUT, `${LOOK === "classic" ? "classic-" : ""}${j.name}-${width}.png`) });
-    const wide = await page.evaluate(() => [...document.querySelectorAll(".main *, .rail *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest("svg, canvas, .thread__scroll, .leaflet-container")).slice(0, 3).map((e) => e.className || e.tagName));
+    const wide = await page.evaluate(() => [...document.querySelectorAll(".main *, .topbar *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest("svg, canvas, .thread__scroll, .leaflet-container")).slice(0, 3).map((e) => e.className || e.tagName));
     if (wide.length) complain(`${j.name} ${size}: past the right edge: ${wide.join(", ")}`);
     if (j.voice) await mock("/mock/voice?state=idle");
     await page.close();
@@ -88,7 +88,7 @@ for (const size of (process.env.SIZES ?? "1440x900,960x640").split(",")) {
     await page.goto(`${APP}/?port=${PORT}&look=eclipse&view=home&eclq=0`);
     await page.waitForSelector(".ecl canvas.is-up", { timeout: 25_000, state: "attached" });
     await sleep(1500);
-    for (const q of [0, 1, 2]) {
+    for (const q of [0, 1, 2, 3]) {
       const [mid, worst] = await page.evaluate(async (q) => {
         const scene = window.eclipse, gl = document.querySelector(".ecl canvas").getContext("webgl2"), draw = scene.draw, took = [];
         scene.setQuality(q);

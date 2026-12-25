@@ -46,6 +46,7 @@ test("reminders under random use: nothing overdue stays pending after the sweep,
       const ids: string[] = [];
       const oneOffs = new Set<string>();
       const lastFired = new Map<string, TimerRow>();
+      const copies = new Map<string, string>();
       try {
         for (const op of ops) {
           const pick = (n: number) => ids[n % Math.max(1, ids.length)];
@@ -68,7 +69,9 @@ test("reminders under random use: nothing overdue stays pending after the sweep,
               const target = op.run && lf ? firedRunId({ id, dueAt: lf.dueAt, repeat: { freq: "daily", time: "08:00" } } as TimerRow) : id;
               const t = svc.snooze(target, op.min);
               if (before && target === id) assert.equal(t.dueAt, Math.max(before.dueAt, clock()) + op.min * MIN, "3119a5c: pushed back from when it's due, never pulled earlier");
+              else if (target !== id && copies.has(target)) assert.equal(t.id, copies.get(target), "one notice, sent again by a phone, is one snooze");
               else assert.equal(t.dueAt, clock() + op.min * MIN);
+              if (target !== id) copies.set(target, t.id);
               if (t.id !== id) {
                 ids.push(t.id);
                 oneOffs.add(t.id);

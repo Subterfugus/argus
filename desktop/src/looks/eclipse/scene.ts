@@ -1,16 +1,15 @@
 /**
  * Eclipse: one HDR world. A black disc with a living corona over particle mountains it lights, and a post chain with
- * radial light shafts, mip bloom, a film curve and grain. Nothing here knows about pages, the voice or the DOM:
- * `draw` is a function of its input (Stage.tsx works that out).
+ * radial light shafts, mip bloom, a film curve and grain. The shapes were made once, by dev/eclipse-bake.mjs, and are
+ * loaded from baked/; what's worked out here is what moves: the camera, the light, the voice's waves over the land.
+ * Nothing here knows about pages, the voice or the DOM: `draw` is a function of its input (Stage.tsx works that out).
  */
 import * as T from "three";
-
-const rng = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-  return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-};
+import landUrl from "./baked/land.bin?url";
+import broadUrl from "./baked/corona-broad.png?url";
+import fineUrl from "./baked/corona-fine.png?url";
+import skyUrl from "./baked/sky.png?url";
+import moonUrl from "./baked/moon.png?url";
 
 /** Where the disc hangs on the glass (cx, cy, r in CSS px), where the camera stands, and how the page tones it. */
 export interface Pose {
@@ -52,6 +51,8 @@ export interface Frame {
   voice: (lag: number) => number;
   /** 0 = gone, 1 = connected. */
   power: number;
+  /** The way in: 0 = dark, 1 = all there. */
+  show: number;
   /** 1 = something waits for a yes. */
   warm: number;
   pose: Pose;
@@ -63,7 +64,7 @@ export interface Frame {
 }
 
 export interface EclipseScene {
-  /** Builds the shaders without holding up the window. Draw after this. */
+  /** Loads the baked files and builds the shaders, without holding up the window. Draw after this. */
   ready: () => Promise<unknown>;
   draw: (f: Frame) => void;
   resize: () => void;
@@ -72,53 +73,46 @@ export interface EclipseScene {
   dispose: () => void;
 }
 
+/** `sharp`: drawn this many times finer than the screen each way, then brought down. `points`: how much of the land's dots. */
 const QUALITY = [
-  { scale: 1, points: 1, samples: 4, coarse: false },
-  { scale: 0.8, points: 0.5, samples: 4, coarse: false },
-  { scale: 0.62, points: 0.25, samples: 0, coarse: true },
+  { sharp: 2, points: 1 },
+  { sharp: 1.5, points: 0.85 },
+  { sharp: 1, points: 0.6 },
+  { sharp: 0.7, points: 0.3 },
 ];
-export const QUALITY_STEPS = QUALITY.length;
+/** Never more than this many pixels, whatever the screen: 1080p at its finest. */
+const MOST = 8_600_000;
 
 const LAGS = 128, LAG_STEP = 1 / 36;
+/** The land in front of the camera reaches from here... to `NEAR`, just behind it. */
+const FAR = -136, NEAR = 8;
+/** Beyond `BEND` it curves away, so its end lies under the horizon and the mountains rise from behind it bit by bit. */
+const BEND = -66, CURVE = 0.0095;
+/** How much of the dust a place `z` keeps: far off, points crowd into the same pixels. The shader has the same line. */
+const kept = (z: number, points: number) => points * (1 - 0.35 * Math.min(1, Math.max(0, (-z - 18) / 60)));
 
-const TEXNOISE = `
-  uniform sampler2D noiseMap;
-  float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return texture2D(noiseMap,(i+f+.5)/256.).r; }
-  float clouds(vec2 p){
-    mat2 m=mat2(1.59,1.23,-1.23,1.59);
-    float v=.52*n(p); p=m*p; v+=.26*n(p); p=m*p; v+=.13*n(p); p=m*p; v+=.065*n(p); p=m*p;
-    return v+.0325*n(p);
-  }`;
-
-/* The land. One height function, shared by the solid (which hides what is behind it) and by the points on it. */
-const LAND = `
-  uniform float uT,uDrift,uLevel;
-  uniform vec4 uW;             // idle, listening, thinking, speaking
+const PAST = `
   uniform sampler2D uHist;     // the voice's last seconds: how far away = how long ago
-  const vec2 SIZE=vec2(124.,92.);
-  vec2 h2(vec2 p){ uvec2 q=uvec2(ivec2(p)+30000); q=q*1664525u+1013904223u; q.x+=q.y*1664525u; q.y+=q.x*1664525u;
-    q^=q>>16u; q.x+=q.y*1664525u; q.y+=q.x*1664525u; q^=q>>16u; return vec2(q)*(2./4294967295.)-1.; }
-  float gn(vec2 p){ vec2 i=floor(p),f=p-i,u=f*f*f*(f*(f*6.-15.)+10.);
-    return mix(mix(dot(h2(i),f),dot(h2(i+vec2(1,0)),f-vec2(1,0)),u.x),mix(dot(h2(i+vec2(0,1)),f-vec2(0,1)),dot(h2(i+vec2(1,1)),f-vec2(1,1)),u.x),u.y); }
-  float past(float lag){ return texture2D(uHist,vec2(clamp(lag/${(LAGS * LAG_STEP).toFixed(4)},0.,1.),.5)).r; }
-  // s: the place in the land, w: where that is in front of the camera right now
-  float land(vec2 s,vec2 w){
-    float ax=s.x-4.*sin(s.y*.041+.6)-1.6*sin(s.y*.11);
-    float side=smoothstep(2.,30.,abs(ax));
-    vec2 q=s*.052; q+=.42*vec2(gn(q*1.2+3.1),gn(q*1.2+19.2));
-    float a=gn(q+1.7),b=gn(q*2.15+vec2(5.,31.)),c=gn(q*4.4+vec2(11.,3.));
-    float r1=max(0.,1.-1.75*sqrt(a*a+.0016)), r2=max(0.,1.-1.7*sqrt(b*b+.0022)), r3=1.-1.7*sqrt(c*c+.004);
-    float y=side*(.6+8.6*r1*r1+3.1*r2*r1+.55*r3*r2)+(1.-side)*(.75*r2+.22*c);
-    y+=1.1*sin(s.x*.16+s.y*.09+uT*.11)*(.25+.5*side)+.34*sin(s.x*.42-s.y*.31+uT*.23);
-    y+=.012*abs(w.x)*abs(w.x)*.16;
+  float past(float lag){ return texture2D(uHist,vec2(clamp(lag/${(LAGS * LAG_STEP).toFixed(4)},0.,1.),.5)).r; }`;
+
+/* What the land does right now, over its baked shape: a slow swell, and the voice. Height, and its slope in x and z. */
+const LIVE = PAST + `
+  uniform float uT,uLevel,uBase;
+  uniform vec4 uW;             // idle, listening, thinking, speaking
+  uniform vec4 uSize;          // the land's length and width, its lowest point and its height
+  float heard(float d){ return 1.9*past(d*.032)*(.35+.65*smoothstep(3.,22.,d))+.32*uLevel*sin(d*1.25-uT*9.)*exp(-d*.035); }
+  vec3 live(vec2 w,float s){
+    float k=6.28318531/uSize.x, ax=w.x-4.*sin(s*k+.6)-1.6*sin(s*k*3.);
+    float m=.275+.55*smoothstep(2.,30.,abs(ax)), a=w.x*.16+s*k*3.+uT*.11, b=w.x*.42-s*k*9.+uT*.23;
+    vec3 o=vec3(m*sin(a)+.34*sin(b),m*.16*cos(a)+.143*cos(b),m*k*3.*cos(a)-.34*k*9.*cos(b));
+    float gone=max(0.,${BEND.toFixed(1)}-w.y); o+=vec3(-gone*gone,0.,2.*gone)*${CURVE};
     // Listening: the voice enters at the viewer's feet and rolls towards the eclipse.
-    float away=length(vec2(w.x*.55,w.y-4.));
-    float v=past(away*.032);
-    y+=uW.y*(1.9*v*(.35+.65*smoothstep(3.,22.,away))+.32*uLevel*sin(away*1.25-uT*9.)*exp(-away*.035));
+    if(uW.y>.001){ vec2 d=vec2(w.x*.55,w.y-4.); float r=length(d), v=heard(r);
+      o+=uW.y*vec3(v,(heard(r+.4)-v)/.4*d*vec2(.55,1.)/max(r,.05)); }
     // Speaking: it comes back the other way.
-    float from=length(vec2(w.x*.6,w.y+88.));
-    y+=uW.w*.85*past(from*.02);
-    return y;
+    if(uW.w>.001){ vec2 d=vec2(w.x*.6,w.y+88.); float r=length(d), v=past(r*.02);
+      o+=uW.w*.85*vec3(v,(past((r+.4)*.02)-v)/.4*d*vec2(.6,1.)/max(r,.05)); }
+    return o;
   }`;
 
 export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
@@ -132,69 +126,72 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
   renderer.autoClear = false;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(42, 1, 0.1, 500);
-  const rand = rng(7);
-
-  const bytes = Uint8Array.from({ length: 256 * 256 * 4 }, () => rand() * 256);
-  const noise = new T.DataTexture(bytes, 256, 256);
-  noise.wrapS = noise.wrapT = T.RepeatWrapping;
-  noise.magFilter = noise.minFilter = T.LinearFilter;
-  noise.needsUpdate = true;
+  const map = (wrapS: T.Wrapping, wrapT: T.Wrapping, soft = 1) => {
+    const t = new T.Texture();
+    Object.assign(t, { wrapS, wrapT, flipY: false, minFilter: T.LinearMipmapLinearFilter, anisotropy: soft });
+    return t;
+  };
+  const maps = {
+    broad: map(T.RepeatWrapping, T.RepeatWrapping), fine: map(T.RepeatWrapping, T.RepeatWrapping), sky: map(T.RepeatWrapping, T.RepeatWrapping, 4), moon: map(T.ClampToEdgeWrapping, T.ClampToEdgeWrapping),
+  };
   const histData = new Float32Array(LAGS * 4);
   const hist = new T.DataTexture(histData, LAGS, 1, T.RGBAFormat, T.FloatType);
   hist.magFilter = hist.minFilter = smoothFloats ? T.LinearFilter : T.NearestFilter;
 
   const U = {
-    noiseMap: { value: noise }, uHist: { value: hist },
-    uT: { value: 0 }, uDrift: { value: 0 }, uLevel: { value: 0 }, uW: { value: new T.Vector4(1, 0, 0, 0) },
+    uHist: { value: hist }, uSky: { value: maps.sky },
+    uT: { value: 0 }, uLevel: { value: 0 }, uW: { value: new T.Vector4(1, 0, 0, 0) },
+    uBase: { value: 0 }, uSize: { value: new T.Vector4(184, 200, 0, 1) },
     uTint: { value: new T.Color(1, 1, 1) }, uSun: { value: new T.Vector3(0, 0, -1) }, uPower: { value: 1 },
-    uLand: { value: 1 }, uCalm: { value: 0 }, uScale: { value: 1 }, uThin: { value: 1 }, uCells: { value: new T.Vector2(330, 250) },
+    uLand: { value: 1 }, uCalm: { value: 0 }, uScale: { value: 1 }, uPoints: { value: 1 }, uShow: { value: 1 }, uEdge: { value: 1 },
   };
+  // The alpha of the picture says how much is land close by, where the light shafts should be faint.
+  const adds = { transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor } as const;
 
   /* sky */
   const sky = new T.Mesh(new T.SphereGeometry(300, 48, 32), new T.ShaderMaterial({
     uniforms: U, side: T.BackSide, depthWrite: false,
     vertexShader: `varying vec3 dir; void main(){ dir=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); }`,
-    fragmentShader: TEXNOISE + `
-      varying vec3 dir; uniform float uT,uCalm,uPower; uniform vec3 uSun,uTint;
+    fragmentShader: `
+      varying vec3 dir; uniform float uT,uCalm,uPower; uniform vec3 uSun,uTint; uniform sampler2D uSky;
       void main(){
         vec3 ray=normalize(dir);
         vec2 p=ray.xy*vec2(4.,8.)/max(.09,ray.y+.2);
         float t=uT*.022;
-        float body=clouds(p+clouds(p*.54+t)*2.+vec2(-t,0.));
-        float fray=clouds(p*2.7+body*3.);
-        float cloud=pow(clamp(.25*fray+body,0.,1.),4.);
+        float turn=texture2D(uSky,(p*.5+vec2(t,t))/16.).r-.5;
+        float body=texture2D(uSky,(p+turn*1.6+vec2(-t,0.))/16.).r;
+        vec2 edge=texture2D(uSky,(p+turn*1.1+vec2(-t*.55,t*.35))/16.).gb;
+        float cloud=pow(clamp(.27*edge.x+body,0.,1.),4.)+.16*pow(edge.y,3.);
         float near=max(0.,dot(ray,uSun));
         vec3 haze=mix(vec3(.052,.043,.085),vec3(.03,.05,.1),smoothstep(-.1,.5,ray.y));
         haze+=uTint*(.16*pow(near,14.)+.6*pow(near,90.))*uPower;
         vec3 c=haze*cloud*.62;
         c*=.78; c+=uTint*uPower*(.009*pow(near,9.)+.03*pow(near,60.));
         c+=vec3(.018,.013,.036)*exp(-abs(ray.y+.01)*13.)*(.35+near);
-        gl_FragColor=vec4(c*(1.-.55*uCalm),1.);
+        gl_FragColor=vec4(c*(1.-.55*uCalm),0.);
       }`,
   }));
   sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
 
-  /* solid land */
-  const solidGeo = new T.PlaneGeometry(1, 1, 330, 250), coarseGeo = new T.PlaneGeometry(1, 1, 190, 144);
+  /* solid land: it hides what's behind it */
+  const solidGeo = new T.BufferGeometry();
   const solid = new T.Mesh(solidGeo, new T.ShaderMaterial({
     uniforms: U, side: T.DoubleSide,
-    vertexShader: LAND + `
-      uniform vec2 uCells; varying vec3 vN,vP; varying float vH;
+    vertexShader: LIVE + `
+      attribute vec2 spot,corner,bend; varying vec3 vN,vP; varying float vH;
       void main(){
-        vec2 cell=SIZE/uCells;
-        float z=uv.y*SIZE.y-84.+mod(uDrift,cell.y);
-        vec2 w=vec2((uv.x-.5)*SIZE.x,z), s=vec2(w.x,z-uDrift);
-        float e=.22, h=land(s,w), hx=land(s+vec2(e,0),w+vec2(e,0)), hz=land(s+vec2(0,e),w+vec2(0,e));
-        vN=normalize(vec3(h-hx,e,h-hz)); vH=h;
-        vec4 mv=viewMatrix*vec4(w.x,h-.07,w.y,1.); vP=vec3(w.x,h,w.y);
-        gl_Position=projectionMatrix*mv;
+        float z=spot.y-uBase${FAR.toFixed(1)}; vec2 w=vec2(spot.x,z);
+        vec3 o=live(w,spot.y); float h=uSize.z+corner.x*uSize.w+o.x;
+        vec2 g=bend*SLOPE+o.yz;
+        vN=vec3(-g.x,1.,-g.y); vH=h; vP=vec3(w.x,h,w.y);
+        gl_Position=projectionMatrix*viewMatrix*vec4(w.x,h-.1,w.y,1.);
       }`,
-    fragmentShader: `
-      uniform vec3 uSun,uTint; uniform float uPower,uT,uLand,uLevel; uniform vec4 uW; uniform sampler2D uHist;
+    fragmentShader: PAST + `
+      uniform vec3 uSun,uTint; uniform float uPower,uT,uLand; uniform vec4 uW;
       varying vec3 vN,vP; varying float vH;
-      float past(float lag){ return texture2D(uHist,vec2(clamp(lag/${(LAGS * LAG_STEP).toFixed(4)},0.,1.),.5)).r; }
       void main(){
-        vec3 N=normalize(vN), to=vP-cameraPosition; float dist=length(to); vec3 V=to/dist;
+        vec3 to=vP-cameraPosition; float dist=length(to); vec3 V=to/dist;
+        vec3 N=normalize(vN);
         vec3 H=normalize(uSun-V);
         float rim=pow(1.-max(0.,dot(N,-V)),4.), lit=max(0.,dot(N,uSun)+.06);
         float path=pow(max(0.,dot(N,H)),34.);
@@ -204,56 +201,45 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
         vec3 c=vec3(.0024,.0025,.0042);
         c+=uTint*uPower*wash*(.016*lit*lit+.07*path*pow(axis,9.)+.05*rim*lit)*uLand;
         // Thinking: the land draws its own contour lines, and thought runs outward along them.
-        float lv=vH*1.55, w=fwidth(lv), l=1.-smoothstep(.6*w,1.7*w,abs(fract(lv-.5)-.5));
-        l*=1.-smoothstep(.22,.6,w);
-        float run=pow(.5+.5*sin(from*.17-uT*2.6),6.);
-        c+=mix(vec3(.3,.3,.75),vec3(.75,.8,1.2),run)*l*(.05+.62*run)*uW.z*uLand*exp(-dist*.013);
+        if(uW.z>.001){
+          float lv=vH*1.55, w=fwidth(lv), l=1.-smoothstep(.6*w,1.7*w,abs(fract(lv-.5)-.5));
+          l*=1.-smoothstep(.22,.6,w);
+          float run=pow(.5+.5*sin(from*.17-uT*2.6),6.);
+          c+=mix(vec3(.3,.3,.75),vec3(.75,.8,1.2),run)*l*(.05+.62*run)*uW.z*uLand*exp(-dist*.013);
+        }
         float fog=1.-exp(-dist*dist*.00026);
         vec3 air=vec3(.0045,.0045,.009)+uTint*uPower*.022*pow(max(0.,dot(V,uSun)),14.);
         c=mix(c,air,clamp(fog,0.,.96));
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(c,exp(-dist*.022));
       }`,
   }));
   solid.frustumCulled = false; solid.renderOrder = -5; scene.add(solid);
 
-  /* points on the land */
-  const cols = 760, rows = 470, seeds = new Float32Array(cols * rows * 3);
-  // In this order the first quarter, and the first half, are each an even sample of the whole field (setQuality).
-  let k = 0;
-  const layers: [odd: number, row: number][][] = [[[0, 0]], [[1, 1]], [[1, 0], [0, 1]]];
-  for (const layer of layers) for (const [ox, oy] of layer) for (let j = oy; j < rows; j += 2) for (let i = ox; i < cols; i += 2) {
-    seeds[k++] = (i + 0.5) / cols;
-    seeds[k++] = j / rows;
-    seeds[k++] = rand();
-  }
-  const landGeo = new T.BufferGeometry();
-  landGeo.setAttribute('position', new T.BufferAttribute(seeds, 3));
-  const points = new T.Points(landGeo, new T.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: LAND + `
-      uniform vec3 uSun,uTint; uniform float uPower,uLand,uScale,uThin; varying vec3 shade;
+  /* the dust on it: a stretch of land at a time, so what's out of sight costs nothing */
+  const pointsMat = new T.ShaderMaterial({
+    uniforms: U, ...adds,
+    vertexShader: LIVE + `
+      attribute vec4 place,tint; attribute vec2 bend;
+      uniform vec3 uSun,uTint; uniform float uPower,uLand,uScale,uPoints,uShow; varying vec3 shade; varying float vA;
       void main(){
-        float spice=position.z;
-        float z=mod(position.y*SIZE.y+uDrift,SIZE.y)-84.;
-        // The field is denser near the axis, where the light falls.
-        float u=(position.x-.5)*2.; u=u*(.62+.38*u*u);
-        // A little disorder with distance, or the rows beat against the pixels.
-        vec2 jit=(fract(vec2(spice*91.7,spice*417.3))-.5)*vec2(.03,.035)*smoothstep(14.,34.,4.-z);
-        vec2 w=vec2(u*SIZE.x*.5,z)+jit, s=vec2(w.x,z-uDrift);
-        float e=.3, h=land(s,w), hx=land(s+vec2(e,0),w+vec2(e,0)), hz=land(s+vec2(0,e),w+vec2(0,e));
-        vec3 N=normalize(vec3(h-hx,e,h-hz)), P=vec3(w.x,h,w.y);
+        float s=place.z*uSize.x, z=mod(s-uBase,uSize.x)${FAR.toFixed(1)}, order=place.w*ORDERS;
+        float keep=uPoints*(1.-.35*clamp((-z-18.)/60.,0.,1.)), here=clamp((keep*1.1-order)*10.,0.,1.);
+        if(z>${NEAR.toFixed(1)}||here<=0.){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; shade=vec3(0.); vA=0.; return; }
+        float spice=fract(place.w*65535.*.61803398875);
+        vec2 w=vec2((place.x-.5)*uSize.y,z), g=bend*SLOPE;
+        // A little disorder, more with distance, or the rows beat against the pixels.
+        float x1=abs(place.x-.5)*2., u=x1*(2.2-1.2*x1); u-=(u*(.45+.55*u*u)-x1)/(.45+1.65*u*u); u-=(u*(.45+.55*u*u)-x1)/(.45+1.65*u*u);
+        vec2 cell=vec2(CELL_X*(.45+1.65*u*u),CELL_Z), jit=(fract(vec2(spice*91.7,spice*417.3))-.5)*(.08+.3*smoothstep(20.,50.,-z))*cell;
+        w+=jit;
+        vec3 o=live(w,s+jit.y); float h=uSize.z+place.y*uSize.w+dot(g,jit)+o.x; g+=o.yz;
+        vec3 N=normalize(vec3(-g.x,1.,-g.y)), P=vec3(w.x,h,w.y);
         vec4 mv=viewMatrix*vec4(P,1.); gl_Position=projectionMatrix*mv;
         float dist=length(mv.xyz); vec3 V=normalize(P-cameraPosition);
-        float graze=1.-abs(dot(N,V)), crest=smoothstep(.35,1.,graze);
-        float glint=pow(spice,26.), row=pow(.5+.5*sin(position.y*float(${rows})*.785),4.);
-        float band=gn(s*.045+40.), band2=gn(s*.09+vec2(7.,80.));
-        vec3 violet=vec3(.62,.24,1.2), ice=vec3(.16,.6,1.5), silver=vec3(.95,.97,1.18);
-        vec3 c=mix(violet,ice,smoothstep(-.22,.26,band));
-        c=mix(c,silver,clamp(.06+.7*smoothstep(.05,.36,band2)+.4*glint,0.,1.));
-        c+=vec3(.75,.25,.05)*smoothstep(.2,.42,gn(s*.06+vec2(90.,3.)))*.32*(1.-uW.y);
+        float graze=1.-abs(dot(N,V)), crest=smoothstep(.35,1.,graze), glint=pow(spice,26.);
+        vec3 c=tint.rgb*1.6;
         float axis=pow(max(0.,dot(normalize(vec3(V.x,0.,V.z)),normalize(vec3(uSun.x,0.,uSun.z)))),10.);
         float hL=max(0.,dot(N,normalize(uSun-V)));
-        float light=.17+1.25*pow(graze,4.)+.24*row+1.3*glint+uPower*axis*(.4*pow(hL,10.)+.1);
+        float light=.17+1.25*pow(graze,4.)+.24*tint.a+1.3*glint+uPower*axis*(.4*pow(hL,10.)+.1);
         light*=.55+.45*uPower;
         float from=length(vec2(w.x*.6,w.y+88.)), away=length(vec2(w.x*.55,w.y-4.));
         float hear=past(away*.032), say=past(from*.02);
@@ -264,36 +250,32 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
         c=mix(c,vec3(1.1,1.,1.28),uW.w*(.25+.45*say));
         float run=pow(.5+.5*sin(from*.17-uT*2.6),6.);
         light*=mix(1.,.24+.9*run,uW.z);
-        float edge=smoothstep(0.,2.,z+84.)*(1.-smoothstep(1.,8.,z));
-        shade=c*light*uThin*uLand*edge*exp(-dist*.0125)*smoothstep(1.,6.,dist)*(1.25+.95*uW.x);
-        float size=(1.3+2.8*glint+.35*row+.9*crest*uW.w*say+.7*uW.y*hear)*17./max(2.,-mv.z);
-        gl_PointSize=clamp(size,1.05,5.2)*uScale;
+        float edge=smoothstep(0.,24.,z-(${FAR.toFixed(1)}))*(1.-smoothstep(1.,8.,z));
+        shade=c*light*uLand*edge*exp(-dist*.0125)*smoothstep(1.,6.,dist)*(1.25+.95*uW.x);
+        // At the start they light up one by one, from the horizon to the viewer's feet.
+        shade*=smoothstep(0.,.3,uShow*1.75-.45*fract(spice*37.7)-clamp((z+70.)/75.,0.,1.));
+        // A point too small for the pixels is drawn wider and fainter, so it glides instead of blinking.
+        float size=clamp((1.3+2.8*glint+.35*tint.a+.9*crest*uW.w*say+.7*uW.y*hear)*17./max(2.,-mv.z),1.,6.)*uScale, wide=max(size,2.);
+        gl_PointSize=wide; vA=here*size*size/(wide*wide)/max(.08,keep*1.1-.05);
       }`,
-    fragmentShader: `varying vec3 shade; void main(){ gl_FragColor=vec4(shade,1.-smoothstep(.1,.5,length(gl_PointCoord-.5))); }`,
-  }));
-  points.frustumCulled = false; points.renderOrder = 4; scene.add(points);
+    fragmentShader: `varying vec3 shade; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; gl_FragColor=vec4(shade,vA*(1.-smoothstep(.45,1.,r))); }`,
+  });
+  const strips: T.Points<T.BufferGeometry, T.ShaderMaterial>[] = [];
+  let perStrip = 1;
 
   /* stars, and motes close to the lens */
-  const sp: number[] = [], sd: number[] = [];
-  for (let i = 0; i < 1500; i++) {
-    const a = (rand() - 0.5) * 2.6, y = rand() ** 1.2 * 1.05 - 0.08, k = 280;
-    sp.push(Math.sin(a) * k, y * k, -Math.cos(a) * k); sd.push(rand());
-  }
-  for (let i = 0; i < 420; i++) { sp.push((rand() - 0.5) * 34, rand() * 17 - 1, -rand() * 46 + 2); sd.push(1 + rand()); }
   const dustGeo = new T.BufferGeometry();
-  dustGeo.setAttribute('position', new T.Float32BufferAttribute(sp, 3));
-  dustGeo.setAttribute('seed', new T.Float32BufferAttribute(sd, 1));
   const dust = new T.Points(dustGeo, new T.ShaderMaterial({
-    uniforms: U, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: `attribute float seed; uniform float uT,uScale,uCalm,uLevel; uniform vec4 uW; uniform vec3 uTint,uSun; varying vec3 shade;
+    uniforms: U, ...adds,
+    vertexShader: `attribute float seed; uniform float uT,uScale,uCalm,uLevel; uniform vec4 uW; uniform vec3 uTint,uSun; uniform float uEdge; varying vec3 shade;
       void main(){
         vec3 p=position; float s=fract(seed*7.31), star=step(seed,1.);
         float t=uT*(.2+.3*s);
         if(star<.5){ p.x+=.6*sin(p.y+t+s*20.); p.y=mod(p.y+1.+.0125*uT,17.)-1.+.55*sin(t+60.*s); p+=vec3(0.,0.,mod(uT*.25+s*9.,9.)-4.5); }
         vec4 mv=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
-        float size=star>.5 ? 1.1+2.2*pow(s,9.) : clamp(22./max(1.,-mv.z),1.4,11.)*(.4+.8*s);
-        gl_PointSize=size*uScale;
-        shade=(star>.5 ? mix(vec3(.7,.8,1.2),vec3(1.1,1.,.95),s)*(.08+1.2*pow(s,7.))*(.75+.25*sin(uT*1.4+s*90.)) : mix(vec3(.7,.75,1.1),uTint,.6)*(.45+.35*sin(t*3.+31.*s))*smoothstep(1.,5.,-mv.z)*.8)*(1.-.7*uCalm);
+        float size=(star>.5 ? 1.1+2.2*pow(s,9.) : clamp(22./max(1.,-mv.z),1.4,11.)*(.4+.8*s))*uScale, wide=max(size*1.3,2.8);
+        gl_PointSize=wide;
+        shade=(star>.5 ? mix(vec3(.7,.8,1.2),vec3(1.1,1.,.95),s)*(.08+1.2*pow(s,7.))*(.75+.25*sin(uT*1.4+s*90.)) : mix(vec3(.7,.75,1.1),uTint,.6)*(.45+.35*sin(t*3.+31.*s))*smoothstep(1.,5.,-mv.z)*.8)*(1.-.7*uCalm)*(1.-smoothstep(uEdge-.004,uEdge,dot(normalize(p-cameraPosition),uSun)))*size*size/(wide*wide)*1.5;
       }`,
     fragmentShader: `varying vec3 shade; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(shade,pow(max(0.,1.-d),1.6)); }`,
   }));
@@ -302,18 +284,22 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
   /* the eclipse */
   const SPAN = 13;
   const E = {
-    ...U, uPx: { value: 0.01 }, uStretch: { value: 1 }, uBead: { value: 0 }, uGain: { value: 1 }, uWarm: { value: 0 },
+    ...U, uBroad: { value: maps.broad }, uFine: { value: maps.fine }, uMoon: { value: maps.moon }, uPx: { value: 0.01 }, uDot: { value: 0.01 }, uStretch: { value: 1 }, uBead: { value: 0 }, uGain: { value: 1 }, uWarm: { value: 0 },
     uBeads: { value: Array.from({ length: 24 }, () => new T.Vector4()) },
   };
   const body = new T.Mesh(new T.PlaneGeometry(SPAN, SPAN), new T.ShaderMaterial({
     uniforms: E, transparent: true, depthWrite: false,
-    blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+    blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     vertexShader: `varying vec2 q; void main(){ q=(uv-.5)*${SPAN}.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: TEXNOISE + `
+    fragmentShader: PAST + `
       varying vec2 q;
-      uniform float uT,uLevel,uPx,uStretch,uBead,uGain,uCalm,uWarm; uniform vec4 uW; uniform sampler2D uHist; uniform vec4 uBeads[24];
-      float past(float lag){ return texture2D(uHist,vec2(clamp(lag/${(LAGS * LAG_STEP).toFixed(4)},0.,1.),.5)).r; }
-      float c01(float v){ return smoothstep(.27,.72,v); }
+      uniform float uT,uLevel,uPx,uDot,uStretch,uBead,uGain,uCalm,uWarm; uniform vec4 uW; uniform vec4 uBeads[24];
+      uniform sampler2D uBroad,uFine,uMoon;
+      float near7=0.,foot=0.;
+      // Once round the disc is once across a map. Close to a giant disc (Activity) it goes round seven times.
+      vec4 round2(sampler2D m,float a,float v){
+        vec4 c=near7<1. ? textureGrad(m,vec2(a,v),vec2(foot,0.),vec2(0.,1e-4)) : vec4(0.);
+        return near7>0. ? mix(c,textureGrad(m,vec2(a*7.,v),vec2(foot*7.,0.),vec2(0.,1e-4)),near7) : c; }
       void main(){
         float r=length(q); if(r>${(SPAN / 2).toFixed(1)}) discard;
         vec2 m0=q/max(r,1e-4);
@@ -321,15 +307,16 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
         float I=uW.x,L=uW.y,Q=uW.z,S=uW.w;
         float a=atan(q.y,q.x);
 
+        near7=smoothstep(1.4,5.,K); foot=uDot/(6.28318*max(r,.2)); float turn=a/6.28318;
         // Field lines: they leave the limb straight and lean as they climb.
-        float lean=(clouds(m0*2.1*sqrt(K)+vec2(s*.5,-s*.4))-.5)*.8*d/(1.2+d)/K;
-        float cs=cos(lean),sn=sin(lean); vec2 m=mat2(cs,sn,-sn,cs)*m0;
-        float big=c01(clouds(m*1.65*K+vec2(7.+s*.7,-s*.5)));
-        float big2=c01(clouds(m*4.2*K+vec2(-s*.8,31.)));
-        float mid=c01(clouds(m*13.*K+vec2(s*1.2,r*.12-s*2.)));
-        float fine=c01(clouds(m*44.*K+mid*1.2+vec2(r*.14-s*3.,9.)));
-        float hair=c01(clouds(m*128.*K+fine*.8+vec2(3.,r*.2-s*4.)));
-        float fil=(.16+.84*mid)*(.3+.9*fine*fine)*(.55+.7*hair);
+        float lean=(round2(uBroad,turn,s*.08).b-.5)*.42*d/(1.2+d)/K, at=turn+lean/6.28318;
+        vec4 broad=round2(uBroad,at+s*.004,s*.1);
+        float big=broad.r, big2=broad.g;
+        float mid=round2(uFine,at-s*.003,(r*.12-s*1.6)*.125).r;
+        float fine=round2(uFine,at+mid*.0042,(r*.14-s*2.6)*.125).g;
+        vec2 thread=round2(uFine,at+fine*.001+s*.002,(r*.2-s*3.6)*.125).ba;
+        float hair=thread.x;
+        float fil=(.1+1.02*mid*mid+.1*mid)*(.24+1.*fine*fine)*(.5+.78*hair)*(.72+.56*thread.y);
 
         float breath=.5+.5*sin(uT*.78);
         float sl=.06+d*.24, say=(past(max(0.,sl-.07))+past(sl)*1.4+past(sl+.08))/3.4, sayNow=uLevel;
@@ -345,7 +332,7 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
         // Listening draws the light in to one taut line, and the voice plays on it like a string.
         float e=past(.02+.5*abs(sin(a*.5)));
         float wob=L*(.006+.095*e)*(sin(a*9.+uT*5.)*.5+sin(a*14.-uT*7.3)*.32+sin(a*23.+uT*11.)*.18);
-        float px=uPx;
+        float px=uDot;
         float ringW=max(1.1*px,(.02*I+.0085*L+.012*Q+.02*S)/pow(K,.65));
         float off=d0-ringW*.6-max(0.,wob)-L*.012*uLevel;
         float ring=exp(-abs(off)/ringW)*(2.4*I+(6.5+6.*uLevel)*L+.75*Q+(2.6+2.6*sayNow)*S)*(.72+.42*fine*mid+.2*L);
@@ -358,7 +345,7 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
         vec3 tint=tipI*I+mix(iceHot,ice,smoothstep(0.,.14,d))*L+mix(silver,vec3(.5,.55,1.2),smoothstep(0.,.5,d))*Q+tipS*S;
         vec3 col=tint*cor+(silver*(I+Q+S)+iceHot*L)*ring+ice*(halo*2.+arrive*.62);
         // A little ember: prominences standing on the limb.
-        float prom=smoothstep(.6,.86,clouds(m0*6.5*K+vec2(s*.6,50.)))*exp(-d*24.)*(.4+fine);
+        float prom=smoothstep(.72,.98,round2(uBroad,turn+.13,s*.1+.4).a)*exp(-d*24.)*(.4+fine);
         col+=vec3(2.3,.62,.26)*prom*(.8*I+.7*Q+1.25*S*(1.+sayNow));
 
         // Thinking: the moon slips a hair off the sun, and the gap runs round the limb.
@@ -384,14 +371,14 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
         float cover=1.-smoothstep(-.6*px,.9*px,d0);
         // Earthshine: the dark side is not quite nothing.
         float z=sqrt(max(0.,1.-r*r));
-        float maria=clouds(q*2.2+vec2(4.,9.))*.6+clouds(q*7.+3.)*.4;
-        vec3 disc=vec3(.0022,.0024,.0042)*(.25+1.1*maria)*(.25+.75*z)*(1.-.6*uCalm);
+        float face=texture2D(uMoon,q*vec2(.5,-.5)+.5).r;
+        vec3 disc=vec3(.0024,.0026,.0044)*(.1+1.5*face*face)*(.3+.7*z)*(1.-.6*uCalm);
         vec3 inside=disc+(col*.0+vec3(1.,.98,1.05)*past0*.55*exp(-max(0.,-d0)*6.));
         col=mix(col,inside,cover);
 
         // Activity: one bead of light on the limb for each thing that happened.
         for(int i=0;i<24;i++){ vec4 B=uBeads[i]; if(B.z<.004) continue;
-          vec2 bp=(q-B.xy*(1.+.5*px))/px; float al=dot(bp,vec2(-B.y,B.x)), ou=dot(bp,B.xy);
+          vec2 bp=(q-B.xy*(1.+.5*uPx))/uPx; float al=dot(bp,vec2(-B.y,B.x)), ou=dot(bp,B.xy);
           float bd=length(vec2(al,ou*1.35)), k=B.z;
           float g=9.*exp(-bd*bd/(5.+13.*k))+.75*k*exp(-bd/(7.+9.*k))+k*.5*exp(-abs(al)/(1.2+k))*exp(-max(0.,ou)/(22.+60.*k))*step(-1.5,ou);
           g*=mix(1.,.3+.7*exp(-max(0.,-ou)/3.),step(ou,0.));
@@ -413,7 +400,7 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
     targets.push(t);
     return t;
   };
-  const main = target({ samples: 4 });
+  const main = target({});
   const bright = target(), rayA = target(), rayB = target();
   const mips = Array.from({ length: 6 }, () => target()), ups = Array.from({ length: 5 }, () => target());
   const quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new T.Mesh<T.PlaneGeometry, T.ShaderMaterial>(new T.PlaneGeometry(2, 2));
@@ -442,18 +429,21 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
   const pUp = pass({ src: src(), base: src(), texel: vec(), k: num(1) }, `uniform sampler2D src,base; uniform vec2 texel; uniform float k; vec3 s(float x,float y){ return texture2D(src,st+vec2(x,y)*texel).rgb; }
     void main(){ vec3 c=s(0.,0.)*4.+(s(-1.,0.)+s(1.,0.)+s(0.,1.)+s(0.,-1.))*2.+s(-1.,1.)+s(1.,1.)+s(-1.,-1.)+s(1.,-1.);
       gl_FragColor=vec4(c/16.*k+texture2D(base,st).rgb,1.); }`);
-  const pFinal = pass({ frame: src(), bloom: src(), rays: src(), power: num(1), glow: num(1), time: num(), reach: num(0.5), disc: { value: new T.Vector4() } }, `
-    uniform sampler2D frame,bloom,rays; uniform float power,glow,time,reach; uniform vec4 disc;
+  const pFinal = pass({ frame: src(), bloom: src(), rays: src(), px: vec(), power: num(1), glow: num(1), time: num(), reach: num(0.5), disc: { value: new T.Vector4() } }, `
+    uniform sampler2D frame,bloom,rays; uniform vec2 px; uniform float power,glow,time,reach; uniform vec4 disc;
     vec3 film(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
     void main(){
       vec2 e=st-.5; float vig=1.-1.05*dot(e,e);
       // Glow falls on the air in front of the disc, but only just: the black has to stay black.
       float rr=length((gl_FragCoord.xy-disc.xy)/disc.z), in01=1.-smoothstep(1.-3.5/disc.z,1.-.5/disc.z,rr); float keep=1.-disc.w*in01;
       float fall=.12+.88*exp(-max(0.,rr-1.)*reach);
-      vec3 c=texture2D(frame,st).rgb+(texture2D(bloom,st).rgb*glow+texture2D(rays,st).rgb*power*fall)*keep;
+      // The finer picture, brought down to the screen's pixels. Bright samples count for less, or edges would jag.
+      vec4 c4=vec4(0.); float land=0.;
+      for(int i=0;i<4;i++){ vec4 t=texture2D(frame,st+(vec2(i&1,i>>1)-.5)*.5*px); float w=1./(1.+max(t.r,max(t.g,t.b))); c4+=vec4(t.rgb*w,w); land+=t.a*.25; }
+      vec3 c=c4.rgb/c4.a+(texture2D(bloom,st).rgb*glow+texture2D(rays,st).rgb*power*fall*(1.-.75*land))*keep;
       c=pow(film(c*vig*.92),vec3(.4545))+vec3(.012,.015,.023)*(1.-.6*in01);
       float g=fract(52.9829189*fract(dot(gl_FragCoord.xy+floor(mod(time,60.)*24.)*vec2(5.588,3.17),vec2(.06711056,.00583715))));
-      gl_FragColor=vec4(c+(g-.5)*.024,1.);
+      gl_FragColor=vec4(c+(g-.5)*.016,1.);
     }`);
   const run = (p: { material: T.ShaderMaterial }, to: T.WebGLRenderTarget | null) => {
     quad.material = p.material;
@@ -465,12 +455,14 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
   function resize() {
     W = Math.max(1, canvas.clientWidth);
     H = Math.max(1, canvas.clientHeight);
-    const density = Math.min(devicePixelRatio * 1.16, Math.sqrt(2400000 / (W * H)), 1.75) * QUALITY[quality]!.scale;
-    pw = Math.max(2, Math.floor(W * density));
-    ph = Math.max(2, Math.floor(H * density));
-    renderer.setSize(pw, ph, false);
+    // The canvas has the screen's own pixels, so nothing stretches it; the picture behind it is finer.
+    const cw = Math.max(2, Math.round(W * devicePixelRatio)), ch = Math.max(2, Math.round(H * devicePixelRatio));
+    const sharp = Math.min(QUALITY[quality]!.sharp, Math.sqrt(MOST / (cw * ch)));
+    pw = Math.max(2, Math.round(cw * sharp));
+    ph = Math.max(2, Math.round(ch * sharp));
+    renderer.setSize(cw, ch, false);
     main.setSize(pw, ph);
-    let w = pw >> 1, h = ph >> 1;
+    let w = cw >> 1, h = ch >> 1;
     for (const t of [bright, rayA, rayB]) t.setSize(w, h);
     mips.forEach((t, i) => {
       w = Math.max(2, w >> 1);
@@ -484,15 +476,7 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
 
   function setQuality(step: number) {
     quality = Math.max(0, Math.min(QUALITY.length - 1, step));
-    const q = QUALITY[quality]!;
-    landGeo.setDrawRange(0, Math.floor(cols * rows * q.points));
-    U.uThin.value = q.points ** -0.7; // fewer points, each a little brighter: the land stays about as bright
-    solid.geometry = q.coarse ? coarseGeo : solidGeo;
-    U.uCells.value.set(q.coarse ? 190 : 330, q.coarse ? 144 : 250);
-    if (main.samples !== q.samples) {
-      main.dispose();
-      main.samples = q.samples;
-    }
+    U.uPoints.value = QUALITY[quality]!.points;
     resize();
   }
 
@@ -501,7 +485,17 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
   function draw(f: Frame) {
     const p = f.pose, [i, l, q, s] = f.w;
     U.uT.value = f.t;
-    U.uDrift.value = f.drift;
+    const [long] = U.uSize.value.toArray();
+    U.uBase.value = (((FAR - f.drift) % long) + long) % long;
+    strips.forEach((strip, c) => {
+      // This stretch, and how much of it the place it has reached keeps.
+      const from = ((((c * long) / strips.length - U.uBase.value) % long) + long) % long, to = from + long / strips.length;
+      const near = to > long ? FAR + to - long : FAR + to;
+      strip.visible = from + FAR < NEAR || to > long;
+      strip.geometry.setDrawRange(c * perStrip, Math.ceil(Math.min(1, kept(Math.min(near, NEAR), U.uPoints.value) * 1.1) * perStrip));
+    });
+    const row = Math.floor((U.uBase.value / long) * meshRows);
+    solidGeo.setDrawRange(row * meshStep, Math.ceil(((NEAR - FAR) / long) * meshRows + 1) * meshStep);
     U.uLevel.value = f.level;
     U.uW.value.set(i, l, q, s);
     for (let k = 0; k < LAGS; k++) histData[k * 4] = f.voice(k * LAG_STEP);
@@ -519,10 +513,15 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
     eclipse.position.copy(camera.position).addScaledVector(ndc, p.dist / ndc.dot(camera.getWorldDirection(forward)));
     eclipse.quaternion.copy(camera.quaternion);
     eclipse.scale.setScalar((p.r * 2 * Math.tan((p.fov * Math.PI) / 360) * p.dist) / H);
+    U.uEdge.value = Math.cos(Math.atan((2 * Math.tan((p.fov * Math.PI) / 360) * p.r) / H));
     E.uPx.value = 1 / p.r;
+    E.uDot.value = H / (ph * p.r);
     E.uStretch.value = Math.max(0.8, Math.pow(p.r / 104, 0.74));
     E.uBead.value = f.bead;
-    E.uGain.value = p.gain * (0.3 + 0.7 * f.power);
+    const lit = Math.min(1, f.show * 1.6) ** 2; // the light comes up first, then the land
+    // Where the disc is small, there are words right beside it: its voice stays closer.
+    const near = Math.min(1, 1.6 * p.calm) * s;
+    E.uGain.value = lit * p.gain * (0.3 + 0.7 * f.power) * (1 - near * 0.6 * f.level);
     E.uWarm.value = f.warm;
     E.uBeads.value.forEach((u, k) => {
       const b = f.beads[k];
@@ -535,16 +534,17 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
       (0.94 * i + 0.72 * l + 0.62 * q + 0.95 * s) * (1 - warm) + 0.78 * warm,
       (1.1 * i + 1.45 * l + 1.05 * q + 1.12 * s) * (1 - warm) + 0.5 * warm,
     );
-    U.uPower.value = ((0.95 + 0.08 * Math.sin(f.t * 0.78)) * i + (0.55 + 0.6 * f.level) * l + 0.45 * q + (0.75 + 1.7 * f.level) * s) * (0.25 + 0.75 * f.power);
+    U.uPower.value = ((0.95 + 0.08 * Math.sin(f.t * 0.78)) * i + (0.55 + 0.6 * f.level) * l + 0.45 * q + (0.75 + 1.7 * f.level) * s) * (0.25 + 0.75 * f.power) * lit;
     U.uLand.value = p.land * (0.55 + 0.45 * f.power);
     U.uCalm.value = p.calm;
+    U.uShow.value = f.show;
 
     renderer.setRenderTarget(main);
     renderer.setClearColor(0x000000, 1);
     renderer.clear();
     renderer.render(scene, camera);
     pBright.u.src.value = main.texture;
-    pBright.u.texel.value.set(1 / pw, 1 / ph);
+    pBright.u.texel.value.set(1 / canvas.width, 1 / canvas.height);
     run(pBright, bright);
 
     const lx = cx / W, ly = 1 - cy / H, R = pRay.u, span = -Math.log(1 - p.shaft);
@@ -581,13 +581,73 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
     F.rays.value = rayA.texture;
     F.time.value = f.t;
     F.glow.value = 0.085 * (1 - 0.35 * p.calm);
-    F.power.value = p.rays * (0.42 * i + 0.2 * l + 0.42 * q + (0.26 + 0.42 * f.level) * s);
-    F.reach.value = (0.52 * Math.max(0.6, p.r / 104)) / (1 + 0.6 * s);
-    F.disc.value.set(lx * pw, ly * ph, (p.r / H) * ph, 0.97 - 0.45 * q);
+    F.power.value = p.rays * (0.42 * i + 0.2 * l + 0.42 * q + (0.26 + 0.42 * f.level) * s * (1 - 0.6 * near));
+    F.reach.value = (0.52 * Math.max(0.6, p.r / 104)) / (1 + 0.6 * (s - near));
+    F.px.value.set(1 / canvas.width, 1 / canvas.height);
+    F.disc.value.set(lx * canvas.width, ly * canvas.height, (p.r / H) * canvas.height, 0.97 - 0.45 * q);
     run(pFinal, null);
   }
 
-  function ready() {
+  /** Once the card has them, the numbers needn't stay in memory too. (Out here, or it would keep `load`'s file alive.) */
+  const free = (a: T.BufferAttribute) => a.onUpload(() => (a.array = new Uint8Array(0)));
+  let meshRows = 1, meshStep = 6;
+  async function load() {
+    const got = async (url: string) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${url}: ${r.status}`);
+      return r;
+    };
+    const picture = async (t: T.Texture, url: string) => {
+      t.image = await createImageBitmap(await (await got(url)).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      t.needsUpdate = true;
+    };
+    const [bin] = await Promise.all([
+      got(landUrl).then((r) => r.arrayBuffer()),
+      picture(maps.broad, broadUrl), picture(maps.fine, fineUrl), picture(maps.sky, skyUrl), picture(maps.moon, moonUrl),
+    ]);
+    // The layout is written down beside `land` in dev/eclipse-bake.mjs.
+    const [n, chunks, cols, rows, stars, motes, across] = new Uint32Array(bin, 0, 8) as unknown as [number, number, number, number, number, number, number];
+    const size = new Float32Array(bin, 32, 4);
+    let at = 48;
+    const take = <A,>(Kind: new (b: ArrayBuffer, at: number, length: number) => A, bytes: number, length: number) => {
+      const a = new Kind(bin, at, length);
+      at += bytes * length;
+      return a;
+    };
+    U.uSize.value.fromArray(size);
+    const place = free(new T.BufferAttribute(take(Uint16Array, 2, n * 4), 4, true)), slope = free(new T.BufferAttribute(take(Int16Array, 2, n * 2), 2, true)), tint = free(new T.BufferAttribute(take(Uint8Array, 1, n * 4), 4, true));
+    perStrip = n / chunks;
+    pointsMat.defines = { ORDERS: (65535 / perStrip).toFixed(6), SLOPE: "6.", CELL_X: (size[1]! / across).toFixed(5), CELL_Z: ((size[0]! * across) / n).toFixed(5) };
+    solid.material.defines = { SLOPE: "6." };
+    for (let c = 0; c < chunks; c++) {
+      const geo = new T.BufferGeometry(), strip = new T.Points(geo, pointsMat);
+      geo.setAttribute("place", place).setAttribute("bend", slope).setAttribute("tint", tint);
+      geo.setDrawRange(c * perStrip, perStrip);
+      strip.frustumCulled = false;
+      strip.renderOrder = 4;
+      scene.add(strip);
+      strips.push(strip);
+    }
+    // Most of the mesh again after its end, so that what's in front of the camera is always one run of rows.
+    const corner = take(Uint16Array, 2, cols * rows * 2), bend = take(Int16Array, 2, cols * rows * 2), all = Math.ceil(rows * (1.02 + (NEAR - FAR) / size[0]!));
+    const again = <A extends Uint16Array | Int16Array>(a: A, out: A) => (out.set(a), out.set(a.subarray(0, out.length - a.length), a.length), out);
+    const spot = new Float32Array(cols * all * 2), index = new Uint32Array((all - 1) * (cols - 1) * 6);
+    for (let j = 0, k = 0; j < all; j++) for (let i = 0; i < cols; i++) {
+      const u = (i / (cols - 1)) * 2 - 1, v = j * cols + i;
+      spot[v * 2] = (u * (0.45 + 0.55 * u * u) * size[1]!) / 2;
+      spot[v * 2 + 1] = (j / rows) * size[0]!;
+      if (i < cols - 1 && j < all - 1) for (const c of [v, v + cols, v + 1, v + 1, v + cols, v + cols + 1]) index[k++] = c;
+    }
+    solidGeo.setAttribute("spot", free(new T.BufferAttribute(spot, 2))).setAttribute("corner", free(new T.BufferAttribute(again(corner, new Uint16Array(cols * all * 2)), 2, true))).setAttribute("bend", free(new T.BufferAttribute(again(bend, new Int16Array(cols * all * 2)), 2, true)));
+    solidGeo.setIndex(free(new T.BufferAttribute(index, 1)));
+    meshRows = rows;
+    meshStep = (cols - 1) * 6;
+    const lights = new T.InterleavedBuffer(take(Float32Array, 4, (stars + motes) * 4).slice(), 4);
+    dustGeo.setAttribute("position", new T.InterleavedBufferAttribute(lights, 3, 0)).setAttribute("seed", new T.InterleavedBufferAttribute(lights, 1, 3));
+  }
+
+  async function ready() {
+    await load();
     const flat = new T.Scene();
     for (const p of [pBright, pRay, pDown, pUp, pFinal]) flat.add(new T.Mesh(quad.geometry, p.material));
     return Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(flat, quadCam)]);
@@ -595,13 +655,15 @@ export function createScene(canvas: HTMLCanvasElement): EclipseScene | null {
 
   function dispose() {
     for (const t of targets) t.dispose();
-    for (const o of [sky, solid, points, dust, body, plug, quad] as T.Mesh[]) {
+    for (const o of [sky, solid, dust, body, plug, quad, ...strips] as T.Mesh[]) {
       o.geometry.dispose();
       (o.material as T.Material).dispose();
     }
-    for (const g of [solidGeo, coarseGeo]) g.dispose();
     for (const p of [pBright, pRay, pDown, pUp, pFinal]) p.material.dispose();
-    noise.dispose();
+    for (const t of Object.values(maps)) {
+      t.dispose();
+      (t.image as ImageBitmap | null)?.close?.();
+    }
     hist.dispose();
     renderer.dispose();
     renderer.forceContextLoss();

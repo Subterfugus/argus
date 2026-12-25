@@ -161,7 +161,7 @@ const CALL_MODEL = "claude-sonnet-5-5";
 const CALL_SLOW_MS = 6_000;
 /** Core-only phone tool: location permission + a fix ("status"), or save the parking spot ("park"). */
 const PLACE_TOOL = "phone_core_place";
-export const CORE_VERSION = "1.22.0";
+export const CORE_VERSION = "1.23.0";
 
 export interface CoreOptions {
   dataDir: string;
@@ -860,8 +860,9 @@ export class Core {
     this.registry.register(this.computer.tools);
     // "How do I…" about Argus itself is answered from the guide (docs/guide), not from the model's guesses.
     this.registry.register([guideTool()]);
-    // Proton Pass sign-ins (1.15): the logins tool, filled in Argus's Chrome.
+    // Sign-ins with saved logins, Argus's own or Proton Pass's (1.15): the logins tool, filled in Argus's browser.
     this.vault = new VaultService({
+      dataDir,
       log: log.child("vault"),
       db: this.db,
       settings: () => this.settings.get(),

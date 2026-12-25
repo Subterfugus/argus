@@ -22,6 +22,8 @@ Open **Sections** at the top left to switch pages. If you switch often, choose *
 
 Click the name at the top to return Home. The magnifying glass opens search and commands, just like Ctrl+K.
 
+In the [Eclipse look](guide:welcome#two-looks) there is no Sections menu. The pages are a line of words along the top right.
+
 - **Home** shows a sphere of moving dots and a box to type in. Click the sphere to talk. Open **Sections** at the top left to switch pages or see the local model controls.
 - **Conversations** holds every chat, including the ones Argus starts itself (research results, calls, texts).
 - **Activity** opens on **History**. Search recent actions or choose a filter, then expand a row for details and any available **Undo** or **Open chat** action. **Show older** searches further back. Reminders and Lists have their own tabs. Open **More** for Errands, Watchers, Goals and Automations.
@@ -37,9 +39,18 @@ The main window comes in two looks. You choose in [Settings → Appearance](sett
 - **Classic** is the default. It keeps the sphere on Home and lets you choose a theme.
 - **Eclipse** puts a moving landscape behind the window. Click the eclipse on Home to talk. It reacts to your voice, hangs over today in Calendar, and marks events along its edge in Activity.
 
-Both looks use **Sections** and the optional navigation rail. Eclipse has its own colours. Your theme returns when you switch back to Classic.
+In Eclipse every page is a word along the top right, with a light under the one you're on. After the words come small icons:
 
-Eclipse uses a simpler glow if your graphics card is busy or unavailable. It rests when the window is hidden and respects the Windows reduced motion setting. Your choice applies only to this PC’s main window. The popup, phone and other PCs stay as they are.
+- The magnifying glass opens search and commands.
+- The chip shows whether a local model is loaded and lets you unload it. It appears only if this PC has a local model.
+- The book opens this guide.
+- The keyboard lists the shortcuts.
+
+On every page but Home, the top left says when Argus is listening, thinking, speaking or offline. A small dot by **Browser** means Argus is working there. Drag the window by any empty part of the top.
+
+Eclipse has its own colours. Your theme, and the navigation rail if you pinned it, return when you switch back to Classic.
+
+Eclipse moves as smoothly as your screen allows while you use Argus. It slows down behind other windows, on battery and when you step away, and it stops when the window is hidden. If your graphics card can't keep up it draws less detail, and then a simpler glow. It respects the Windows reduced motion setting. Your choice applies only to this PC’s main window. The popup, phone and other PCs stay as they are.
 
 ## Three things worth knowing first
 

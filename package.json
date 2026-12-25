@@ -1,7 +1,7 @@
 {
   "name": "jarvis",
   "private": true,
-  "version": "1.22.0",
+  "version": "1.23.0",
   "description": "Personal Argus — see docs/ARCHITECTURE.md. Packages (core/, desktop/) have independent installs; protocol/ is consumed via file: dependency / path alias.",
   "scripts": {
     "typecheck": "npm --prefix core run typecheck && npm --prefix desktop run typecheck",

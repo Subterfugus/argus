@@ -1,9 +1,10 @@
 /**
  * Eclipse behind the main window: one canvas under every page. The page decides where the disc hangs (Home's round
  * button, today in the Calendar, a row in Activity...), the voice decides how it looks, and a change of page is a
- * flight. Draws only while it can be seen: 30 frames a second at rest, 15 behind other windows, more for a voice or a
- * flight, none when hidden, minimised or under the Browser page. A PC that can't keep up gets less of it, step by
- * step, and at the end (or with no graphics card at all) the plain disc and glow of `.ecl-flat`.
+ * flight. While Argus is in use it draws every frame the screen can show; 60 a second on battery or when nobody has
+ * touched it for a while, 30 behind other windows, none when hidden, minimised or under the Browser page. A PC that
+ * can't keep up gets a coarser drawing, step by step, and at the end (or with no graphics card at all) the plain disc
+ * and glow of `.ecl-flat`.
  */
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui";
@@ -11,12 +12,15 @@ import { native } from "@/lib/native";
 import { levels, useJarvis } from "@/lib/store";
 import type { ViewId } from "@/dashboard/Dashboard";
 import type { Bead, EclipseScene, Pose } from "./scene";
-import { beadAt, blend, clamp, fly, limbX, Pace, placeOf, poseFor, stateWeights, VoiceTrail, type Place, type Spot } from "./motion";
+import { Beat, beadAt, blend, clamp, fly, limbX, Pace, placeOf, poseFor, QUALITY_STEPS, smooth, stateWeights, VoiceTrail, type Place, type Spot } from "./motion";
 
-const FLIGHT = 1.7;
+/** Seconds: from page to page, and the way in when the scene has loaded. */
+const FLIGHT = 1.7, ARRIVE = 3.2;
 const PLACES: Place[] = ["home", "chat", "calendar", "activity", "aside", "strip"];
-/** After falling back to the simple version because the PC was busy, look again this much later. */
-const AGAIN = 10 * 60_000;
+/** After falling back to the simple version because the PC was busy, look again this much later, then twice as long each time. */
+const AGAIN = 10 * 60_000, AT_MOST = 3 * 3_600_000;
+/** This long without a mouse, a key or a voice, 60 frames a second will do. */
+const AWAY = 3 * 60_000;
 const LIVELY = new Set(["listening", "transcribing", "speaking"]);
 /** The browser preview can ask for the simple version, or for one step of quality (screenshots). */
 const preview = new URLSearchParams(location.search);
@@ -32,7 +36,7 @@ export default function Stage({ view }: { view: ViewId }) {
   const [attempt, setAttempt] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const kick = useRef(() => {});
-  const again = useRef(0);
+  const again = useRef(0), wait = useRef(AGAIN);
   useEffect(() => () => clearTimeout(again.current), []);
   const inputs = useRef({ view, state, alwaysOn, warm });
   inputs.current = { view, state, alwaysOn, warm };
@@ -53,14 +57,16 @@ export default function Stage({ view }: { view: ViewId }) {
 
   useEffect(() => {
     const root = host.current!;
-    let gone = false, scene: EclipseScene | null = null, canvas: HTMLCanvasElement | null = null, quality = Number(preview.get("eclq")) || 0;
+    let gone = false, scene: EclipseScene | null = null, canvas: HTMLCanvasElement | null = null;
 
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const trail = new VoiceTrail();
-    let pace = new Pace();
+    const pace = new Pace(Number(preview.get("eclq")) || 0);
+    const beat = new Beat();
+    let touched = performance.now(), battery = false, soon = false, ratio = devicePixelRatio;
     let W = root.clientWidth, H = root.clientHeight;
     let clock = 0, last = performance.now(), asked = 0, raf = 0, timer = 0, running = false;
-    let x = 0, y = 0, tx = 0, ty = 0, level = 0, power = 0.3, glow = 0, settled = true;
+    let x = 0, y = 0, tx = 0, ty = 0, level = 0, power = 0.3, glow = 0, show = 0, settled = true;
     let w = stateWeights(inputs.current.state, false);
     let place = (root.dataset.place = placeOf(inputs.current.view, W)) as Place;
     let pose: Pose | null = null, from: Pose | null = null, progress = 1;
@@ -134,18 +140,27 @@ export default function Stage({ view }: { view: ViewId }) {
       level += (v - level) * (1 - Math.exp(-dt * (v > level ? 28 : 7)));
     };
 
-    const frame = (now: number) => {
+    const tick = (now: number) => {
       raf = 0;
       if (gone) return;
+      if (!soon && !beat.due(now, last, asked)) return schedule();
+      soon = false;
+      if (ratio !== devicePixelRatio) {
+        ratio = devicePixelRatio; // moved to a screen with another scale, its own size unchanged
+        scene?.resize();
+      }
+      frame(now);
+    };
+    const frame = (now: number) => {
       const gap = now - last, dt = Math.min(gap / 1000, 0.1), still = motion.matches;
       last = now;
       if (scene && !still && !preview.has("eclq") && pace.frame(gap, asked)) {
-        pace = new Pace();
-        if (++quality >= 3) {
-          again.current = window.setTimeout(() => setFlat(false), AGAIN);
+        if (pace.step >= QUALITY_STEPS) {
+          again.current = window.setTimeout(() => setFlat(false), wait.current);
+          wait.current = Math.min(wait.current * 2, AT_MOST);
           return setFlat(true);
         }
-        scene.setQuality(quality);
+        scene.setQuality(pace.step);
       }
       const { view: v, state: st, alwaysOn: ao, warm: wm } = inputs.current;
       const attentive = ao && st === "idle", ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate));
@@ -175,13 +190,14 @@ export default function Stage({ view }: { view: ViewId }) {
       const goalW = stateWeights(st, attentive), kw = ease(5.5);
       w = w.map((a, i) => a + (goalW[i]! - a) * kw) as typeof w;
       power += ((st === "disconnected" ? 0 : st === "off" ? 0.55 : 1) - power) * ease(2.5);
+      if (scene) show = still ? 1 : Math.min(1, show + dt / ARRIVE);
       glow += ((wm ? 1 : 0) - glow) * ease(3.5);
       x += ((still ? 0 : tx) - x) * ease(3.2);
       y += ((still ? 0 : ty) - y) * ease(3.2);
       const give = place === "home" ? 1 : 0.45;
 
       if (scene) {
-        scene.draw({ t: clock, drift: clock * 0.42, w, level, voice: trail.at, power, warm: glow, pose, beads: beads(pose, now, dt), bead: 7.75 - clock * 1.15, x: x * give, y: y * give });
+        scene.draw({ t: clock, drift: clock * 0.42, w, level, voice: trail.at, power, show: smooth(show), warm: glow, pose, beads: beads(pose, now, dt), bead: 7.75 - clock * 1.15, x: x * give, y: y * give });
         if (canvas && !canvas.classList.contains("is-up")) canvas.classList.add("is-up");
       } else {
         beads(pose, now, dt); // the lines beside Activity's rows still meet the edge
@@ -196,27 +212,31 @@ export default function Stage({ view }: { view: ViewId }) {
 
     const wanted = () => {
       if (motion.matches) return 400;
-      if (from || !settled || LIVELY.has(inputs.current.state)) return 0;
-      if (!scene) return 100;
-      return document.hasFocus() ? 1000 / 30 : 1000 / 15;
+      const busy = from || !settled || LIVELY.has(inputs.current.state);
+      if (!scene) return busy ? 1000 / 60 : 100;
+      if (!document.hasFocus()) return busy ? 1000 / 60 : 1000 / 30;
+      return battery || (!busy && performance.now() - touched > AWAY) ? 1000 / 60 : 0; // 0: every frame the screen shows
     };
     const schedule = () => {
       running = !gone && document.visibilityState === "visible" && inputs.current.view !== "browser" && (!!scene || flat);
+      if (running) asked = wanted();
       if (!running || raf || timer) return;
-      asked = wanted();
-      // A fast screen doesn't need more than about 72 frames a second here.
-      const wait = Math.max(asked, 12) - (performance.now() - last);
-      if (wait > 4) timer = window.setTimeout(() => ((timer = 0), running && !raf && (raf = requestAnimationFrame(frame))), wait - 3);
-      else raf = requestAnimationFrame(frame);
+      // Timers can be 16 ms late, so the last stretch goes by the screen's own frames.
+      const wait = soon ? 0 : asked - (performance.now() - last);
+      if (wait > 24) timer = window.setTimeout(() => ((timer = 0), running && !raf && (raf = requestAnimationFrame(tick))), wait - 20);
+      else raf = requestAnimationFrame(tick);
     };
+    const touch = () => void (touched = performance.now());
     const resume = () => {
+      touch();
+      soon = true;
       if (timer) {
         clearTimeout(timer);
         timer = 0;
       }
       if (!running) {
         last = performance.now();
-        pace = new Pace();
+        pace.rest();
         if (clock > 3600) clock = 0; // keeps the shaders' numbers small in a window that stays open for days
       }
       schedule();
@@ -231,11 +251,13 @@ export default function Stage({ view }: { view: ViewId }) {
       if (!from) pose = null;
       if (scene && running) {
         if (raf) cancelAnimationFrame(raf);
+        raf = 0;
         frame(performance.now()); // before the window paints, so it never shows stretched
       }
     });
     resized.observe(root);
     const move = (e: PointerEvent) => {
+      touch();
       if (e.pointerType === "touch") return;
       tx = (2 * e.clientX) / W - 1;
       ty = 1 - (2 * e.clientY) / H;
@@ -246,7 +268,19 @@ export default function Stage({ view }: { view: ViewId }) {
     document.addEventListener("pointerleave", leave);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("focus", resume);
+    window.addEventListener("blur", resume);
+    window.addEventListener("keydown", touch, { passive: true });
     motion.addEventListener("change", resume);
+
+    type Battery = EventTarget & { charging: boolean };
+    let supply: Battery | null = null;
+    const charge = () => void (battery = !!supply && !supply.charging);
+    void (navigator as { getBattery?: () => Promise<Battery> }).getBattery?.().then((b) => {
+      if (gone) return;
+      supply = b;
+      charge();
+      b.addEventListener("chargingchange", charge);
+    }, () => {});
 
     let retry = 0;
     const lost = () => {
@@ -268,9 +302,10 @@ export default function Stage({ view }: { view: ViewId }) {
           const made = createScene(mine);
           if (!made) return setFlat(true);
           mine.addEventListener("webglcontextlost", lost);
-          made.setQuality(quality);
+          made.setQuality(pace.step);
           await made.ready();
           if (gone) return made.dispose();
+          made.resize(); // the window may have changed while it loaded
           scene = made;
           if (import.meta.env.DEV) Object.assign(window, { eclipse: made }); // dev/eclipse-shots.mjs
           last = performance.now();
@@ -293,6 +328,9 @@ export default function Stage({ view }: { view: ViewId }) {
       document.removeEventListener("pointerleave", leave);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
+      window.removeEventListener("blur", resume);
+      window.removeEventListener("keydown", touch);
+      supply?.removeEventListener("chargingchange", charge);
       motion.removeEventListener("change", resume);
       canvas?.removeEventListener("webglcontextlost", lost);
       scene?.dispose();

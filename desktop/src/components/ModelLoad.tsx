@@ -29,18 +29,10 @@ export function loadLine(s: LlmLoadStatus): { text: string; detail: string; load
   return { text: "Not loaded — loads when you talk to Argus", detail: "", loaded: false };
 }
 
-/**
- * What of the local models is in memory, with one-click Unload (llm.unload) and "keep unloaded" (a hold that
- * isn't saved). Unload never changes a setting; the next message loads it again.
- */
-export function ModelLoad({ className }: { className?: string }) {
+/** What's in memory now, kept up to date; null while Argus isn't connected. */
+export function useLlmStatus() {
   const conn = useJarvis((s) => s.conn);
   const [st, setSt] = useState<LlmLoadStatus | null>(null);
-  const [working, setWorking] = useState(false);
-  const [askStop, setAskStop] = useState<number | null>(null); // the hold the busy unload asked for
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     if (conn !== "connected") return;
     let live = true;
@@ -57,6 +49,22 @@ export function ModelLoad({ className }: { className?: string }) {
       off();
     };
   }, [conn]);
+  return [conn === "connected" ? st : null, setSt] as const;
+}
+
+/** Whether this PC has a local model to say anything about. */
+export const hasLocalModel = (s: LlmLoadStatus | null): s is LlmLoadStatus => !!s && !(s.llama.state === "missing" && !s.ollama.length && !s.hold);
+
+/**
+ * What of the local models is in memory, with one-click Unload (llm.unload) and "keep unloaded" (a hold that
+ * isn't saved). Unload never changes a setting; the next message loads it again.
+ */
+export function ModelLoad({ className }: { className?: string }) {
+  const [st, setSt] = useLlmStatus();
+  const [working, setWorking] = useState(false);
+  const [askStop, setAskStop] = useState<number | null>(null); // the hold the busy unload asked for
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -70,8 +78,7 @@ export function ModelLoad({ className }: { className?: string }) {
     };
   }, [open]);
 
-  if (!st || conn !== "connected") return null;
-  if (st.llama.state === "missing" && !st.ollama.length && !st.hold) return null;
+  if (!hasLocalModel(st)) return null;
 
   const unload = async (holdMinutes = 0, force = false) => {
     setOpen(false);

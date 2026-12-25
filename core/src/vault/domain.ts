@@ -127,7 +127,7 @@ export function pageMatches(pageUrl: string, itemUrls: readonly string[], opts: 
   const site = registrableDomain(host);
   if (!site) return { ok: false, why: `${host} isn't a site a login can belong to.` };
   const sites = new Set(itemUrls.map(siteOf).filter((s): s is string => !!s));
-  if (!sites.size) return { ok: false, site, why: "That login has no website saved in Proton Pass, so I can't tell where it belongs. Add the site's address to it in Proton Pass." };
+  if (!sites.size) return { ok: false, site, why: "That login has no website saved, so I can't tell where it belongs. Add the site's address to it." };
   if (!sites.has(site)) return { ok: false, site, why: `The page is on ${site}, but that login is for ${[...sites].join(", ")}.` };
   return { ok: true, site };
 }

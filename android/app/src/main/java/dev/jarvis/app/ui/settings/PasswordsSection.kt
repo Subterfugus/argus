@@ -172,7 +172,7 @@ fun PasswordsSection(tick: Int) {
             }
         }
         Text(
-            "Argus fills passwords from your Proton Pass “$vaultName” vault into its Chrome on the PC. The AI never sees them. Change these on the PC: Settings → Passwords.",
+            "Argus signs you in to sites on the PC with the logins saved there, or from your Proton Pass “$vaultName” vault. The AI never sees a password. Change these on the PC: Settings → Passwords.",
             style = JType.caption,
             modifier = Modifier.padding(top = 12.dp),
         )

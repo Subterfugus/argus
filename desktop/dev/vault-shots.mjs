@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Settings → Passwords (Proton Pass) and the sign-in card, against the mock core (no real Proton Pass, no real vault).
+ * Settings → Passwords (saved logins, Proton Pass) and the sign-in card, against the mock core (no real Proton Pass, no real vault).
  * Prereqs (spare ports; never 7717/7718):
  *   npx vite --port 1731 --strictPort --host 127.0.0.1
  *   node dev/mock-core.mjs --port 7981
  * Then: node dev/vault-shots.mjs     Env: APP (default http://127.0.0.1:1731), PORT (7981), CHROME, OUT (dev/shots/vault)
- * Checks: each state's word and button, adding and removing an always-OK site, Lock now, the console note, the card's
+ * Checks: adding, changing and removing a saved login, its bad address said in the form, each Proton Pass state's word and button, adding and removing an always-OK site, Lock now, the console note, the card's
  * text with no "Don't ask again", and no page scrolling sideways.
  */
 import { chromium } from "playwright-core";
@@ -56,7 +56,7 @@ for (const size of sizes) {
   await mock("state=ready");
   await open(page);
   const hint = await row(page, "Proton Pass").locator(".row__hint").innerText();
-  if (!/^Ready\./.test(hint) || !/sam@proton\.me/.test(hint)) fail(`ready hint: ${hint}`);
+  if (!/^Ready\./.test(hint) || !/sam@example\.com/.test(hint)) fail(`ready hint: ${hint}`);
   if (!(await row(page, "Proton Pass").getByRole("button", { name: "Lock now" }).count())) fail("no Lock now when ready");
   if (!(await page.locator(".feed__name", { hasText: "github.com" }).count())) fail("always-OK list missing github.com");
   if (!(await page.locator("text=You said no").count())) fail("recent sign-ins missing a declined one");
@@ -65,6 +65,36 @@ for (const size of sizes) {
   await page.locator(".group__title:text-is('Recent sign-ins')").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await sleep(300);
   await page.screenshot({ path: path.join(OUT, `passwords-recent-${size.name}.png`) });
+
+  // The saved logins, with nothing said about a password.
+  const own = page.locator(".group", { has: page.locator(".group__title:text-is('Saved logins')") });
+  if ((await own.locator(".feed").count()) !== 2) fail("saved logins aren't listed");
+  if (size.name === "wide") {
+    await own.getByRole("button", { name: "Add", exact: true }).click();
+    const form = page.locator(".vault-form");
+    if (!(await form.getByRole("button", { name: "Save" }).isDisabled())) fail("Save is on with an empty form");
+    await form.getByLabel("Website").fill("nonsense");
+    await form.getByLabel("Username or email").fill("sam@example.com");
+    await form.getByLabel("Password").fill("made-up-1");
+    await form.getByRole("button", { name: "Save" }).click();
+    await form.locator("[role=alert]", { hasText: "isn't a website address" }).waitFor({ timeout: 5000 });
+    await page.screenshot({ path: path.join(OUT, "login-add.png") });
+    await form.getByLabel("Website").fill("safeway.com");
+    await form.getByRole("button", { name: "Save" }).click();
+    await form.waitFor({ state: "detached", timeout: 5000 });
+    await own.locator(".feed", { hasText: "safeway.com" }).getByRole("button").click();
+    if ((await form.getByLabel("Password").inputValue()) !== "") fail("the form shows a saved password");
+    await page.screenshot({ path: path.join(OUT, "login-edit.png") });
+    await form.getByRole("button", { name: "Remove" }).click();
+    await form.getByRole("button", { name: "Confirm removal" }).click();
+    await own.locator(".feed", { hasText: "safeway.com" }).waitFor({ state: "detached", timeout: 5000 });
+    await mock("state=not-installed&own=0&recent=0");
+    await open(page);
+    await page.locator("text=Nothing saved yet.").waitFor({ timeout: 5000 });
+    await page.screenshot({ path: path.join(OUT, "passwords-new.png"), fullPage: true });
+    await mock("state=ready");
+    await open(page);
+  }
 
   if (size.name === "wide") {
     // The safety text, folded behind More.

@@ -4,6 +4,21 @@ group: Under the hood
 summary: What each version added, newest first.
 ---
 
+## 1.23.0
+
+- **[Saved logins](guide:passwords), without Proton Pass.** Sign in to a site in the built-in browser and press **Save**, or add a login in [Settings → Passwords](settings:passwords). After that, “log me in to…” works with nothing else to set up, one-time codes included. Argus still asks first, and the AI never sees the password.
+- **A key button in the browser.** On a site with a saved login, it fills the form for you to send.
+- **Proton Pass is optional.** It works as before, for sites Argus has no login of its own for.
+
+## 1.22.2
+
+- **Eclipse has its mountains and dots back.** The land has its first shape again, drawn in crisp dots. Far mountains now rise slowly from behind the horizon instead of popping up, and the scene fades in when you open Argus.
+
+## 1.22.1
+
+- **Eclipse is sharper and smoother.** The land, light and sky are cleaner, without the swirls and hazy patches. It now moves at your screen's full speed while you use Argus, and slows down when you don't.
+- **Eclipse has its own top bar.** Every page is a word along the top right, one click away, with a light under the one you're on. Search, this guide and the keyboard shortcuts are small icons beside them. If this PC has a local model, a chip icon shows it and unloads it. The pages line up around the eclipse, with bigger titles and more room. Classic hasn't changed. See [Two looks](guide:welcome#two-looks).
+
 ## 1.22.0
 
 - **More room on PC.** Open **Sections** on any page to switch, or pin the navigation rail for one-click access. Hide the chat list to focus on a conversation. Settings and Guide open one group at a time, and search still covers every group.

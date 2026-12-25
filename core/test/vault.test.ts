@@ -108,6 +108,7 @@ function service(f: ReturnType<typeof fake>, over: Partial<ConstructorParameters
   const v = new VaultService({
     log,
     db,
+    dataDir: f.dir,
     settings: () => settings,
     patchSettings: (p) => (settings = { ...settings, ...p } as Settings),
     session: () => noBrowser,
@@ -255,20 +256,20 @@ test("the logins tool: find shows usernames only; sign_in asks with a card unles
     assert.ok(!found.includes(PW) && !found.includes(OTHER_PW) && !found.includes("Bank"), "only the Argus vault, and no password");
 
     await assert.rejects(async () => tool.check!({ action: "sign_in", site: "github.com" }, ctx), /2 logins for github\.com: "GitHub \(work\)" \(mark@example\.com\); "GitHub \(me\)" \(octocat\)\. Ask the user which one/);
-    await assert.rejects(async () => tool.check!({ action: "sign_in", site: "bank.example.com" }, ctx), /no login for example\.com.*It has logins for: github\.com, bbc\.co\.uk/);
+    await assert.rejects(async () => tool.check!({ action: "sign_in", site: "bank.example.com" }, ctx), /no saved login for example\.com.*There are logins for: github\.com, bbc\.co\.uk/);
     await assert.rejects(async () => tool.check!({ action: "sign_in", site: "javascript:alert(1)" }, ctx), /isn't a website/);
     await assert.rejects(async () => tool.check!({ action: "sign_in" }, ctx), /Which site\?/);
     // A name the vault knows stands for its site ("BBC" → bbc.co.uk, "my github" → github.com); others still refused.
     assert.deepEqual(await tool.check!({ action: "sign_in", site: "the BBC site" }, ctx), { risk: "dangerous", always: true });
     await assert.rejects(async () => tool.check!({ action: "sign_in", site: "my GitHub" }, ctx), /2 logins for github\.com/);
     assert.match((await tool.run({ action: "find", site: "bbc" }, ctx)) as string, /Logins for bbc\.co\.uk/);
-    await assert.rejects(async () => tool.check!({ action: "sign_in", site: "netflix" }, ctx), /isn't a website, and the Argus vault has no login named like it \(it has: github\.com, bbc\.co\.uk\)/);
+    await assert.rejects(async () => tool.check!({ action: "sign_in", site: "netflix" }, ctx), /isn't a website, and no saved login is named like it \(it has: github\.com, bbc\.co\.uk\)/);
 
     const args = { action: "sign_in" as const, site: "https://gist.github.com/x", account: "octocat" };
     assert.deepEqual(await tool.check!(args, ctx), { risk: "dangerous", always: true });
     const card = await tool.prepare!(args, ctx);
     assert.equal(card!.title, "Sign in to github.com as oc… with Proton Pass?");
-    assert.match(card!.detail, /Opens https:\/\/github\.com in Argus's Chrome first/);
+    assert.match(card!.detail, /Opens https:\/\/github\.com in Argus's browser first/);
     assert.match(card!.detail, /The password never goes to the AI or the chat/);
 
     // Always OK for the site, or for one account on it.

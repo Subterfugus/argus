@@ -621,6 +621,7 @@ const ADMIN_RPCS: [string, object][] = [
   ["devices.revoke", { id: "nobody" }],
   ["chrome.status", {}],
   ["vault.setSites", { sites: [] }],
+  ["vault.own", {}],
 ];
 /** What needs this PC's own screen, mic or browser: the desktop app here only, whatever trustPcs says. */
 const LOCAL_RPCS: [string, object][] = [
@@ -643,6 +644,12 @@ const LOCAL_RPCS: [string, object][] = [
   ["vault.install", {}],
   ["vault.signIn", {}],
   ["vault.unlock", {}],
+  ["vault.save", { url: "https://example.com", username: "a", password: "b" }],
+  ["vault.remove", { id: "none" }],
+  ["vault.typed", { url: "https://example.com", username: "a", password: "b" }],
+  ["vault.answer", { id: "none", answer: "no" }],
+  ["vault.forPage", { url: "https://example.com" }],
+  ["vault.fill", { tab: "b1", id: "none" }],
 ];
 
 test("1d: with paired PCs trusted, a laptop views and changes this PC's settings and setup; a phone still can't", async () => {

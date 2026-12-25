@@ -115,6 +115,43 @@ struct Inner {
     next_popup: u32,
 }
 
+/// Offers to save a sign-in the owner types (see the file). Not in research tabs or pop-ups.
+const LOGIN_JS: &str = include_str!("login_capture.js");
+
+/// What `LOGIN_JS` says was typed, as WebView2 hands it over. Any page can send one, but only about itself: the address
+/// is WebView2's word, never the page's.
+#[derive(Deserialize)]
+struct LoginMessage {
+    #[serde(rename = "jarvisLogin")]
+    login: TypedLogin,
+}
+
+#[derive(Deserialize)]
+struct TypedLogin {
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+}
+
+/// To the Browser page ("browser-login"), which asks core whether to offer saving it. Holds a password: never logged.
+#[derive(Clone, Serialize)]
+struct LoginTyped {
+    tab: String,
+    url: String,
+    username: String,
+    password: String,
+}
+
+/// A sign-in message from the page at `url`, or None: another kind of message, not https, or oversized.
+fn typed_login(tab: &str, url: &str, json: &str) -> Option<LoginTyped> {
+    if json.len() > 8 * 1024 || !url.starts_with("https://") {
+        return None;
+    }
+    let TypedLogin { username, password } = serde_json::from_str::<LoginMessage>(json).ok()?.login;
+    Some(LoginTyped { tab: tab.to_string(), url: url.to_string(), username, password })
+}
+
 /// Set while Argus uses the screen (computer use): the browser's windows are then left out of every screen capture.
 static HIDDEN_FROM_CAPTURE: AtomicBool = AtomicBool::new(false);
 
@@ -627,6 +664,7 @@ fn make_tab(app: &AppHandle, url: Option<&str>, background: bool, quiet: bool) -
         .data_directory(dir)
         .additional_browser_args(&browser_args())
         .initialization_script(format!("Object.defineProperty(window, \"__jarvisTab\", {{ value: {:?} }});", id))
+        .initialization_script(if quiet { "" } else { LOGIN_JS })
         .zoom_hotkeys_enabled(true)
         // Made in the host, which is never active: no keyboard until the owner clicks the page.
         .focused(false)
@@ -688,6 +726,9 @@ fn make_tab(app: &AppHandle, url: Option<&str>, background: bool, quiet: bool) -
     #[cfg(windows)]
     if let Ok(wv) = &made {
         native::watch(app, wv);
+        if !quiet {
+            native::watch_logins(app, wv, &id);
+        }
     }
     let seek = with(|s| {
         if s.port.is_none() && !s.seeking {
@@ -854,11 +895,11 @@ const WOULD_ASK_JS: &str = r#"(() => {
 /// "Leave site?" check, the host window, and the tab shown inside the main window.
 #[cfg(windows)]
 mod native {
-    use super::{changed, Rect, DASHBOARD, WOULD_ASK_JS};
+    use super::{changed, typed_login, with, Rect, DASHBOARD, WOULD_ASK_JS};
     use std::time::Duration;
     use tauri::{AppHandle, Emitter, Manager, Webview};
     use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN};
-    use webview2_com::{AcceleratorKeyPressedEventHandler, ExecuteScriptCompletedHandler, SourceChangedEventHandler};
+    use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, ExecuteScriptCompletedHandler, SourceChangedEventHandler, WebMessageReceivedEventHandler};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
 
     pub fn watch(app: &AppHandle, wv: &Webview) {
@@ -915,6 +956,41 @@ mod native {
             // SAFETY: as above.
             if let Err(e) = unsafe { controller.CoreWebView2().and_then(|core| core.add_SourceChanged(&handler, &mut token)) } {
                 log::warn!("browser: a tab's in-page address changes won't show: {e}");
+            }
+        });
+        if let Err(e) = r {
+            log::warn!("browser: couldn't reach a tab's webview: {e}");
+        }
+    }
+
+    /// Hears `LOGIN_JS`: a sign-in form was sent in the tab the owner is looking at. The script posts an object, not a
+    /// string, so Tauri's own message handler (strings only) never sees it.
+    pub fn watch_logins(app: &AppHandle, wv: &Webview, id: &str) {
+        let (app, id) = (app.clone(), id.to_string());
+        let r = wv.with_webview(move |w| {
+            let handler = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                // Typed by the owner only if they can see the tab; a page out of sight has nothing to offer.
+                if with(|s| s.embedded.as_deref() != Some(id.as_str())) {
+                    return Ok(());
+                }
+                let (mut url, mut json) = (windows_core::PWSTR::null(), windows_core::PWSTR::null());
+                // SAFETY: WebView2 calls this on the main thread with live event args; take_pwstr frees both strings.
+                let (url, json) = unsafe {
+                    args.Source(&mut url)?;
+                    let url = take_pwstr(url);
+                    args.WebMessageAsJson(&mut json)?;
+                    (url, take_pwstr(json))
+                };
+                if let Some(typed) = typed_login(&id, &url, &json) {
+                    let _ = app.emit_to(DASHBOARD, "browser-login", typed);
+                }
+                Ok(())
+            }));
+            let mut token = 0i64;
+            // SAFETY: runs on the main thread with the tab's live controller.
+            if let Err(e) = unsafe { w.controller().CoreWebView2().and_then(|core| core.add_WebMessageReceived(&handler, &mut token)) } {
+                log::warn!("browser: saving sign-ins won't be offered in a tab: {e}");
             }
         });
         if let Err(e) = r {
@@ -1230,6 +1306,17 @@ fn set_affinity(h: windows_sys::Win32::Foundation::HWND, hide: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_sign_in_is_taken_only_from_https_pages_and_in_its_own_shape() {
+        let msg = r#"{"jarvisLogin":{"username":"sam","password":"pw \"1\""}}"#;
+        let t = typed_login("b2", "https://example.com/login", msg).unwrap();
+        assert_eq!((t.tab.as_str(), t.url.as_str(), t.username.as_str(), t.password.as_str()), ("b2", "https://example.com/login", "sam", "pw \"1\""));
+        assert!(typed_login("b2", "http://example.com/login", msg).is_none());
+        assert!(typed_login("b2", "https://example.com/", r#""{\"jarvisLogin\":{}}""#).is_none());
+        assert!(typed_login("b2", "https://example.com/", r#"{"cmd":"x"}"#).is_none());
+        assert!(typed_login("b2", "https://example.com/", &format!(r#"{{"jarvisLogin":{{"password":"{}"}}}}"#, "a".repeat(9000))).is_none());
+    }
 
     #[test]
     fn browser_keys_from_a_page() {

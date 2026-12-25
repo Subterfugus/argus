@@ -4,6 +4,7 @@ import type { CalendarAlarmInfo, CalendarEvent, CalendarEventInput, CalendarFeed
 import { Button, IconButton, Modal, Segmented, Select, Switch, TextArea, TextInput, cx } from "@/components/ui";
 import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { addDays, allDaySpans, endOf, eventsOn, minuteOfDay, monthRange, sameDay, slotTime, sod, timedBlocks, weekStart } from "./calendarLayout";
+import { useLook } from "@/looks/look";
 import { useNav } from "./Dashboard";
 import "@/styles/calendar.css";
 
@@ -211,6 +212,7 @@ export function CalendarView() {
   }, [conn, load, rev]);
 
   const go = useNav((s) => s.go);
+  const eclipse = useLook() === "eclipse";
   const [feeds, setFeeds] = useState<CalendarFeed[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   useEffect(() => {
@@ -316,7 +318,7 @@ export function CalendarView() {
       <div className="cw-page">
         <header className="cw-toolbar">
           <h1 className="view-title cw-range" aria-live="polite">
-            <span>{label} {year}</span>
+            <span>{label} {eclipse ? <i>{year}</i> : year}</span>
             {view === "week" && <span className="sr-only">{dayText(range.from)} to {dayText(last)}</span>}
             <input
               type="date" value={ymd(cursor)} aria-label="Jump to date" title="Jump to date"

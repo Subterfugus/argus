@@ -4433,6 +4433,43 @@ button.cal-aday__label:hover {
   color: var(--text-dim);
   font-weight: 400;
 }
+.vault-form {
+  display: grid;
+  gap: 14px;
+  font-size: 13.5px;
+}
+.vault-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-dim);
+}
+.vault-form .text-input {
+  min-width: 0;
+}
+.vault-form input {
+  color: var(--text);
+}
+.vault-form label.vault-form__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vault-form__hint {
+  font-size: 12.5px;
+  color: var(--text-quiet);
+}
+.vault-form .field-error {
+  margin: 0;
+}
+.vault-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.vault-form__actions .btn--danger {
+  margin-right: auto;
+}
 .vault__detail {
   margin-top: 2px;
   font-size: 12.5px;

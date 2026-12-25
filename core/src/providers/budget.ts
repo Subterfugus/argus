@@ -161,7 +161,7 @@ export const LOCAL_GATEWAY_TOOLS: Record<string, string> = {
   chrome: BROWSE,
   browser: BROWSE,
   browser_task: BROWSE,
-  // 1.15: Proton Pass sign-ins into Argus's Chrome (the password never reaches the model).
+  // 1.15: sign-ins with saved logins in Argus's browser (the password never reaches the model).
   logins: BROWSE,
   // Computer use (1.14): a model loop, which the local model can't run; it answers with a wait message.
   computer_task: PC,

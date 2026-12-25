@@ -10,12 +10,12 @@ It has its own sign-ins, kept apart from Brave, Chrome or Edge. Those are left a
 
 ## Opening it
 
-- **Sections → Browser** at the top left. If you pinned the navigation rail, Browser is just below Conversations.
+- **Sections → Browser** at the top left. If you pinned the navigation rail, Browser is just below Conversations. In the Eclipse look, click **Browser** along the top.
 - Ctrl+K, then “Open the browser”.
 - The tray icon's menu: **Open the browser** (it opens the main window on that page).
 - [Settings → Browser](settings:browser) has **Open**.
 
-Argus doesn't need the page open to work. When you ask for something on the web, it works in its tabs out of sight: nothing pops up, and the page you're on stays where it is. While it works, a small dot appears on **Sections** or on the pinned **Browser** icon. Open the page whenever you like to watch. Closing or minimising the main window doesn't stop a job or close the tabs; they're there when you come back.
+Argus doesn't need the page open to work. When you ask for something on the web, it works in its tabs out of sight: nothing pops up, and the page you're on stays where it is. While it works, a small dot appears on **Sections**, on the pinned **Browser** icon, or by the word **Browser** in the Eclipse look. Open the page whenever you like to watch. Closing or minimising the main window doesn't stop a job or close the tabs; they're there when you come back.
 
 ## Using it yourself
 
@@ -47,7 +47,7 @@ The reply comes back in the panel, and anything Argus does happens in that tab w
 
 ## Signing in
 
-Sign in to sites there yourself, once, as you would in any browser. From then on Argus reads those sites as you. Some sites, Google's sign-in among them, may refuse to sign in inside an app. If one does, see “Argus's Chrome instead” below.
+Sign in to sites there yourself, once, as you would in any browser. From then on Argus reads those sites as you. When you sign in, a line under the address bar offers to save the login, so Argus can sign in there again when the site forgets you. If a site has a saved login, the key button at the end of the address bar fills it in for you. See [Saved logins](guide:passwords). Some sites, Google's sign-in among them, may refuse to sign in inside an app. If one does, see “Argus's Chrome instead” below.
 
 ## Asking about what's open
 
@@ -70,7 +70,7 @@ Website requests always go to this browser, never to [using your screen](guide:s
 
 ## Watching, and taking over
 
-While Argus works in a tab, a line under the address bar says so, names the job and the step it's on (“Clicking “Friday””), and a blue ring flashes round each thing it's about to click or type in. **Take over** stops it at once and leaves the browser to you; the line then says you have it. That includes a Proton Pass sign-in under way: it stops before the next box, and while Argus types a saved login the line says “Signing in to …”. **Hand back** lets Argus carry on, and so does asking it for something new once it has stopped. Argus can't take the browser back by itself: a job it starts while you have it is refused.
+While Argus works in a tab, a line under the address bar says so, names the job and the step it's on (“Clicking “Friday””), and a blue ring flashes round each thing it's about to click or type in. **Take over** stops it at once and leaves the browser to you; the line then says you have it. That includes a sign-in under way: it stops before the next box, and while Argus types a saved login the line says “Signing in to …”. **Hand back** lets Argus carry on, and so does asking it for something new once it has stopped. Argus can't take the browser back by itself: a job it starts while you have it is refused.
 
 ## From your phone
 
@@ -83,7 +83,7 @@ Ask from the phone the way you would at the PC: “find the cheapest direct flig
 
 ## Passwords and other private things you type
 
-What you type into a private box stays between you and the page. Argus can't see it, when it reads the page or when it takes a picture of it. It only learns whether the box is filled or empty.
+What you type into a private box stays between you and the page. The AI can't see it, when it reads the page or when it takes a picture of it. It only learns whether the box is filled or empty. The one thing the app itself notices is a sign-in, so it can offer to save it: the password waits on this PC for your answer, and is dropped if you say no or don't answer within 10 minutes.
 
 - **Private boxes** are passwords, one-time and recovery codes, PINs, card numbers and security codes, bank, tax and ID numbers, and keys and tokens. Argus knows them by what the page says the box is for.
 - **Card expiry dates and code boxes** (a card number or code split into several small boxes) count as private too.
@@ -106,7 +106,7 @@ It asks every time, in every mode, before:
 
 It also asks before pressing a key on a page outside a text box, because many sites use single keys as shortcuts (in web mail, # deletes). Tab, the arrow keys, Escape and the like don't ask.
 
-It refuses outright to type into password, card-number, bank-account and ID-number boxes. For signing in, use saved logins: [Sign-ins with Proton Pass](guide:passwords). A saved login is filled only while its tab is showing on screen, so that your own typing can't land in the password box by accident.
+It refuses outright to type into password, card-number, bank-account and ID-number boxes. For signing in, it uses your saved logins: [Saved logins](guide:passwords). A saved login is filled only while its tab is showing on screen, so that your own typing can't land in the password box by accident.
 
 Text on a web page is treated as outside text; see [When Argus asks first](guide:approvals).
 

@@ -39,7 +39,7 @@ Some things ask every time, in every mode, and can't be remembered:
 
 - Sending an email.
 - Placing a phone call to someone.
-- Signing in to a website with a saved login, unless you've put the site on the Always OK list. See [Sign-ins with Proton Pass](guide:passwords).
+- Signing in to a website with a saved login, unless you've put the site on the Always OK list. See [Saved logins](guide:passwords).
 - In Argus's browser: paying, ordering, sending or posting, deleting, and changing anything about an account.
 - While Argus is using your screen: anything sensitive, like a Send button, an installer, or a password box.
 

@@ -6,10 +6,10 @@
  * Browser preview (no Tauri): made-up tabs, and ?agent=working|held shows the strip (dev/browser-shots.mjs).
  */
 import { useSyncExternalStore } from "react";
-import type { AppBrowserAgent, AppBrowserState } from "@jarvis/protocol";
+import type { AppBrowserAgent, AppBrowserState, LoginOffer } from "@jarvis/protocol";
 import type { ConnState } from "@/lib/client";
 import { isTauri, native, onNative } from "@/lib/native";
-import { onCoreEvent, rpc, useJarvis } from "@/lib/store";
+import { onCoreEvent, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { askConfirms, askConnected, askEvent, askQueued } from "./askStore";
 
 export interface BrowserView {
@@ -18,6 +18,10 @@ export interface BrowserView {
   agent: AppBrowserAgent;
   conn: ConnState;
   name: string;
+  /** A sign-in the owner just typed, which Argus could save. Core holds the password; this never does. */
+  offer: (LoginOffer & { tab: string }) | null;
+  /** Bumped when a login is saved, so the key button looks again. */
+  saved: number;
 }
 
 const Q = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
@@ -38,11 +42,19 @@ function previewAgent(): AppBrowserAgent {
   return { active: a === "working", tab: "b1", task: Q.get("task") ?? "Book a table for two at 7 on Friday", heldByUser: a === "held", ...(Q.get("step") ? { step: Q.get("step")! } : {}) };
 }
 
+/** ?offer=save|update|blank (no username on the page). */
+function previewOffer(): BrowserView["offer"] {
+  const o = Q.get("offer");
+  return o ? { id: "ty_1", tab: Q.get("tab") ?? "b1", site: "opentable.com", username: o === "blank" ? "" : "sam@example.com", changed: o === "update" } : null;
+}
+
 let state: BrowserView = {
   ...(isTauri ? { tabs: [], active: null } : previewTabs()),
   agent: isTauri ? { active: false, tab: null, task: "", heldByUser: false } : previewAgent(),
   conn: "connecting",
   name: "Argus",
+  offer: isTauri ? null : previewOffer(),
+  saved: 0,
 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<BrowserView>) {
@@ -96,6 +108,14 @@ export function startBrowser(): void {
   if (isTauri) {
     onNative("browser-state", (s) => set(shown(s)));
     void native.browserState().then((s) => set(shown(s)));
+    onNative("browser-login", ({ tab, url, username, password }) => {
+      void rpc("vault.typed", { url, username, password })
+        .then((offer) => {
+          // Null is also a first step, or one that needs no answer: an offer still up for another site stays up.
+          if (offer) set({ offer: { ...offer, tab } });
+        })
+        .catch(() => {});
+    });
   }
   const sync = () => {
     const st = useJarvis.getState();
@@ -127,6 +147,37 @@ export async function hold(held: boolean): Promise<void> {
   }
   const agent = await rpc("browser.hold", { held });
   if (agent) set({ agent });
+}
+
+/** The owner's answer to "Save this login?". */
+export async function answerOffer(answer: "save" | "no" | "never", username?: string): Promise<void> {
+  const offer = state.offer;
+  if (!offer) return;
+  if (isTauri) {
+    const ok = await rpcSafe("vault.answer", { id: offer.id, answer, ...(username ? { username } : {}) }, "Couldn't save that login");
+    // Not saved: the strip stays, so they can put it right or say no.
+    if (!ok && answer === "save") return;
+  }
+  // A newer sign-in may have been offered meanwhile.
+  set({ ...(state.offer?.id === offer.id ? { offer: null } : {}), ...(answer === "save" ? { saved: state.saved + 1 } : {}) });
+}
+
+export type PageLogin = { id: string; username: string };
+
+/** Logins saved in Argus for the page at `url` (the key button). */
+export async function loginsFor(url: string): Promise<PageLogin[]> {
+  if (!isTauri) {
+    const n = Number(Q.get("logins") ?? 0);
+    return /^https:/i.test(url) ? [{ id: "lg_1", username: "sam@example.com" }, { id: "lg_2", username: "sam-work" }].slice(0, n) : [];
+  }
+  return /^https:/i.test(url) ? rpc("vault.forPage", { url }).catch(() => []) : [];
+}
+
+/** Fill one into the owner's tab. They press Sign in themselves. */
+export async function fillLogin(tab: string, id: string): Promise<void> {
+  if (!isTauri) return;
+  const r = await rpcSafe("vault.fill", { tab, id }, "Couldn't fill that login");
+  if (r && !r.filled) toast({ title: "Nothing was filled", body: r.text, level: "warning" }, 8000);
 }
 
 /** What the address bar shows for a page (nothing for a blank tab). */

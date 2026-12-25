@@ -37,6 +37,11 @@ const cases = [
   { name: "working", q: "&agent=working" },
   { name: "held", q: "&agent=held" },
   { name: "blank", q: "&tab=b3" },
+  // "Save this login?" after the owner signed in themselves, and the key button's choice between two logins.
+  { name: "offer", q: "&offer=save&logins=1" },
+  { name: "offer-update", q: "&offer=update" },
+  { name: "offer-blank", q: "&offer=blank" },
+  { name: "pick", q: "&logins=2" },
   { name: "ask", q: "&ask=1&agent=working&step=Clicking%20%E2%80%9CFriday%E2%80%9D", full: true },
   { name: "ask-empty", q: "&ask=1&askEmpty=1", full: true },
   { name: "ask-confirm", q: "&ask=1&askConfirm=1", full: true },
@@ -69,6 +74,22 @@ for (const size of [
     if (c.name === "working" && size.name === "wide") {
       await page.getByRole("button", { name: "Take over" }).click();
       if (!(await page.getByRole("button", { name: "Hand back" }).isVisible())) fail("Take over didn't switch the strip");
+    }
+    if (c.name === "pick") {
+      await page.getByRole("button", { name: "Fill a saved login" }).click();
+      if ((await page.locator(".bw__picks .bw__btn").count()) !== 2) fail("no choice between two logins");
+    }
+    if (c.name.startsWith("offer")) {
+      const strip = page.getByRole("region", { name: "Save this login" });
+      const save = strip.getByRole("button", { name: c.name === "offer-update" ? "Update" : "Save", exact: true });
+      if (c.name === "offer-blank") {
+        if (!(await save.isDisabled())) fail("Save is on with no username");
+        await strip.getByLabel("Username or email").fill("sam@example.com");
+      }
+      if (await save.isDisabled()) fail(`${c.name}: Save is off`);
+      const box = await strip.boundingBox();
+      const last = await strip.getByRole("button").last().boundingBox();
+      if (!box || !last || last.x + last.width > box.x + box.width + 1) fail(`${c.name}-${size.name}: the strip runs over`);
     }
     if (c.name.startsWith("ask")) {
       const panel = page.locator(".ask");

@@ -7,6 +7,7 @@
 *.ico binary
 *.icns binary
 *.jar binary
+*.bin binary
 
 # Left out of the public copy (git archive; see info.md, The public repo)
 info.md export-ignore

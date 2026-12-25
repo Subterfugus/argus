@@ -120,7 +120,7 @@ export interface Fields {
   newPassword: boolean;
 }
 
-/** The login as the fill needs it: its sites and secrets come from Proton Pass at the moment of filling. */
+/** The login as the fill needs it: its sites and secrets come from the store (or Proton Pass) at the moment of filling. */
 export interface FillLogin {
   username: string;
   email: string;
@@ -363,7 +363,7 @@ export async function fillSignIn(page: Page, login: FillLogin, opts: FillOpts = 
         const name = f.userType === "email" && login.email ? login.email : account;
         if (f.user && name && f.userValue.trim().toLowerCase() !== name.toLowerCase()) await put(frame, "u", name, "username");
         const secret = login.password();
-        if (!secret) return done("failed", `That login has no password saved in Proton Pass.`);
+        if (!secret) return done("failed", `That login has no password saved.`);
         await put(frame, "p", secret, "password");
         filledSomething = true;
         if (!submit) return done("filled", `Filled the sign-in for ${site}${as}. It isn't submitted: press the sign-in button when you're ready.`);
@@ -379,7 +379,7 @@ export async function fillSignIn(page: Page, login: FillLogin, opts: FillOpts = 
       }
       if (f.otp) {
         if (last === "otp") return done("code", `Filled the one-time code for ${site}${as}, but the page still asks for a code (it may have been refused). Look at the page.`);
-        if (!login.hasTotp) return done("2fa", `${filledSomething ? `Filled the sign-in for ${site}${as}; ` : ""}${site} is asking for a one-time code, and this login has none saved in Proton Pass. Enter the code yourself (or approve it on your phone).`);
+        if (!login.hasTotp) return done("2fa", `${filledSomething ? `Filled the sign-in for ${site}${as}; ` : ""}${site} is asking for a one-time code, and this login has none saved. Enter the code yourself (or approve it on your phone).`);
         const code = await login.totp();
         notHeld();
         if (f.otpSplit) {
@@ -401,7 +401,7 @@ export async function fillSignIn(page: Page, login: FillLogin, opts: FillOpts = 
         if (last === "user") return done("failed", `Filled the username for ${site}${as}, but the page didn't move on to the password. Look at the page.`);
         if (last === "password" || last === "otp") break;
         const name = f.userType === "email" && login.email ? login.email : account;
-        if (!name) return done("failed", "That login has no username or email saved in Proton Pass.");
+        if (!name) return done("failed", "That login has no username or email saved.");
         if (f.userValue.trim().toLowerCase() !== name.toLowerCase()) await put(frame, "u", name, "username");
         filledSomething = true;
         if (!submit) return done("filled", `Filled the username for ${site}${as}. Press Next, then ask me again for the password.`);
@@ -412,7 +412,7 @@ export async function fillSignIn(page: Page, login: FillLogin, opts: FillOpts = 
       }
       break;
     }
-    if (last === "otp") return done("submitted", `Signed in to ${site}${as} with the password and a one-time code from Proton Pass.`);
+    if (last === "otp") return done("submitted", `Signed in to ${site}${as} with the password and a one-time code.`);
     if (last === "password") return done("submitted", `Filled the sign-in for ${site}${as} and submitted it.`);
     if (last === "user") return done("failed", `Filled the username for ${site}${as}, but no password box came up. Look at the page.`);
     return done("failed", `There's no sign-in form on the ${site} page in that tab.`);

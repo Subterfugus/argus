@@ -9,11 +9,11 @@
  * off it; it keeps working out of sight.
  */
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, Globe, Hand, Lock, MessageSquare, Plus, RotateCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Globe, Hand, KeyRound, Lock, MessageSquare, Plus, RotateCw, Search, X } from "lucide-react";
 import { isTauri, native, onNative, type BrowserKey } from "@/lib/native";
 import "./browser.css";
 import { setAskOpen, useAsk } from "./askStore";
-import { addressToUrl, hold, preview, shownUrl, tabTitle, useBrowser } from "./state";
+import { addressToUrl, answerOffer, fillLogin, hold, loginsFor, preview, shownUrl, tabTitle, useBrowser, type BrowserView, type PageLogin } from "./state";
 
 const Ask = lazy(() => import("./Ask"));
 
@@ -21,7 +21,7 @@ const Ask = lazy(() => import("./Ask"));
 const askWidth = (w: number) => Math.round(Math.max(240, Math.min(380, w - 320)));
 
 /** The app's floating things that can sit over the page area. Each gets a hole cut in the tab (browser.rs `holes_in`). */
-const FLOATING = ".palette, .modal, .menu, .toast, .confirm-dock > *, .chat-card, .viz-img__full, [role='menu'], [role='listbox']";
+const FLOATING = ".palette, .modal, .menu, .toast, .confirm-dock > *, .chat-card, .viz-img__full, .topbar__model-card, [role='menu'], [role='listbox']";
 
 /** The owner's close of a tab, through Rust (browser.rs `listen_for_closes`): a page with unsaved work is asked about
  *  first ("browser-close-ask"); `force` after "Close". */
@@ -104,6 +104,61 @@ function appKey(key: BrowserKey): boolean {
   return true;
 }
 
+/** "Save this login?", after the owner signed in somewhere themselves. The password is in core, not here. */
+function OfferStrip({ offer, name }: { offer: NonNullable<BrowserView["offer"]>; name: string }) {
+  const [user, setUser] = useState("");
+  const [busy, setBusy] = useState(false);
+  const answer = (a: "save" | "no" | "never") => {
+    setBusy(true);
+    void answerOffer(a, user.trim() || undefined).finally(() => setBusy(false));
+  };
+  return (
+    <form
+      className="bw__strip"
+      role="region"
+      aria-label="Save this login"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (offer.username || user.trim()) answer("save");
+      }}
+    >
+      <KeyRound className="bw__stripicon" size={15} strokeWidth={1.8} aria-hidden />
+      <span className="bw__striptext" role="status">
+        <strong>{offer.changed ? `Update your saved password for ${offer.site}?` : `Save this login for ${offer.site}?`}</strong> {offer.username || `${name} will ask before using it.`}
+      </span>
+      {!offer.username && <input className="bw__stripinput" aria-label="Username or email" placeholder="Username or email" spellCheck={false} autoComplete="off" maxLength={200} value={user} onChange={(e) => setUser(e.target.value)} />}
+      <button type="submit" className="bw__btn bw__btn--primary" disabled={busy || (!offer.username && !user.trim())}>
+        {offer.changed ? "Update" : "Save"}
+      </button>
+      <button type="button" className="bw__btn" disabled={busy} onClick={() => answer("no")}>
+        Not now
+      </button>
+      {!offer.changed && (
+        <button type="button" className="bw__btn" disabled={busy} onClick={() => answer("never")}>
+          Never for this site
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** The key button's logins for the page on screen, and the strip to choose between several. */
+function usePageLogins(tab: { id: string; url: string } | null, connected: boolean, saved: number) {
+  const [logins, setLogins] = useState<PageLogin[]>([]);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    setLogins([]);
+    setPicking(false);
+    if (!tab || !(connected || !isTauri)) return;
+    let gone = false;
+    void loginsFor(tab.url).then((l) => !gone && setLogins(l));
+    return () => {
+      gone = true;
+    };
+  }, [tab?.id, tab?.url, connected, saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { logins, picking, setPicking };
+}
+
 export default function BrowserPage() {
   const b = useBrowser();
   const main = useRef<HTMLDivElement>(null);
@@ -121,6 +176,11 @@ export default function BrowserPage() {
     !isTauri && new URLSearchParams(location.search).has("closeAsk") && b.active ? { tab: b.active } : null,
   );
   const side = ask.open ? askWidth(width) : 0;
+  const { logins, picking, setPicking } = usePageLogins(active, b.conn === "connected", b.saved);
+  const fill = (id: string) => {
+    setPicking(false);
+    if (active) void fillLogin(active.id, id);
+  };
 
   usePlace(main);
 
@@ -325,6 +385,17 @@ export default function BrowserPage() {
               onKeyDown={onAddressKey}
             />
           </label>
+          {logins.length > 0 && (
+            <button
+              className="bw__icon"
+              aria-label="Fill a saved login"
+              title={logins.length === 1 ? `Fill ${logins[0]!.username}` : "Fill a saved login"}
+              {...(logins.length > 1 ? { "aria-expanded": picking } : {})}
+              onClick={() => (logins.length === 1 ? fill(logins[0]!.id) : setPicking(!picking))}
+            >
+              <KeyRound size={15} strokeWidth={1.7} />
+            </button>
+          )}
           <button className={`bw__btn bw__askbtn${ask.open ? " is-on" : ""}`} aria-pressed={ask.open} title={`Ask ${b.name} about this page (Ctrl+J)`} onClick={() => toggleAsk()}>
             <MessageSquare size={14} strokeWidth={1.8} aria-hidden />
             Ask {b.name}
@@ -339,6 +410,25 @@ export default function BrowserPage() {
               Close
             </button>
             <button className="bw__btn" autoFocus onClick={() => setCloseAsk(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {b.offer && <OfferStrip key={b.offer.id} offer={b.offer} name={b.name} />}
+        {picking && (
+          <div className="bw__strip" role="group" aria-label="Saved logins for this site">
+            <KeyRound className="bw__stripicon" size={15} strokeWidth={1.8} aria-hidden />
+            <span className="bw__striptext">
+              <strong>Fill which login?</strong>
+            </span>
+            <span className="bw__picks">
+              {logins.map((l) => (
+                <button key={l.id} className="bw__btn" title={l.username} onClick={() => fill(l.id)}>
+                  <span>{l.username}</span>
+                </button>
+              ))}
+            </span>
+            <button className="bw__btn" onClick={() => setPicking(false)}>
               Cancel
             </button>
           </div>

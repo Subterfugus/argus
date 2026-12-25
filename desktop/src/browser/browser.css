@@ -277,6 +277,42 @@
 .bw__step {
   color: var(--bw-quiet);
 }
+.bw__stripinput {
+  flex: 0 1 220px;
+  min-width: 120px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bw-field);
+  color: var(--bw-text);
+}
+.bw__stripinput:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: -1px;
+}
+/* ".bw button" above outranks ".bw__btn--primary" and leaves it unfilled; Save is the one to press here. */
+.bw__strip .bw__btn--primary {
+  background: var(--live);
+  color: #0f1a2e;
+}
+.bw__strip .bw__btn--primary:hover {
+  background: #a3c4fa;
+}
+/* Logins to choose from: they scroll sideways when there are more than fit. */
+.bw__picks {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bw__picks .bw__btn > span {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bw__pulse {
   flex: none;
   width: 8px;

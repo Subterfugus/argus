@@ -47,7 +47,7 @@ export function poseFor(place: Place, W: number, H: number, spot: Spot): Pose {
       const t = place === "strip" ? { x: spot.stripX ?? W * 0.52, top: STRIP } : (spot.today ?? { x: W / 2, top: H * 0.26 });
       // The camera turns with the disc, so it always rises over the same low place in the ridges,
       // and looks down as far as it takes to keep the land inside the strip.
-      return { cx: t.x, cy: place === "strip" ? 78 : t.top - Math.max(H * 0.072, 58), r: place === "strip" ? Math.min(H * 0.04, 30) : H * 0.04, dist: 170, x: 5, y: 13.5, z: 6, pitch: (place === "strip" ? -0.27 : -0.23) - (0.313 - t.top / H) * 0.733, yaw: -0.05 + (t.x / W - 0.52), roll: 0, fov: 42, land: 0.95, calm: 0.4, rays: 0.95, gain: 0.9, shaft: 0.8, give: 0 };
+      return { cx: t.x, cy: place === "strip" ? 88 : t.top - Math.max(H * 0.072, 58), r: place === "strip" ? Math.min(H * 0.04, 30) : H * 0.04, dist: 170, x: 5, y: 13.5, z: 6, pitch: (place === "strip" ? -0.27 : -0.23) - (0.313 - t.top / H) * 0.733, yaw: -0.05 + (t.x / W - 0.52), roll: 0, fov: 42, land: 0.95, calm: 0.4, rays: 0.95, gain: 0.9, shaft: 0.8, give: 0 };
     }
     case "activity": {
       const r = Math.max(W * 0.8, H * 1.15);
@@ -126,21 +126,87 @@ export function stateWeights(state: string, attentive: boolean): Weights {
   return attentive ? [0.76, 0.24, 0, 0] : [1, 0, 0, 0];
 }
 
+/** As many as scene.ts has in QUALITY. */
+export const QUALITY_STEPS = 4;
+
 /**
- * Whether this PC keeps up: two seconds of late frames ask for one step down (a hitch, or a game loading, doesn't).
- * Late is measured against the gap the scene itself asked for, so resting at 30 frames a second isn't taken for trouble.
+ * When a frame is due if fewer are wanted than the screen shows: the screen's own frame that comes closest. It learns
+ * how far apart those are from the ones it lets pass, so 60 a second is 72 on a 144 Hz screen and 75 on a 75 Hz one.
+ */
+export class Beat {
+  private step = 4;
+  private passed = 0;
+  due(now: number, last: number, asked: number): boolean {
+    if (this.passed && now > this.passed) this.step = Math.min(now - this.passed, 40);
+    const due = now - last + this.step / 2 >= asked;
+    this.passed = due ? 0 : now;
+    return due;
+  }
+}
+
+/**
+ * How finely the scene is drawn: step 0 is the finest, `steps` means this PC can't draw it at all. Two seconds of late
+ * frames go one step down (a hitch, or a game loading, doesn't), and after some calm minutes the finer step gets
+ * another try. Late is measured against the gap the scene itself asked for, or 60 frames a second. When not even the
+ * coarsest step is any faster than the one it started from, it's the screen that's slow (30 Hz, a remote desktop), so
+ * the scene goes back to where it was.
  */
 export class Pace {
   private late = 0;
   private seen = 0;
-  /** True when it's time to step down. */
-  frame(gap: number, asked: number): boolean {
-    if (++this.seen < 12) return false; // the first frames compile shaders
-    if (gap > 1000) return false; // the PC slept, or the window was dragged
-    this.late = Math.max(0, this.late + (gap > Math.max(asked, 16.7) * 1.4 + 9 ? gap : -2 * gap));
-    if (this.late < 2000) return false;
-    this.late = 0;
-    this.seen = 0;
+  private mean = 0;
+  private asked = 0;
+  /** The gap that's normal here: longer than this once the screen is known to be slow. */
+  private normal = 1000 / 60;
+  /** Where a run of steps down began, and the mean gap there. */
+  private from = 0;
+  private before = 0;
+  private calm = 0;
+  private wait = 120_000;
+  private trying = false;
+  constructor(public step = 0, private steps = QUALITY_STEPS) {}
+
+  /** After a pause: the first frames say nothing about the PC. */
+  rest() {
+    this.late = this.seen = this.mean = 0;
+  }
+  private to(step: number) {
+    this.step = step;
+    this.calm = 0;
+    this.rest();
     return true;
+  }
+  /** True when `step` changed. */
+  frame(gap: number, asked: number): boolean {
+    if (asked !== this.asked) {
+      this.asked = asked;
+      this.before = 0;
+      this.rest();
+    }
+    if (++this.seen < 12 || gap > 1000) return false; // shaders still compiling; the PC slept, or the window was dragged
+    this.mean += (gap - this.mean) * (this.mean ? 0.05 : 1);
+    this.late = Math.max(0, this.late + (gap > Math.max(asked, this.normal) * 1.4 ? gap : -2 * gap));
+    if (this.late >= 2000) {
+      if (!this.before) [this.from, this.before] = [this.step, this.mean];
+      if (this.step === this.steps - 1 && this.mean < 36) {
+        // The coarsest, and still under 60 a second. If it helped, it's worth keeping.
+        const screen = this.step !== this.from && this.mean > this.before * 0.85;
+        this.before = 0;
+        if (!screen) return this.rest(), false;
+        this.normal = this.mean;
+        return this.to(this.from);
+      }
+      if (this.trying) this.wait = Math.min(this.wait * 2, 3_600_000);
+      this.trying = false;
+      return this.to(this.step + 1);
+    }
+    if (this.late) return false;
+    this.calm += gap;
+    if (this.calm > 5000) this.before = 0;
+    if (this.seen > 120 && this.mean < this.normal * 0.7) this.normal = Math.max(1000 / 60, this.mean); // another screen
+    if (this.trying && this.calm > 20_000) this.trying = false;
+    if (!this.step || this.step >= this.steps || this.calm < this.wait) return false;
+    this.trying = true;
+    return this.to(this.step - 1);
   }
 }

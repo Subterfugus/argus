@@ -1,7 +1,8 @@
 /**
  * Integration checks for the desktop shell, with the seeded mock core only.
  * Run vite preview on 1692, mock-core.mjs --port 7963, then CHROME=... node dev/sections-check.mjs.
- * Set LOOK=eclipse to run the same checks with the optional look and its low-power scene.
+ * Set LOOK=eclipse to run the same checks with the optional look and its low-power scene: there the pages are the words
+ * along the top (TopBar.tsx) instead of the Sections menu and the rail.
  */
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -49,24 +50,49 @@ try {
   const eclipse = process.env.LOOK === "eclipse";
   await page.goto(app + "/?port=" + port + (eclipse ? "&look=eclipse&ecl=flat" : ""));
   if (eclipse) await page.locator(".ecl-flat").waitFor();
-  const prompt = page.locator(".home__command textarea");
-  await prompt.fill("draft");
-  await button("Sections").click();
-  await page.keyboard.press("ArrowDown");
-  assert(await item("Conversations").evaluate((el) => el === document.activeElement));
-  await page.keyboard.press("Escape");
-  assert.equal(await prompt.inputValue(), "draft");
-  assert(await button("Sections").evaluate((el) => el === document.activeElement));
-  await prompt.fill("");
+  const bar = page.locator(".topbar");
+  if (eclipse) {
+    // The rail kept for Classic stays away; the words fit, and every one can be clicked, at any width.
+    await page.evaluate(() => localStorage.setItem("jarvis.navigation.pinned", "1"));
+    await page.reload();
+    await bar.waitFor();
+    assert.deepEqual(await bar.locator(".topbar__pages button").allTextContents(), ["Home", "Conversations", "Browser", "Activity", "Calendar", "Memory", "Coding", "Devices", "Money", "Settings"]);
+    assert.equal(await button("Sections").count() + (await page.locator(".dash-brand").count()), 0);
+    for (const width of [1920, 1440, 1280, 1180, 1040, 960]) {
+      await page.setViewportSize({ width, height: 640 });
+      await page.waitForTimeout(100); // widths in vw follow a frame later
+      const wrong = await page.evaluate(() => {
+        const all = [...document.querySelectorAll(".topbar button, .wc")].map((el) => ({ el, box: el.getBoundingClientRect() }));
+        const last = (i) => (i ? all[i - 1].box.right : 0);
+        const hit = ({ left, top, width, height }) => document.elementFromPoint(left + width / 2, top + height / 2);
+        return all.filter(({ el, box }, i) => box.left < last(i) - 0.5 || box.height > 48 || !el.contains(hit(box))).map(({ el }) => el.ariaLabel || el.textContent);
+      });
+      assert.deepEqual(wrong, [], "the bar at " + width);
+      assert(await page.evaluate(() => document.elementFromPoint(4, 28).hasAttribute("data-tauri-drag-region")), "nothing to drag the window by");
+    }
+    await bar.getByRole("button", { name: "Conversations", exact: true }).click();
+  } else {
+    const prompt = page.locator(".home__command textarea");
+    await prompt.fill("draft");
+    await button("Sections").click();
+    await page.keyboard.press("ArrowDown");
+    assert(await item("Conversations").evaluate((el) => el === document.activeElement));
+    await page.keyboard.press("Escape");
+    assert.equal(await prompt.inputValue(), "draft");
+    assert(await button("Sections").evaluate((el) => el === document.activeElement));
+    await prompt.fill("");
+    await choose("Conversations");
+  }
 
-  await choose("Conversations");
   await checkPage("Conversations");
   assert.equal(await page.locator(".rail").count(), 0);
   await page.locator(".conv__main").first().click();
   await button("Hide chats").click();
   assert(await page.locator(".chat--focused .thread").evaluate((el) => el.clientWidth > el.parentElement.clientWidth / 2), "Focus mode should fill the conversation pane");
-  await choose("Pin navigation rail");
-  await page.locator(".rail").waitFor();
+  if (!eclipse) {
+    await choose("Pin navigation rail");
+    await page.locator(".rail").waitFor();
+  }
   await page.reload();
   await page.locator(".home").waitFor();
   assert.equal(await page.locator(".rail").count(), 0);
@@ -74,12 +100,13 @@ try {
   await checkPage("Conversations");
   await button("Show chats").click();
   await page.locator(".chat__list input:focus").waitFor();
-  const rail = page.getByRole("navigation", { name: "Sections", exact: true });
-  assert.equal(await rail.locator("button").count(), 11);
+  const rail = eclipse ? bar : page.getByRole("navigation", { name: "Sections", exact: true });
+  if (eclipse) assert.equal(await page.locator(".rail").count(), 0);
+  else assert.equal(await rail.locator("button").count(), 11);
   for (const name of ["Browser", "Activity", "Calendar", "Memory", "Coding", "Devices", "Money", "Settings", "Guide"]) {
     await rail.getByRole("button", { name, exact: true }).click();
     await checkPage(name);
-    assert.equal(await rail.locator('[aria-current="page"]').getAttribute("aria-label"), name);
+    assert.equal(await rail.locator('[aria-current="page"]').evaluate((el) => el.ariaLabel || el.textContent), name);
     if (name === "Activity") {
       await button("More sections").click();
       await item("Watchers").click();
@@ -134,12 +161,14 @@ try {
     }
     console.log(name, "passed");
   }
-  await choose("Unpin navigation rail");
-  await page.locator(".rail").waitFor({ state: "hidden" });
+  if (!eclipse) {
+    await choose("Unpin navigation rail");
+    await page.locator(".rail").waitFor({ state: "hidden" });
+  }
   await button("Search and commands").click();
   await page.locator(".palette").waitFor();
   await page.keyboard.press("Escape");
-  await choose("Keyboard shortcuts");
+  await (eclipse ? button("Keyboard shortcuts").click() : choose("Keyboard shortcuts"));
   await page.locator(".keys").waitFor();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+1");

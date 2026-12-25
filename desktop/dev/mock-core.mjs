@@ -321,6 +321,12 @@ function vaultStatus() {
     checkedAt: Date.now() - 20_000,
   };
 }
+// Logins saved in Argus (vault.own...): GET /mock/vault?own=0 empties them. Never holds a password.
+const OWN_LOGINS = () => [
+  { id: "lg_1", site: "github.com", url: "https://github.com/login", username: "sam-dev", hasCode: true, updatedAt: Date.now() - 3 * 24 * 3600_000 },
+  { id: "lg_2", site: "opentable.com", url: "https://www.opentable.com", username: "sam@example.com", hasCode: false, updatedAt: Date.now() - 5 * 60_000 },
+];
+let ownLogins = OWN_LOGINS();
 function vaultRecent() {
   if (!vaultState.recent) return [];
   const t = Date.now();
@@ -334,6 +340,7 @@ function vaultRecent() {
 function setVault(q) {
   vaultState.state = q.get("state") ?? "ready";
   vaultState.recent = q.get("recent") !== "0";
+  ownLogins = q.get("own") === "0" ? [] : OWN_LOGINS();
   vaultState.console = q.get("console") || null;
   vaultState.sessionLock = q.get("lock") === "1";
   return vaultStatus();
@@ -2050,6 +2057,28 @@ async function handleRpc(ws, method, params) {
       return vaultStatus();
     case "vault.recent":
       return vaultRecent().slice(0, params?.limit ?? 20);
+    case "vault.own":
+      return ownLogins;
+    case "vault.save": {
+      if (SATELLITE) throw new Error(`Logins are saved on ${MAIN}. Add or change them there.`);
+      let u;
+      try {
+        u = new URL(/^https?:/i.test(params.url) ? params.url : `https://${params.url}`);
+      } catch {}
+      if (!u?.hostname.includes(".")) throw new Error("That isn't a website address. Use one like example.com or https://example.com/login.");
+      const old = ownLogins.find((l) => l.id === params.id);
+      const item = { id: old?.id ?? `lg_${Date.now()}`, site: u.hostname.replace(/^www\./, ""), url: u.origin + (u.pathname === "/" ? "" : u.pathname), username: params.username, hasCode: params.totp === undefined ? !!old?.hasCode : !!params.totp, updatedAt: Date.now() };
+      ownLogins = [...ownLogins.filter((l) => l.id !== item.id), item].sort((a, b) => a.site.localeCompare(b.site));
+      return ownLogins;
+    }
+    case "vault.remove":
+      return (ownLogins = ownLogins.filter((l) => l.id !== params.id));
+    case "vault.typed":
+      return null;
+    case "vault.answer":
+      return { ok: true };
+    case "vault.forPage":
+      return [];
     case "vault.lock":
       if (vaultState.state === "ready") vaultState.state = vaultState.sessionLock ? "locked" : "signed-out";
       return vaultStatus();

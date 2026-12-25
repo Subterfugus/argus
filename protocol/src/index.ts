@@ -138,6 +138,29 @@ export interface VaultSiteLogins {
   accounts: { title: string; username: string }[];
 }
 
+/** ADDITIVE (1.23): a login saved in Argus itself (vault.own). Never holds a secret. */
+export interface OwnLoginInfo {
+  id: string;
+  /** Its registrable domain ("github.com"). */
+  site: string;
+  /** The page it was saved on, or the address the owner typed. */
+  url: string;
+  username: string;
+  /** It has a one-time code key saved. */
+  hasCode: boolean;
+  updatedAt: number;
+}
+
+/** ADDITIVE (1.23): a sign-in the owner just typed in the built-in browser, which Argus could save (vault.typed). */
+export interface LoginOffer {
+  id: string;
+  site: string;
+  /** Empty when the page didn't say; the owner fills it in. */
+  username: string;
+  /** This account is saved already, with another password. */
+  changed: boolean;
+}
+
 /** ADDITIVE (1.15): one sign-in Argus filled, or tried to (vault.recent). */
 export interface VaultSignIn {
   id: string;
@@ -2323,6 +2346,20 @@ export interface RpcMethods {
   "vault.setSites": { params: { sites: VaultAlwaysOk[] }; result: VaultAlwaysOk[] };
   /** ADDITIVE (1.15): the latest sign-ins Argus filled (newest first). Any client. */
   "vault.recent": { params: { limit?: number }; result: VaultSignIn[] };
+  /** ADDITIVE (1.23): the logins saved in Argus itself, without passwords. Desktop or a paired PC with trustPcs. */
+  "vault.own": { params: {}; result: OwnLoginInfo[] };
+  /** ADDITIVE (1.23): add a login, or change `id` (a password or `totp` left out stays; `totp: ""` removes it). Local desktop only. */
+  "vault.save": { params: { id?: string; url: string; username: string; password?: string; totp?: string }; result: OwnLoginInfo[] };
+  /** ADDITIVE (1.23): forget a saved login. Local desktop only. */
+  "vault.remove": { params: { id: string }; result: OwnLoginInfo[] };
+  /** ADDITIVE (1.23): the owner sent a sign-in form in the built-in browser; the offer to save it, or null. Local desktop only. */
+  "vault.typed": { params: { url: string; username?: string; password?: string }; result: LoginOffer | null };
+  /** ADDITIVE (1.23): the owner's answer to that offer (`username` when the page had none). Local desktop only. */
+  "vault.answer": { params: { id: string; answer: "save" | "no" | "never"; username?: string }; result: { ok: true } };
+  /** ADDITIVE (1.23): saved logins that fit this page. Local desktop only. */
+  "vault.forPage": { params: { url: string }; result: { id: string; username: string }[] };
+  /** ADDITIVE (1.23): fill a saved login into the owner's tab ("b3") without sending the form. Local desktop only. */
+  "vault.fill": { params: { tab: string; id: string }; result: { filled: boolean; text: string } };
   /** Start downloading any missing models (Ollama pulls + voice models). Progress via setup.status events. */
   "setup.install": {
     params: {

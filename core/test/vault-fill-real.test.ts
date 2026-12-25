@@ -68,6 +68,8 @@ describe("Proton Pass sign-ins (real browser, local https sites)", { skip: findA
   let chrome: ChildProcess | null = null;
   let profile = "";
   let session: BrowserSession;
+  /** The code page takes any six digits (a code made from a saved key changes with the clock). */
+  let anyCode = false;
   /** Every credential a test site received, by host. */
   const got: { host: string; path: string; body: Record<string, string> }[] = [];
 
@@ -94,7 +96,7 @@ describe("Proton Pass sign-ins (real browser, local https sites)", { skip: findA
       if (req.method === "POST" && u.pathname === "/2/pw") return body.password === PW ? go(u.searchParams.get("mobile") ? "/2/mobile" : "/2/otp") : go("/2/login");
       if (req.method === "POST" && (u.pathname === "/2/otp" || u.pathname === "/split/otp")) {
         const code = body.code ?? [0, 1, 2, 3, 4, 5].map((i) => body[`d${i}`] ?? "").join("");
-        return code === CODE ? go("/home") : send(STEP_OTP);
+        return code === CODE || (anyCode && /^\d{6}$/.test(code)) ? go("/home") : send(STEP_OTP);
       }
       switch (u.pathname) {
         case "/login":
@@ -330,6 +332,126 @@ describe("Proton Pass sign-ins (real browser, local https sites)", { skip: findA
     assert.deepEqual(got, [], "no site received anything");
   });
 
+  it("a login saved in Argus, no Proton Pass: signs in with its password and code, and fills only for the owner's key button", async () => {
+    got.length = 0;
+    anyCode = true;
+    const logged: string[] = [];
+    const log = captureLog(logged);
+    const dir = tempDir("jarvis-vault-own-");
+    let settings: Settings = { ...defaultSettings(), vault: { vaultName: "Argus", alwaysOk: [], autoLockHours: 0 } };
+    const db = new Db(":memory:");
+    const vault = new VaultService({
+      log,
+      db,
+      dataDir: dir,
+      keyWrapper: { create: async () => ({ key: Buffer.alloc(32, 7), wrapped: "w" }), unwrap: async () => Buffer.alloc(32, 7) },
+      settings: () => settings,
+      patchSettings: (p) => (settings = { ...settings, ...p } as Settings),
+      session: () => session,
+      satellite: () => false,
+      cli: new PassCli({ log, command: null }),
+      console: () => assert.fail("no console window in a test"),
+    });
+    try {
+      const saved = await vault.saveOwn({ url: "https://github.com/login", username: "mark@example.com", password: PW, totp: "JBSWY3DPEHPK3PXP" });
+      await tab(`https://github.com:${port}/2/login`);
+      const ctx: ToolContext = { conversationId: "c1", callId: "x", signal: new AbortController().signal, log, dataDir: dir, settings: () => settings, voice: false, services: null, approved: true };
+      const res = (await vault.tool().run({ action: "sign_in", site: "github.com" }, ctx)) as ToolResult;
+      assert.deepEqual(got.map((g) => [g.path, g.body.password === PW]).slice(0, 2), [["/2/user", false], ["/2/pw", true]], res.text);
+      const code = got.find((g) => g.path === "/2/otp")?.body.code ?? "";
+      assert.match(res.text, /password and a one-time code/);
+      assert.match(code, /^\d{6}$/, "the code page got a code made from the saved key");
+      for (const s of [PW, code]) for (const t of [JSON.stringify(res), JSON.stringify(vault.recent()), logged.join("\n")]) assert.ok(!t.includes(s), "no secret in the result, the list or the log");
+
+      // The owner's key button: filled, not sent.
+      got.length = 0;
+      const p = await tab(`https://github.com:${port}/login`);
+      const front = (await session.tabs()).find((t) => t.url === p.url())!;
+      const r = await vault.fillForOwner(front.id, saved[0]!.id);
+      assert.equal(r.outcome, "filled", r.text);
+      noSecret(r.text);
+      assert.deepEqual([await p.locator("#login").inputValue(), (await p.locator("#password").inputValue()) === PW], ["mark@example.com", true]);
+      assert.equal(got.length, 0, "Sign in is left to them");
+      await tab(`https://githuh.com:${port}/login`);
+      const wrong = await vault.fillForOwner(front.id, saved[0]!.id);
+      assert.equal(wrong.outcome, "failed", wrong.text);
+    } finally {
+      anyCode = false;
+      db.close();
+    }
+  });
+
+  it("the desktop's capture script: says what a real sign-in typed, once, and nothing for a page's own events", async () => {
+    // WebView2's message channel, stood in for; the script itself is the one browser.rs puts in every tab.
+    const script = fs.readFileSync(path.join(import.meta.dirname, "../../desktop/src-tauri/src/login_capture.js"), "utf8");
+    const p = await (await session.current()).context().newPage();
+    type Heard = { username: string; password: string };
+    let heard: Heard[] = [];
+    try {
+      await p.exposeFunction("heardLogin", (m: { jarvisLogin: Heard }) => void heard.push(m.jarvisLogin));
+      await p.addInitScript("window.chrome = window.chrome || {}; window.chrome.webview = { postMessage: (m) => window.heardLogin(m) };");
+      await p.addInitScript(script);
+      const settle = () => p.waitForTimeout(150);
+
+      await p.goto(`https://github.com:${port}/login`);
+      await p.evaluate(`{
+        document.querySelector("#login").value = document.querySelector("#password").value = "planted";
+        const f = document.querySelector("form");
+        f.addEventListener("submit", (e) => e.preventDefault());
+        f.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      }`);
+      await settle();
+      assert.deepEqual(heard, [], "a page can't make one up with a scripted submit");
+
+      await p.goto(`https://github.com:${port}/login`);
+      await p.locator("#login").fill("octocat");
+      await p.locator("#password").fill(PW);
+      await p.getByRole("button", { name: "Sign in" }).click();
+      await p.waitForURL(/\/home$/);
+      assert.deepEqual(heard, [{ username: "octocat", password: PW }], "the click and the submit are one sign-in");
+
+      // Enter, with the password shown as plain text by the site's own toggle.
+      heard = [];
+      await p.goto(`https://github.com:${port}/login`);
+      await p.locator("#login").fill("octocat");
+      await p.locator("#password").fill(PW);
+      await p.evaluate(`document.querySelector("#password").type = "text"`);
+      await p.locator("#password").press("Enter");
+      await p.waitForURL(/\/home$/);
+      assert.deepEqual(heard, [{ username: "octocat", password: PW }]);
+
+      // Two steps: who, then the password (with the account in a hidden box). A code page says nothing.
+      heard = [];
+      await p.goto(`https://github.com:${port}/2/login`);
+      await p.locator("#e").fill("mark@example.com");
+      await p.getByRole("button", { name: "Next" }).click();
+      await p.waitForURL(/\/2\/password/);
+      await p.locator("#p").fill(PW);
+      await p.getByRole("button", { name: "Next" }).click();
+      await p.waitForURL(/\/2\/otp/);
+      await p.locator("#c").fill(CODE);
+      await p.getByRole("button", { name: "Verify" }).click();
+      await p.waitForURL(/\/home$/);
+      assert.equal(heard[0]!.username, "mark@example.com");
+      assert.equal(heard[0]!.password, "");
+      assert.equal(heard[1]!.password, PW);
+      assert.ok(!JSON.stringify(heard).includes(CODE), "a one-time code is never taken");
+      assert.equal(heard.length, 2);
+
+      // A sign-in form in a frame isn't heard (the top page only).
+      heard = [];
+      await p.goto(`https://github.com:${port}/framed`);
+      const f = p.frameLocator("iframe");
+      await f.locator("#login").fill("octocat");
+      await f.locator("#password").fill(PW);
+      await f.getByRole("button", { name: "Sign in" }).click();
+      await settle();
+      assert.deepEqual(heard, []);
+    } finally {
+      await p.close();
+    }
+  });
+
   it("through the logins tool: a card first, only the Argus vault read, the Recent list, and no secret anywhere", async () => {
     got.length = 0;
     const dir = tempDir("jarvis-vault-svc-");
@@ -356,6 +478,7 @@ describe("Proton Pass sign-ins (real browser, local https sites)", { skip: findA
     const vault = new VaultService({
       log,
       db,
+      dataDir: dir,
       settings: () => settings,
       patchSettings: (p) => (settings = { ...settings, ...p } as Settings),
       session: () => session,

@@ -163,6 +163,7 @@ const RELAYED = new Set([
   // 1.15: Proton Pass sign-ins happen in the main PC's Chrome from its vault; the list and log are shown here.
   "vault.status",
   "vault.recent",
+  "vault.own",
   "vault.lock",
   "vault.setSites",
 ]);
@@ -191,6 +192,8 @@ const AT_MAIN: Record<string, (main: string) => string> = {
   "chrome.open": (m) => `Argus's Chrome is on ${m}. Open it there; Argus works in it from here too.`,
   "chrome.shortcuts": (m) => `Argus's Chrome is on ${m}. Make its shortcuts there.`,
   "browser.openProfile": (m) => `Argus's Chrome is on ${m}. Sign in to sites there.`,
+  "vault.save": (m) => `Saved logins are kept on ${m}. Add or change them there, in Settings → Passwords.`,
+  "vault.remove": (m) => `Saved logins are kept on ${m}. Remove it there, in Settings → Passwords.`,
   "vault.install": (m) => `Proton Pass is set up on ${m}: install it there, in Settings → Passwords.`,
   "vault.signIn": (m) => `Sign in to Proton Pass on ${m}: the sign-in window opens there.`,
   "vault.unlock": (m) => `Unlock Proton Pass on ${m}: it asks for your lock code in a window there.`,
