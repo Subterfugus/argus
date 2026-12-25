@@ -41,7 +41,7 @@ for (const size of sizes) {
 
   // F1 from Home opens the guide at its first chapter.
   await page.goto(`${APP}/?port=${PORT}`);
-  await page.waitForSelector("[placeholder='Ask anything']", { timeout: 20_000 });
+  await page.waitForSelector(".home__command textarea", { timeout: 20_000 });
   await sleep(600);
   await page.keyboard.press("F1");
   await page.waitForSelector(".guide__title", { timeout: 10_000 });

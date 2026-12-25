@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Laptop, Monitor, QrCode, RefreshCw, Smartphone } from "lucide-react";
+import { ArrowRight, ChevronRight, Laptop, Monitor, QrCode, RefreshCw, Smartphone } from "lucide-react";
 import type { PairedDevice, PairingInfo } from "@jarvis/protocol";
 import { Button, Empty, Modal, Spinner, Switch, cx } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
 import { patchSettings, rpc, rpcSafe, useJarvis } from "@/lib/store";
 import { PcPairCode, SatelliteCard, isSatellite, useSatellite } from "./Satellite";
+import { useNav } from "./Dashboard";
 import { HostStats } from "./HostStats";
 
 export function DevicesView() {
@@ -14,6 +15,7 @@ export function DevicesView() {
   const remote = useJarvis((s) => s.settings?.remoteAccess ?? false);
   const coreVersion = useJarvis((s) => s.coreVersion);
   const conn = useJarvis((s) => s.conn);
+  const [resources, setResources] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
   const satellite = useSatellite();
 
@@ -29,7 +31,7 @@ export function DevicesView() {
     // The main PC's paired phones and PCs (relayed): revoke works from here, pairing is done on the main PC.
     const paired = [...devices].sort((a, b) => Number(b.online) - Number(a.online) || (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0));
     return (
-      <div className="page page--wide">
+      <div className="page devices">
         <header className="page__head">
           <div>
             <h1 className="view-title">Devices</h1>
@@ -54,12 +56,9 @@ export function DevicesView() {
   const phones = [...devices].sort((a, b) => Number(b.online) - Number(a.online) || (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0));
 
   return (
-    <div className="page page--wide">
+    <div className="page devices">
       <header className="page__head">
-        <div>
-          <h1 className="view-title">Devices</h1>
-          <p className="page__sub">Phones and other PCs paired with this one can use Argus from anywhere on your network or tailnet.</p>
-        </div>
+        <h1 className="view-title">Devices</h1>
         <div className="page__actions">
           <Button variant="primary" icon={<QrCode size={15} />} onClick={() => setPairOpen(true)} disabled={conn !== "connected"}>
             Pair a device
@@ -75,7 +74,7 @@ export function DevicesView() {
         <div className="device__main">
           <div className="device__name">{desktopName ?? "This PC"}</div>
           <div className="device__meta">
-            This PC{coreVersion && <span className="mono">Argus {coreVersion}</span>}
+            {coreVersion && <span>Argus {coreVersion}</span>}
           </div>
         </div>
         <label className="device__remote">
@@ -83,19 +82,21 @@ export function DevicesView() {
           <Switch checked={remote} onChange={(v) => void patchSettings({ remoteAccess: v })} label="Remote access for phones" disabled={conn !== "connected"} />
         </label>
       </div>
-      <HostStats />
+      <div className="device-resources">
+        <button type="button" aria-expanded={resources} onClick={() => setResources(!resources)}>
+          System resources
+          <span>Processor, memory and graphics</span>
+          <ChevronRight size={15} />
+        </button>
+        {resources && <HostStats />}
+      </div>
 
       <h2 className="device-list__title">Paired phones and PCs</h2>
       {phones.length === 0 ? (
         <Empty
           className="empty--left"
           title="Nothing paired yet"
-          body="Pair your phone to talk to Argus away from the PC; a laptop can connect too and share this PC's brain."
-          action={
-            <Button icon={<QrCode size={15} />} onClick={() => setPairOpen(true)} disabled={conn !== "connected"}>
-              Pair a device
-            </Button>
-          }
+          body="Pair a phone or laptop to use Argus from anywhere on your network or tailnet."
         />
       ) : (
         <ul className="device-list" role="list">
@@ -105,6 +106,12 @@ export function DevicesView() {
         </ul>
       )}
 
+      <div>
+        <button className="device-permissions" onClick={() => useNav.getState().go("settings", "autonomy")}>
+          Manage device permissions <ArrowRight size={14} />
+        </button>
+      </div>
+
       <Modal open={pairOpen} onClose={() => setPairOpen(false)} title="Pair a device" width={480}>
         <PairPanel />
       </Modal>
@@ -113,6 +120,7 @@ export function DevicesView() {
 }
 
 function DeviceRow({ d, self = false }: { d: PairedDevice; self?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const revoke = async () => {
@@ -122,38 +130,47 @@ function DeviceRow({ d, self = false }: { d: PairedDevice; self?: boolean }) {
     if (ok) useJarvis.setState((s) => ({ devices: s.devices.filter((x) => x.id !== d.id) }));
   };
   return (
-    <li className="device">
-      <span className={cx("device__icon", d.online && "is-online")}>
-        {d.kind === "pc" ? <Laptop size={18} strokeWidth={1.6} /> : <Smartphone size={18} strokeWidth={1.6} />}
-      </span>
-      <div className="device__main">
-        <div className="device__name">{d.name}</div>
-        <div className="device__meta">
-          <span className={cx("presence", d.online && "is-online")}>{d.online ? "Online" : d.lastSeenAt ? `Seen ${relativeTime(d.lastSeenAt)}` : "Offline"}</span>
-          <span>Paired {new Date(d.pairedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
-          {d.kind === "pc" && <span>{self ? "This PC" : "PC"}</span>}
-          <span className="mono">v{d.appVersion}</span>
-          {d.updateWaiting && (
-            <span title={d.kind === "pc" ? `That PC installs ${d.updateWaiting} by itself the next time nobody is using it, or from its Devices page.` : `The phone app offers ${d.updateWaiting} when it next connects.`}>
-              update waiting (<span className="mono">{d.updateWaiting}</span>)
-            </span>
+    <li className="device-list__item">
+      <button className="device" aria-expanded={expanded} onClick={() => {
+        setConfirm(false);
+        setExpanded(!expanded);
+      }}>
+        <span className={cx("device__icon", d.online && "is-online")}>
+          {d.kind === "pc" ? <Laptop size={18} strokeWidth={1.6} /> : <Smartphone size={18} strokeWidth={1.6} />}
+        </span>
+        <span className="device__main">
+          <span className="device__name">{d.name}{self && " (this PC)"}</span>
+          <span className="device__meta">
+            <span>{d.kind === "pc" ? "PC" : "Phone"} · Paired {new Date(d.pairedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
+            {d.updateWaiting && (
+              <span title={d.kind === "pc" ? "That PC installs the update when it's idle or from its Devices page." : "The phone app offers the update when it next connects."}>
+                Update waiting ({d.updateWaiting})
+              </span>
+            )}
+          </span>
+        </span>
+        <span className={cx("presence", d.online && "is-online")}>{d.online ? "Online" : d.lastSeenAt ? `Seen ${relativeTime(d.lastSeenAt)}` : "Offline"}</span>
+        <ChevronRight size={15} />
+      </button>
+      {expanded && (
+        <div className="device__details">
+          <span>Argus {d.appVersion}</span>
+          {confirm ? (
+            <div className="device__confirm">
+              <span>{self ? "Revoke access? This PC disconnects." : "Revoke access?"}</span>
+              <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>
+                Keep
+              </Button>
+              <Button size="sm" variant="danger" loading={busy} onClick={() => void revoke()}>
+                Revoke
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+              Revoke
+            </Button>
           )}
         </div>
-      </div>
-      {confirm ? (
-        <div className="device__confirm">
-          <span>{self ? "Revoke access? This PC disconnects." : "Revoke access?"}</span>
-          <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>
-            Keep
-          </Button>
-          <Button size="sm" variant="danger" loading={busy} onClick={() => void revoke()}>
-            Revoke
-          </Button>
-        </div>
-      ) : (
-        <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
-          Revoke
-        </Button>
       )}
     </li>
   );

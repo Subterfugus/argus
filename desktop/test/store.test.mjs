@@ -288,3 +288,15 @@ test("out-of-order successful saves keep independent fields and intervening serv
   await first;
   assert.deepEqual(state().settings, { model: "other", persona: { name: "Custom", userName: "Sam" } });
 });
+
+test("Guide search opens a matching heading before incidental mentions in a long chapter", async () => {
+  const { searchGuide } = await import("../src/lib/guide.ts");
+  const chapters = [
+    { title: "Changes", summary: "", markdown: "## Opening tabs\nNever do that.\n".repeat(8) },
+    { title: "Research", summary: "", markdown: "## Open sites\nNever visit blocked sites.\n## The never-open list\nAdd a site." },
+  ];
+  const results = searchGuide({ chapters }, "never open");
+  assert.equal(results[0].chapter.title, "Research");
+  assert.equal(results[0].headings[0], "The never-open list");
+  assert.equal(results.length, 2);
+});

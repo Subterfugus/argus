@@ -5,10 +5,12 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 18px 32px 0;
+  align-self: center;
+  width: min(1040px, 100% - clamp(48px, 10vw, 168px));
+  padding-top: clamp(26px, 4vh, 52px);
   font-size: 13px;
-  --ledger-rule: rgba(208, 225, 255, 0.083);
-  --ledger-ink: color-mix(in srgb, var(--accent) 60%, var(--text-faint));
+  --ledger-rule: var(--hairline);
+  --ledger-ink: color-mix(in srgb, var(--accent) 76%, var(--text-faint));
 }
 .money__head,
 .money__actions,
@@ -25,7 +27,8 @@
   gap: 7px;
 }
 .money__head {
-  gap: 10px;
+  gap: 14px;
+  min-height: 47px;
   flex: none;
 }
 .money__month {
@@ -33,26 +36,17 @@
   margin-left: 8px;
   margin-right: auto;
 }
-.money__month::before {
-  content: "";
-  height: 19px;
-  width: 1px;
-  background: var(--hairline-strong);
-  margin-right: 8px;
-}
 .money__month button:not(.icon-btn) {
   justify-content: center;
   min-width: 118px;
   height: 28px;
   font-size: 14px;
-  font-weight: 520;
+  font-weight: 460;
+  color: var(--text-dim);
   border-radius: var(--r);
 }
 .money__month button:not(.icon-btn):hover {
   background: rgba(255, 255, 255, 0.05);
-}
-.money__month button:not(.icon-btn) svg {
-  color: var(--text-quiet);
 }
 .money__device {
   color: var(--text-dim);
@@ -75,19 +69,16 @@
 
 /* One bar per day, including zero-spend days with a transfer or a matching refund. */
 .money__chart {
-  gap: clamp(28px, 4cqw, 69px);
-  margin: 27px 0 4px;
+  gap: clamp(20px, 5cqw, 56px);
+  margin: clamp(18px, 3vh, 28px) 0 12px;
 }
 .money__total {
-  min-width: 165px;
+  min-width: 145px;
 }
 .money__figure {
-  font: 500 34px/1.2 var(--font-ui);
+  font: 470 clamp(28px, 3.6cqw, 37px)/1.25 var(--font-ui);
   letter-spacing: -0.042em;
   font-variant-numeric: tabular-nums;
-}
-.money__figure span {
-  color: var(--text-dim);
 }
 .money__caption,
 .money__dim {
@@ -95,15 +86,17 @@
   font-size: 12.5px;
 }
 .money__caption {
-  margin-top: 3px;
+  margin-bottom: 7px;
+  color: var(--text-quiet);
+  font-size: 13px;
 }
 .money__bars {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: clamp(2px, 0.42cqw, 7px);
+  gap: clamp(1px, 0.4cqw, 5px);
   flex: 1;
-  height: 75px;
+  height: clamp(74px, 11.5vh, 103px);
 }
 .money__bar {
   position: relative;
@@ -111,10 +104,12 @@
 }
 .money__bar i {
   position: absolute;
-  inset: auto 0 21px;
+  inset: auto 0 22%;
+  max-width: 19px;
+  margin-inline: auto;
   min-height: 2px;
   background: var(--ledger-ink);
-  border-radius: 1.5px 1.5px 0 0;
+  border-radius: 3px 3px 0 0;
 }
 .money__bar span {
   font: 11px var(--font-mono);
@@ -163,17 +158,17 @@
 }
 
 .money__tools {
-  min-height: 46px;
-  margin-top: 19px;
+  min-height: 48px;
+  margin-top: 18px;
   flex: none;
-  gap: clamp(14px, 2.5cqw, 24px);
+  gap: clamp(14px, 2.5cqw, 26px);
   border-bottom: 1px solid var(--hairline-strong);
   white-space: nowrap;
 }
 .money__tab {
   font-weight: 500;
   font-size: 14px;
-  height: 45px;
+  height: 48px;
   position: relative;
   color: var(--text-dim);
 }
@@ -199,13 +194,14 @@
   color: var(--warm);
 }
 .money__filter {
-  width: clamp(120px, 18cqw, 230px);
+  width: 198px;
   min-width: 100px;
 }
 .money__filter input {
   border-color: var(--hairline-strong);
-  height: 29px;
-  background: none;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--surface);
   font-size: 13px;
 }
 .money__columns,
@@ -213,14 +209,27 @@
   display: grid;
   gap: 10px;
   align-items: center;
-  padding: 0 6px;
   border-bottom: 1px solid var(--ledger-rule);
 }
 .money__grid {
-  grid-template-columns: clamp(80px, 9cqw, 146px) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.9fr) clamp(112px, 11cqw, 160px);
+  grid-template-columns: 13fr 42fr 25fr minmax(110px, 20fr);
+  gap: 0;
 }
+.money__grid > span:not(:last-child) { padding-right: 10px; min-width: 0; }
+.money__grid.is-detailed {
+  grid-template-columns: minmax(70px, 1fr) minmax(0, 2.1fr) minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(75px, 1fr) minmax(105px, 1.2fr);
+}
+.money__subtotal {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 26px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--ledger-rule);
+}
+.money__subtotal strong { margin-right: auto; color: var(--text); font-size: 14px; font-weight: 550; }
 .money__columns {
-  height: 37px;
+  height: 43px;
   flex: none;
   color: var(--text-quiet);
   font-size: 12px;
@@ -246,8 +255,8 @@
 }
 .money__record {
   width: 100%;
-  min-height: 43px;
-  padding-block: 4px;
+  min-height: 53px;
+  padding-block: 7px;
   text-align: left;
   font-size: 13.5px;
   color: var(--text-dim);
@@ -273,16 +282,16 @@ button.money__record:hover,
 }
 .money__name {
   color: var(--text);
-  font-weight: 500;
+  font-weight: 440;
+  font-size: 14.5px;
 }
-.money__date,
-.money__value {
-  font: 12.5px var(--font-mono);
-  letter-spacing: -0.015em;
-}
-.money__value {
+.money__date {
   font-size: 13px;
-  font-weight: 500;
+  color: var(--text-quiet);
+}
+.money__value {
+  font: 14px var(--font-mono);
+  letter-spacing: -0.015em;
   text-align: right;
   color: var(--text);
   white-space: nowrap;
@@ -468,69 +477,30 @@ button.money__record:hover,
   padding-top: 8px;
 }
 
-@container ledger (max-width: 881px) {
-  .money__grid {
-    grid-template-columns: 76px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.9fr) 112px;
-  }
-  .money__grid .money__account {
-    display: none;
-  }
-  .money__record {
-    font-size: 13px;
-  }
-  .money__tools {
-    gap: 15px;
-  }
+@container ledger (max-width: 860px) {
+  .money__tools { gap: 15px; }
+  .money__tab, .money__tool { font-size: 13px; }
+  .money__head { gap: 8px; }
+  .money__month { margin-left: 3px; }
+  .money__device { max-width: 8ch; }
+  .money__name, .money__value { font-size: 13.5px; }
+  .money__record { min-height: 48px; font-size: 13px; }
 }
-@container ledger (max-width: 790px) {
-  .money__tab, .money__tool {
-    font-size: 13px;
-  }
-  .money__tools {
-    gap: 12px;
-  }
-  .money__month {
-    margin-left: 3px;
-  }
-  .money__head, .money__grid {
-    gap: 8px;
-  }
-  .money__filter {
-    width: 120px;
-  }
-  .money__device {
-    max-width: 8ch;
-  }
+@container ledger (max-width: 785px) {
+  .money__tools { gap: 10px; flex-wrap: wrap; }
+  .money__filter { width: 175px; }
+  .money__grid.is-detailed .money__source svg { display: none; }
 }
-@container ledger (max-width: 665px) {
-  .money__head, .money__tools {
-    flex-wrap: wrap;
-  }
-  .money__tools {
-    padding-bottom: 4px;
-  }
-  .money__grid {
-    grid-template-columns: 69px minmax(0, 1.3fr) minmax(0, 1fr) 110px;
-  }
-  .money__grid > :nth-child(4) {
-    display: none;
-  }
+@container ledger (max-width: 700px) {
+  .money__head { flex-wrap: wrap; }
+  .money__tools { padding-bottom: 6px; gap: 8px 12px; }
+  .money__tools .money__spacer { flex-basis: 100%; height: 0; }
+  .money__filter { margin-left: auto; }
+  .money__tab { height: 36px; }
 }
-@container ledger (min-width: 1216px) {
-  .money__record {
-    min-height: 46px;
-    font-size: 14px;
-  }
-  .money__total {
-    min-width: 206px;
-  }
-  .money__chart {
-    margin: 31px 0 12px;
-  }
-  .money__bars {
-    height: 88px;
-  }
-  .money__figure {
-    font-size: 37px;
-  }
+@media (max-height: 670px) {
+  .money { padding-top: 16px; }
+  .money__chart { margin: 12px 0 0; }
+  .money__tools { margin-top: 10px; }
+  .money__subtotal { min-height: 39px; }
 }

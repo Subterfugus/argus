@@ -18,15 +18,28 @@ This guide covers everything it can do. You don't need to read it in order. Pick
 
 ## The PC app at a glance
 
-The rail on the left has the pages:
+Open **Sections** at the top left to switch pages. If you switch often, choose **Pin navigation rail** in that menu. The icons stay on the left whenever you leave Home. Choose **Unpin navigation rail** to hide them again.
 
-- **Home** is the sphere and a box to type in. That's all it is, on purpose.
+Click the name at the top to return Home. The magnifying glass opens search and commands, just like Ctrl+K.
+
+- **Home** shows a sphere of moving dots and a box to type in. Click the sphere to talk. Open **Sections** at the top left to switch pages or see the local model controls.
 - **Conversations** holds every chat, including the ones Argus starts itself (research results, calls, texts).
-- **Activity** opens on **History**. Search recent actions or choose a filter, then expand a row for details and any available **Undo** or **Open chat** action. **Show older** searches further back. Other tabs keep reminders, lists, errands, watchers, goals and automations in reach.
+- **Activity** opens on **History**. Search recent actions or choose a filter, then expand a row for details and any available **Undo** or **Open chat** action. **Show older** searches further back. Reminders and Lists have their own tabs. Open **More** for Errands, Watchers, Goals and Automations.
 - At the top of History, **Needs attention** can show a microphone problem or a recent [coding agent request](guide:coding) on the main PC. Choose **View request** to check that the agent is still waiting and read its latest message before replying.
 - **Calendar**, **Memory**, **Coding**, **Devices** and **Money** each have their own chapter here.
-- **Guide** is this.
-- **Settings** is where everything is switched on, off, or changed. It has a search box: press Ctrl+F there, or Ctrl+K anywhere, and type what you're looking for.
+- In **Guide**, open a chapter group or search across all chapters. The arrows above the chapter turn the page.
+- **Settings** is where everything is switched on, off, or changed. Open a group to see its sections. Press Ctrl+F in Settings or Ctrl+K anywhere to find a control, even inside a closed group.
+
+## Two looks
+
+The main window comes in two looks. You choose in [Settings → Appearance](settings:appearance/Look), and you can switch back at any time.
+
+- **Classic** is the default. It keeps the sphere on Home and lets you choose a theme.
+- **Eclipse** puts a moving landscape behind the window. Click the eclipse on Home to talk. It reacts to your voice, hangs over today in Calendar, and marks events along its edge in Activity.
+
+Both looks use **Sections** and the optional navigation rail. Eclipse has its own colours. Your theme returns when you switch back to Classic.
+
+Eclipse uses a simpler glow if your graphics card is busy or unavailable. It rests when the window is hidden and respects the Windows reduced motion setting. Your choice applies only to this PC’s main window. The popup, phone and other PCs stay as they are.
 
 ## Three things worth knowing first
 

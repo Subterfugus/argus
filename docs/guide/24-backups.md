@@ -13,7 +13,7 @@ Argus backs up its database every day by itself: your chats, memory, reminders, 
 - Argus keeps your current paired devices and remembered approvals when it can read them. If either list is missing or damaged, Argus uses the backup for that list. This can bring back access you removed. Check the result in **Settings → Backups**, then review **Devices** and **Settings → Autonomy → Remembered approvals**.
 - A backup can't tell what Argus did after it was made, so after a restore nothing it had waiting runs by itself. Messages that were waiting in a chat are put on hold there: send or remove each one (ones left alone go after three days). Routines, calls to you and reminders that call you that were already due aren't done again. A notice, “Restored from a backup”, says what was held and where.
 - A **second folder** (another drive, or a synced folder) can receive a copy of each backup.
-- Restored [automations](guide:reminders#automations) start paused. Review and resume them under **Activity → Automations**.
+- Restored [automations](guide:reminders#automations) start paused. Review and resume them under **Activity → More → Automations**.
 
 Not in backups: the index of your files (it rebuilds itself), browser sign-ins, and voice models.
 

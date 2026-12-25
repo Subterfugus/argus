@@ -17,15 +17,15 @@ body:not(.is-overlay) {
   --glass-edge: none;
 }
 
+:root[data-scene="void"] {
+  --scene-void: #06070b;
+}
+
 .dash {
   background: var(--scene-void);
 }
 
 /* ── rail and main pane: one plane on the void; the theme's own backdrop is the only light ── */
-.shell:not(.shell--home) .rail {
-  background: transparent;
-  border-right-color: var(--hairline);
-}
 .shell:not(.shell--home) .main {
   background: var(--scene-backdrop), var(--scene-void);
 }
@@ -37,6 +37,6 @@ body:not(.is-overlay) {
 /* ── side lists (chats, settings sections): the same plane, split off by a hairline ── */
 .shell:not(.shell--home) .chat__list,
 .shell:not(.shell--home) .settings__nav {
-  background: transparent;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
   border-right-color: var(--hairline);
 }

@@ -123,7 +123,8 @@ await step("shortcuts-overlay", async () => {
 
 await step("activity-watching", async () => {
   await open("activity");
-  await page.getByRole("button", { name: "Watchers", exact: true }).click();
+  await page.getByRole("button", { name: "More sections" }).click();
+  await page.getByRole("menuitem", { name: "Watchers" }).click();
   await page.waitForSelector("#act-watching", { timeout: 8000 });
   await page.locator("#act-watching").scrollIntoViewIfNeeded();
   await sleep(300);
@@ -191,7 +192,7 @@ await step("coding", async () => {
 
 await step("offline-composer", async () => {
   await page.goto(`${APP}/?port=1&view=chat`);
-  await page.waitForSelector(".rail", { timeout: 20_000 });
+  await page.waitForSelector(".sections__trigger", { timeout: 20_000 });
   await sleep(4000);
   const ta = page.locator(".composer textarea");
   if (await ta.isDisabled()) throw new Error("composer disabled while offline");

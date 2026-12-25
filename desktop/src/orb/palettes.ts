@@ -34,16 +34,16 @@ export function useOrbColor(): OrbColor {
 /**
  * Mirrors the chosen sphere colour into CSS. --orb/--orb-rgb drive the dial and glows; --accent/--accent-rgb
  * make every page, button and highlight follow the sphere too (a red sphere with a blue app read as two
- * products). Inline on <html>, so it wins over the theme's own accent.
+ * products). Inline on <html>, so it wins over the theme's own accent. `fixed`: a look with a colour of its own.
  */
-export function useOrbCssVars(): void {
+export function useOrbCssVars(fixed?: OrbPalette["accent"]): void {
   const color = useOrbColor();
   useEffect(() => {
-    const [r, g, b] = orbPalette(color).accent.map((v) => Math.round(v * 255));
+    const [r, g, b] = (fixed ?? orbPalette(color).accent).map((v) => Math.round(v * 255));
     const root = document.documentElement.style;
     root.setProperty("--orb", `rgb(${r}, ${g}, ${b})`);
     root.setProperty("--orb-rgb", `${r}, ${g}, ${b}`);
     root.setProperty("--accent", `rgb(${r}, ${g}, ${b})`);
     root.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
-  }, [color]);
+  }, [color, fixed]);
 }

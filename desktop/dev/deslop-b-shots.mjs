@@ -134,9 +134,11 @@ for (const size of SIZES) {
     await sleep(300);
     await shot("activity-mid2");
     await page.evaluate(() => (document.querySelector(".activity__pane:not([hidden])").scrollTop = 0));
+    await page.getByRole("button", { name: "Reminders", exact: true }).click();
     await page.getByRole("button", { name: "New reminder" }).click();
     await sleep(400);
     await shot("activity-form");
+    await page.keyboard.press("Escape");
     await page.evaluate(() => document.querySelectorAll(".activity__pane:not([hidden])").forEach((el) => (el.scrollTop = 99999)));
     await sleep(300);
     await shot("activity-bottom");

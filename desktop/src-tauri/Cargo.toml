@@ -1,6 +1,6 @@
 [package]
 name = "jarvis-desktop"
-version = "1.21.1"
+version = "1.22.0"
 description = "Argus desktop shell: tray, overlay + dashboard windows, audio I/O, core supervisor"
 authors = ["Argus"]
 edition = "2021"

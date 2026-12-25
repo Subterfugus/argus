@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Search, X } from "lucide-react";
-import type { GuideChapter } from "@jarvis/protocol";
-import { cx } from "@/components/ui";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { IconButton, cx } from "@/components/ui";
+import { ReadingNav } from "./settings/Settings";
+import "@/styles/reading.css";
 import { native } from "@/lib/native";
 import { useJarvis } from "@/lib/store";
 import { searchGuide, slug, useGuide } from "@/lib/guide";
@@ -71,7 +72,6 @@ export function GuideView() {
   const [query, setQuery] = useState("");
   const [toHeading, setToHeading] = useState<{ id: string; n: number } | null>(null);
   const body = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (conn === "connected") void useGuide.getState().load();
@@ -80,6 +80,7 @@ export function GuideView() {
   const open = useMemo(
     () => (id: string, heading?: string) => {
       setCurrent(id);
+      setQuery("");
       setToHeading(heading ? { id: slug(heading), n: Date.now() } : null);
       if (!heading) body.current?.scrollTo({ top: 0 });
       try {
@@ -92,7 +93,11 @@ export function GuideView() {
   );
   // The palette or a link elsewhere asked for a chapter.
   useEffect(() => {
-    if (request) open(request.chapter, request.heading);
+    if (request) {
+      open(request.chapter, request.heading);
+      // Future F1 visits should restore the last chapter the reader chose.
+      useGuide.setState({ request: null });
+    }
   }, [request, open]);
 
   const chapters = guide?.chapters ?? [];
@@ -108,20 +113,6 @@ export function GuideView() {
     if (el) el.scrollIntoView({ block: "start" });
   }, [toHeading, chapter?.id]);
 
-  // Ctrl+F or "/" goes to the search box, as on Settings.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-      if ((e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") || (e.key === "/" && !typing && !e.ctrlKey && !e.altKey)) {
-        e.preventDefault();
-        search.current?.focus();
-        search.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   if (!guide || !chapter) {
     return (
       <div className="page">
@@ -135,82 +126,68 @@ export function GuideView() {
     );
   }
 
-  const groups: { name: string; items: GuideChapter[] }[] = [];
-  for (const c of chapters) {
-    const last = groups[groups.length - 1];
-    if (last && last.name === c.group) last.items.push(c);
-    else groups.push({ name: c.group, items: [c] });
-  }
   const prev = chapters[index - 1];
   const next = chapters[index + 1];
 
   return (
-    <div className="settings guide">
-      <nav className="settings__nav" aria-label="Guide chapters">
-        <h1 className="view-title">Guide</h1>
-        <label className="settings__search">
-          <Search size={14} strokeWidth={1.8} />
-          <input
-            ref={search}
-            type="search"
-            placeholder="Search the guide"
-            aria-label="Search the guide"
-            value={query}
-            spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") setQuery("");
-              else if (e.key === "Enter" && hits?.[0]) open(hits[0].chapter.id, hits[0].headings[0]);
-            }}
-          />
-          {query && (
-            <button className="settings__search-clear" aria-label="Clear the search" onClick={() => setQuery("")}>
-              <X size={13} />
-            </button>
-          )}
-        </label>
-        {hits ? (
-          hits.length ? (
-            <ul role="list" className="guide__hits">
-              {hits.map((h) => (
-                <li key={h.chapter.id}>
-                  <button className={cx("settings__nav-item", h.chapter.id === chapter.id && "is-active")} onClick={() => open(h.chapter.id)}>
-                    <span>{h.chapter.title}</span>
+    <div className="settings reading guide">
+      <ReadingNav
+        title="Guide"
+        items={chapters.map(({ id, title, group, summary }) => ({ id, label: title, group, summary }))}
+        current={chapter.id}
+        jump={request?.n}
+        select={open}
+        query={query}
+        setQuery={setQuery}
+        onEnter={() => hits?.[0] && open(hits[0].chapter.id, hits[0].headings[0])}
+      >
+        {hits?.length ? (
+          <ul role="list" className="guide__hits">
+            {hits.map((h) => (
+              <li key={h.chapter.id}>
+                <button
+                  className={cx("settings__nav-item", h.chapter.id === chapter.id && "is-active")}
+                  aria-current={h.chapter.id === chapter.id ? "page" : undefined}
+                  onClick={() => open(h.chapter.id)}
+                >
+                  <span>{h.chapter.title}</span>
+                </button>
+                {h.headings.map((x) => (
+                  <button key={x} className="guide__hit" onClick={() => open(h.chapter.id, x)}>
+                    {x}
                   </button>
-                  {h.headings.map((x) => (
-                    <button key={x} className="guide__hit" onClick={() => open(h.chapter.id, x)}>
-                      {x}
-                    </button>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="guide__none">Nothing in the guide matches “{query.trim()}”. Try other words, or ask Argus.</p>
-          )
-        ) : (
-          groups.map((g) => (
-            <div key={g.name}>
-              <div className="settings__group">{g.name}</div>
-              <ul role="list">
-                {g.items.map((c) => (
-                  <li key={c.id}>
-                    <button className={cx("settings__nav-item", c.id === chapter.id && "is-active")} aria-current={c.id === chapter.id ? "page" : undefined} title={c.summary} onClick={() => open(c.id)}>
-                      <span>{c.title}</span>
-                    </button>
-                  </li>
                 ))}
-              </ul>
-            </div>
-          ))
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="guide__none" role="status">Nothing in the guide matches “{query.trim()}”. Try other words, or ask Argus.</p>
         )}
-      </nav>
-      <div className="settings__body" ref={body} key={chapter.id}>
+      </ReadingNav>
+      <div className="settings__body" ref={body}>
         <article className="guide__chapter">
           <header className="guide__head">
-            <p className="guide__group">{chapter.group}</p>
+            <div className="guide__position">
+              <p aria-live="polite">
+                <span className="sr-only">{chapter.title}, </span>
+                {chapter.group} <span aria-hidden="true">/</span> {index + 1} of {chapters.length}
+              </p>
+              <IconButton
+                label="Previous chapter"
+                title={prev?.title}
+                disabled={!prev}
+                icon={<ArrowLeft size={16} />}
+                onClick={() => prev && open(prev.id)}
+              />
+              <IconButton
+                label="Next chapter"
+                title={next?.title}
+                disabled={!next}
+                icon={<ArrowRight size={16} />}
+                onClick={() => next && open(next.id)}
+              />
+            </div>
             <h2 className="guide__title">{chapter.title}</h2>
-            {chapter.summary && <p className="guide__summary">{chapter.summary}</p>}
           </header>
           <div className="md guide__text selectable">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={urlTransform} skipHtml>

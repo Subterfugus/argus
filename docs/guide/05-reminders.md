@@ -41,7 +41,7 @@ A reminder goes off on the PC as a notice with **In 10 min** and **Got it**, is 
 
 If you say “today” for a time that has already gone, Argus asks whether you meant tomorrow rather than guessing.
 
-Open **Activity → Reminders** to snooze, skip or edit what’s coming up. **New reminder** opens the form from any Activity tab. A paused repeating reminder changed to **Once** goes off at its time, once. Every reminder, timer and alarm also sits on the **Calendar**, including past ones, so “did you remind me about that?” has an answer. Open one there to cancel it.
+Open **Activity → Reminders** and choose **New reminder** to add one. Select a reminder to edit it. You can snooze it for ten minutes, skip the next repeat or resume a paused reminder right in the list. Open **…** for other actions. A paused repeating reminder changed to **Once** goes off at its time, once. Every reminder, timer and alarm also sits on the **Calendar**, including past ones, so “did you remind me about that?” has an answer. Open one there to cancel it.
 
 Changing just the hour keeps a repeating reminder on the same dates. If you change a paused timer to twenty minutes, it counts down from twenty minutes when you resume it.
 
@@ -70,7 +70,7 @@ If a follow-up Argus promised is waiting behind a reply when the PC restarts, it
 
 ## Automations
 
-An automation runs when something happens. Ask in chat or by voice, or open **Activity → Automations → New** on your main PC. Try one of these.
+An automation runs when something happens. Ask in chat or by voice, or open **Activity → More → Automations → New** on your main PC. Try one of these.
 
 - “Tell me once when the next ZIP file finishes downloading.”
 - “When I open Spotify, turn on the living room lights.”
@@ -83,7 +83,7 @@ Pick **When**, add up to five actions in order, and optionally choose days and h
 
 **Test run** previews what a match right now would do. It checks the rule and the time window without running any steps. In chat, check the approval card before accepting. Once you save a rule, Argus runs the chosen steps automatically.
 
-Use **Activity → Automations** to edit, pause, resume or delete a rule. **History** shows the last 12 runs, including skips and failures. A failed step stops the remaining steps. Earlier changes stay in effect.
+Use **Activity → More → Automations** to edit, pause, resume or delete a rule. **History** shows the last 12 runs, including skips and failures. A failed step stops the remaining steps. Earlier changes stay in effect.
 
 ### What can start an automation
 

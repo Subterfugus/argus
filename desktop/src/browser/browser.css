@@ -53,7 +53,7 @@
 /* Tabs. The tab shown is the toolbar's colour with rounded top corners, so it reads as one piece with the address row
    under it. */
 .bw__tabs {
-  height: 40px;
+  height: 35px;
   display: flex;
   align-items: flex-end;
   padding-left: 8px;
@@ -67,11 +67,13 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .bw__tabitem {
   position: relative;
   display: flex;
-  height: 34px;
+  height: 30px;
   min-width: 56px;
   max-width: 240px;
   flex: 1 1 240px;
@@ -210,14 +212,14 @@
 .bw__omni {
   flex: 1;
   min-width: 0;
-  height: 34px;
+  height: 32px;
   margin: 0 4px 0 6px;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 14px;
   border: 2px solid transparent;
-  border-radius: 17px;
+  border-radius: 9px;
   background: var(--bw-field);
   color: var(--bw-quiet);
 }
@@ -331,8 +333,8 @@
   color: var(--bw-text);
 }
 .bw__askbtn.is-on {
-  background: var(--bw-button);
-  color: var(--bw-text);
+  background: var(--bw-hover);
+  color: var(--live);
 }
 
 /* Under the bar: the page (a native webview Rust lays over .bw__main) and the Ask panel at the right. */
@@ -381,8 +383,14 @@
   color: #777;
 }
 
-/* ───────────── The Ask panel (Ask.tsx): a side panel in the toolbar's grey, like a browser's own ───────────── */
+/* Ask shares the dashboard canvas and message styles. The tabs keep the browser palette. */
 .ask {
+  --bw-toolbar: var(--scene-void);
+  --bw-field: var(--surface-2);
+  --bw-text: var(--text);
+  --bw-dim: var(--text-dim);
+  --bw-quiet: var(--text-quiet);
+  --live: var(--accent);
   flex: 1;
   min-width: 0;
   display: flex;
@@ -393,7 +401,8 @@
 }
 .ask__head {
   flex: none;
-  height: 44px;
+  height: 54px;
+  border-bottom: 1px solid var(--hairline);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -401,9 +410,20 @@
 }
 .ask__title {
   flex: 1;
-  font-size: 14px;
-  font-weight: 600;
+  font: 500 20px var(--font-serif);
+  padding-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.ask .ask__open-chat {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 16px;
+}
+.ask__open-chat:hover { text-decoration: underline; }
 .ask__thread {
   flex: 1;
   min-height: 0;
@@ -508,8 +528,8 @@
   align-items: flex-end;
   gap: 6px;
   padding: 6px 6px 6px 14px;
-  border: 2px solid transparent;
-  border-radius: 20px;
+  border: 1px solid var(--line-control);
+  border-radius: 14px;
   background: var(--bw-field);
 }
 .ask__box:focus-within {

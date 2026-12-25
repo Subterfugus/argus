@@ -385,6 +385,20 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.thread .msg__bubble {
+  padding: 11px 16px;
+  font-size: 14.5px;
+  background: color-mix(in srgb, var(--elevated) 95%, var(--accent));
+  border-color: var(--hairline-strong);
+}
+.thread .tool-chip:not(.is-open) {
+  border-radius: 16px;
+}
+.thread .tool-chip--done {
+  background: var(--surface);
+  border-color: var(--hairline-strong);
+  color: color-mix(in srgb, var(--text) 45%, var(--text-dim));
+}
 .msg__meta {
   display: flex;
   align-items: center;

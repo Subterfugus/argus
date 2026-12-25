@@ -92,7 +92,13 @@ export function searchGuide(g: Guide, query: string): GuideHit[] {
     if (inHead < q.length && !sections.some((s) => q.every((w) => s.text.includes(w) || head.includes(w)))) continue;
     const matched = sections.filter((s) => s.heading && q.every((w) => s.text.includes(w)));
     const inHeading = matched.filter((s) => q.some((w) => s.heading.toLowerCase().includes(w)));
-    hits.push({ chapter, headings: (inHeading.length ? inHeading : matched).slice(0, 3).map((s) => s.heading), score: inHead * 4 + inHeading.length * 2 + matched.length });
+    // A chapter or heading with all the words outranks many passing references in a long chapter.
+    const containsAll = (s: string) => q.every((w) => s.toLowerCase().includes(w));
+    const complete = inHeading.filter((s) => containsAll(s.heading));
+    const headings = complete.length ? complete : inHeading.length ? inHeading : matched;
+    const score = (containsAll(chapter.title) ? 12 : complete.length ? 8 : 0)
+      + inHead * 4 + Math.min(inHeading.length, 2) * 2 + Math.min(matched.length, 3);
+    hits.push({ chapter, headings: headings.slice(0, 3).map((s) => s.heading), score });
   }
   return hits.sort((a, b) => b.score - a.score);
 }

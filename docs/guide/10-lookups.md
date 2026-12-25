@@ -57,7 +57,7 @@ A watcher checks something for you and speaks up when it changes.
 - **A package.** “Track this.” (with the tracking number). Shipping emails and phone notifications start this by themselves.
 - **A flight.** “Watch flight BA 117 today.”
 
-“What are you watching?” lists them. They're also on **Activity → Watchers**, where each can be paused or removed.
+“What are you watching?” lists them. They're also on **Activity → More → Watchers**, where each can be paused or removed.
 
 ## What did I miss
 

@@ -14,7 +14,7 @@ Argus remembers facts about you across chats, so you don't repeat yourself.
 - **Correct it:** “Actually I moved to the 8:10 train.” The old fact is replaced, not kept alongside.
 - **Remove it:** “Forget that.”
 
-The **Memory** page shows everything it holds. You can search, edit and delete there. A fact that replaced an older one shows what it used to say.
+The **Memory** page groups what Argus knows by type. Choose **Remember** to add something. Search across all memories or use **All types** to narrow the list. Select a memory to edit it, or use the bin beside it to forget it. A fact that replaced an older one shows what it used to say.
 
 Memory stays on your PC. Nothing from it is sent out to shape your news or searches.
 

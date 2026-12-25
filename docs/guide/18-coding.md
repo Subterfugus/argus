@@ -8,7 +8,9 @@ If you use coding agents on this PC (T3 Code, Claude Code, Codex), Argus can kee
 
 ## The Coding page
 
-**Coding** lists your T3 Code projects and their threads: which are working, which are waiting, which have finished.
+**Coding** puts threads waiting for a reply under **Needs you**, across all your T3 Code projects. Use **All projects** to focus on one. Select a thread to see its latest message or choose **Summarise**. Choose **Reply** to send a message to that agent.
+
+Use **Agent wall** for a full-screen view. Open **…** to refresh the list or launch T3 Code.
 
 - “What are my agents doing?”
 - “Is anything waiting for me?”

@@ -10,12 +10,12 @@ It has its own sign-ins, kept apart from Brave, Chrome or Edge. Those are left a
 
 ## Opening it
 
-- **Browser** on the left-hand rail, under Conversations.
+- **Sections → Browser** at the top left. If you pinned the navigation rail, Browser is just below Conversations.
 - Ctrl+K, then “Open the browser”.
 - The tray icon's menu: **Open the browser** (it opens the main window on that page).
 - [Settings → Browser](settings:browser) has **Open**.
 
-Argus doesn't need the page open to work. When you ask for something on the web, it works in its tabs out of sight: nothing pops up, and the page you're on stays where it is. While it works, a small blue dot sits beside **Browser** on the rail. Open the page whenever you like to watch. Closing or minimising the main window doesn't stop a job or close the tabs; they're there when you come back.
+Argus doesn't need the page open to work. When you ask for something on the web, it works in its tabs out of sight: nothing pops up, and the page you're on stays where it is. While it works, a small dot appears on **Sections** or on the pinned **Browser** icon. Open the page whenever you like to watch. Closing or minimising the main window doesn't stop a job or close the tabs; they're there when you come back.
 
 ## Using it yourself
 
@@ -36,6 +36,8 @@ Argus doesn't need the page open to work. When you ask for something on the web,
 - “What's the catch?”
 - “Book it for Friday at 7, two people, name Sam.”
 - “Fill this in with my details.”
+
+Choose **Open in Conversations** in the panel to read the chat in the main window. Return to Browser to ask about the tab in front of you.
 
 The page's title and address are the website's own words, so Argus treats them as outside text and asks before anything risky. Quick commands such as “lights off” work in the panel too, and a message still waiting when Argus restarts is sent once it's back.
 

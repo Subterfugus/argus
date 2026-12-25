@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import type { MemoryItem, PersonDate, ProjectView } from "@jarvis/protocol";
-import { Button, Empty, IconButton, Segmented, Select, Skeleton, cx } from "@/components/ui";
+import { Button, Empty, IconButton, Select, Skeleton, cx } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
 import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 
@@ -14,11 +14,11 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "note", label: "Note" },
 ];
 const FILTERS: { value: Kind | "all"; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "fact", label: "Facts" },
-  { value: "preference", label: "Preferences" },
-  { value: "person", label: "People" },
+  { value: "all", label: "All types" },
   { value: "project", label: "Projects" },
+  { value: "person", label: "People" },
+  { value: "preference", label: "Preferences" },
+  { value: "fact", label: "Facts" },
   { value: "note", label: "Notes" },
 ];
 
@@ -31,24 +31,26 @@ export function MemoryView() {
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [draft, setDraft] = useState("");
   const [kind, setKind] = useState<Kind>("fact");
+  const [showAdd, setShowAdd] = useState(false);
   const [adding, setAdding] = useState(false);
-  const addRef = useRef<HTMLInputElement>(null);
 
   // Server-side search (semantic when core supports it), debounced.
   useEffect(() => {
     if (conn !== "connected") return;
+    let active = true;
     const t = setTimeout(
       () => {
         rpc("memory.list", query.trim() ? { query: query.trim() } : {})
           .then((r) => {
+            if (!active) return;
             setItems(r);
             setError(null);
           })
-          .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+          .catch((e) => { if (active) setError(e instanceof Error ? e.message : String(e)); });
       },
       query ? 220 : 0,
     );
-    return () => clearTimeout(t);
+    return () => { active = false; clearTimeout(t); };
   }, [query, conn]);
 
   // Projects (grouped by core from project memories), refetched whenever the memories change.
@@ -57,7 +59,7 @@ export function MemoryView() {
     if (conn === "connected") void rpc("memory.projects", {}).then(setProjects, () => setProjects([]));
   }, [conn, items]);
   const named = useMemo(() => (projects ?? []).filter((p) => p.name !== "Other projects"), [projects]);
-  const showProjects = !query && (filter === "all" || filter === "project") && named.length > 0;
+  const showProjects = !query.trim() && (filter === "all" || filter === "project") && named.length > 0;
   // A project's own notes are listed under it (open the project), not a second time below.
   const grouped = useMemo(() => new Set(showProjects ? named.flatMap((p) => p.memoryIds) : []), [named, showProjects]);
   const shown = useMemo(
@@ -65,17 +67,28 @@ export function MemoryView() {
     [items, filter, grouped],
   );
 
+  // Keep search results in the core's relevance order. Group only while browsing.
+  const groups = query.trim()
+    ? [{ label: "Search results", entries: shown }]
+    : FILTERS.slice(1).map(({ value, label }) => ({
+        label: value === "project" && showProjects ? "Other project notes" : label,
+        entries: shown.filter((m) => m.kind === value),
+      }));
+
   const add = async () => {
+    if (adding || conn !== "connected") return;
     const text = draft.trim();
     if (!text) return;
     setAdding(true);
     const item = await rpcSafe("memory.add", { text, kind }, "Couldn't save that memory");
     setAdding(false);
     if (item) {
-      setItems((list) => [item, ...(list ?? [])]);
+      setItems((list) => [item, ...(list ?? []).filter((m) => m.id !== item.id)]);
+      setQuery("");
+      setFilter("all");
       setDraft("");
       toast({ title: "Remembered", level: "success" }, 2200);
-      addRef.current?.focus();
+      setShowAdd(false);
     }
   };
 
@@ -114,43 +127,50 @@ export function MemoryView() {
   };
 
   return (
-    <div className="page page--wide">
+    <div className="page memory">
       <header className="page__head">
-        <div>
-          <h1 className="view-title">Memory</h1>
-          <p className="page__sub">
-            What {name} knows about you. It uses these to personalise answers, and learns new ones from your conversations.
-          </p>
-        </div>
+        <h1 className="view-title">Memory</h1>
+        <Button variant={showAdd ? "secondary" : "primary"} icon={showAdd ? undefined : <Plus size={15} />}
+          aria-expanded={showAdd} disabled={adding || (!showAdd && conn !== "connected")} onClick={() => setShowAdd(!showAdd)}>
+          {showAdd ? "Cancel" : "Remember"}
+        </Button>
       </header>
 
-      <form
-        className="mem-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
-        }}
-      >
-        <input
-          ref={addRef}
-          className="mem-add__input"
-          placeholder="Add something to remember, e.g. “I take my coffee black”"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          aria-label="New memory"
-          disabled={conn !== "connected"}
-        />
-        <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label="Kind" className="mem-add__kind">
-          {KINDS.map((k) => (
-            <option key={k.value} value={k.value}>
-              {k.label}
-            </option>
-          ))}
-        </Select>
-        <Button type="submit" variant="primary" icon={<Plus size={15} />} disabled={!draft.trim()} loading={adding}>
-          Remember
-        </Button>
-      </form>
+      {showAdd && (
+        <form
+          className="mem-add"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !adding) {
+              e.preventDefault();
+              setShowAdd(false);
+            }
+          }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+        >
+          <input
+            autoFocus
+            className="mem-add__input"
+            placeholder="Add something to remember, e.g. “I take my coffee black”"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            aria-label="New memory"
+            disabled={conn !== "connected"}
+          />
+          <Select value={kind} onChange={(e) => setKind(e.target.value as Kind)} aria-label="Kind" className="mem-add__kind">
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
+              </option>
+            ))}
+          </Select>
+          <Button type="submit" variant="primary" disabled={!draft.trim() || conn !== "connected"} loading={adding}>
+            Save
+          </Button>
+        </form>
+      )}
 
       <div className="mem-tools">
         <div className="search-field">
@@ -162,10 +182,11 @@ export function MemoryView() {
             </button>
           )}
         </div>
-        <Segmented size="sm" label="Filter by kind" value={filter} options={FILTERS} onChange={setFilter} />
+        <Select aria-label="Filter by kind" value={filter} onChange={(e) => setFilter(e.target.value as Kind | "all")}>
+          {FILTERS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </Select>
       </div>
 
-      {!query && (filter === "all" || filter === "person") && <PeopleDates disabled={conn !== "connected"} />}
       {showProjects && (
         <Projects
           projects={named}
@@ -176,9 +197,7 @@ export function MemoryView() {
           onAdded={(m) => setItems((list) => [m, ...(list ?? []).filter((x) => x.id !== m.id)])}
         />
       )}
-      {showProjects && shown.length > 0 && (
-        <h2 className="mem-dates__head mem-rest__head">{filter === "project" ? "Other project notes" : "Everything else"}</h2>
-      )}
+      {!query.trim() && (filter === "all" || filter === "person") && <PeopleDates disabled={conn !== "connected"} />}
 
       {error ? (
         <Empty title="Memories didn't load" body={error} />
@@ -200,11 +219,17 @@ export function MemoryView() {
           }
         />
       ) : (
-        <ul className="mem-list" role="list">
-          {shown.map((m) => (
-            <MemoryRow key={m.id} m={m} onDelete={() => void remove(m)} onSave={(patch) => save(m, patch)} disabled={conn !== "connected"} />
-          ))}
-        </ul>
+        groups.map(({ label, entries }) => entries.length > 0 && (
+          <section className="mem-dates" key={label} aria-label={label}>
+            <h2 className="mem-dates__head">{label} <span className="section-count">{entries.length}</span></h2>
+            <ul className="mem-list" role="list">
+              {entries.map((m) => (
+                <MemoryRow key={m.id} m={m} onDelete={() => void remove(m)} onSave={(patch) => save(m, patch)}
+                  showKind={!!query.trim()} disabled={conn !== "connected"} />
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </div>
   );
@@ -212,11 +237,13 @@ export function MemoryView() {
 
 function MemoryRow({
   m,
+  showKind,
   onDelete,
   onSave,
   disabled,
 }: {
   m: MemoryItem;
+  showKind?: boolean;
   onDelete: () => void;
   onSave: (patch: { text?: string; kind?: Kind }) => Promise<boolean>;
   disabled: boolean;
@@ -332,7 +359,7 @@ function MemoryRow({
           if (!window.getSelection()?.toString()) start();
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === "F2") {
+          if (e.key === "Enter" || e.key === " " || e.key === "F2") {
             e.preventDefault();
             start();
           }
@@ -341,7 +368,7 @@ function MemoryRow({
         {m.text}
       </div>
       <div className="mem-row__meta">
-        <span className={cx("kind-tag", `kind-tag--${m.kind}`)}>{KINDS.find((k) => k.value === m.kind)?.label}</span>
+        {showKind && <span className={cx("kind-tag", `kind-tag--${m.kind}`)}>{KINDS.find((k) => k.value === m.kind)?.label}</span>}
         <span title={m.origin ? `Saved ${m.origin}` : undefined}>
           {m.source === "explicit" ? "You asked" : "Learned"}
           {m.origin && /^after /.test(m.origin) ? `, ${m.origin}` : ""}
@@ -434,7 +461,7 @@ function Projects({
   return (
     <section className="mem-dates" aria-labelledby="mem-projects-h">
       <h2 id="mem-projects-h" className="mem-dates__head">
-        Projects
+        Projects <span className="section-count">{projects.length}</span>
       </h2>
       <ul className="mem-list" role="list">
         {projects.map((p) => {
@@ -514,7 +541,7 @@ function PeopleDates({ disabled }: { disabled: boolean }) {
   return (
     <section className="mem-dates" aria-labelledby="mem-dates-h">
       <h2 id="mem-dates-h" className="mem-dates__head">
-        Dates
+        Dates <span className="section-count">{dates.length}</span>
       </h2>
       <ul className="mem-list" role="list">
         {dates.map((d) =>

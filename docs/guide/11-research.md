@@ -18,7 +18,7 @@ Argus confirms it has started and you can go on talking about other things. Jobs
 
 When it's done you get a notice and a chat in **Conversations** with the answer and its sources. A report or a comparison is also saved as a document in Documents → Argus → Research (Documents → Jarvis on a PC that had Argus before it was renamed), and a comparison comes with a table.
 
-**Activity** shows jobs under Errands while they run. “Cancel that research” stops one.
+Open **Activity → More → Errands** to see jobs while they run. “Cancel that research” stops one.
 
 A job has a time limit: about twenty minutes for a quick errand and forty for a full report. If it runs out, you get what it found so far.
 

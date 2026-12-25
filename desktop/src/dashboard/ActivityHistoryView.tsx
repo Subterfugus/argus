@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowUpRight, Bell, CalendarDays, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleSlash, Code2,
-  Lightbulb, ListChecks, ListFilter, Mail, Mic, MicOff, Repeat2, Smartphone, Undo2, Wallet,
+  ArrowRight, ArrowUpRight, Bell, CalendarDays, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleSlash, Code2,
+  Lightbulb, ListChecks, Mail, Mic, MicOff, Repeat2, Smartphone, Undo2, Wallet,
 } from "lucide-react";
 import type { ActivityItem, T3Thread } from "@jarvis/protocol";
 import { Button, Empty, Skeleton, cx } from "@/components/ui";
@@ -9,7 +9,7 @@ import { isCallCable } from "@/lib/microphone";
 import { onCoreEvent, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { ThreadActions } from "./Coding";
 import { useNav } from "./Dashboard";
-import { activitySource, groupHistory, historyFilters, matchesHistory, mergeHistory, micNotice, type HistoryFilter, type HistoryGroup } from "./activityHistory";
+import { activitySource, groupHistory, matchesHistory, mergeHistory, micNotice, type HistoryFilter, type HistoryGroup } from "./activityHistory";
 
 const PAGE = 60;
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -37,7 +37,7 @@ function useWaitingAgents(enabled: boolean) {
   return enabled ? threads : [];
 }
 
-export function ActivityHistory({ active, query, clear, waiting }: { active: boolean; query: string; clear: () => void; waiting: boolean }) {
+export function ActivityHistory({ active, query, filter, clear, waiting }: { active: boolean; query: string; filter: HistoryFilter; clear: () => void; waiting: boolean }) {
   const conn = useJarvis((s) => s.conn);
   const devices = useJarvis((s) => s.devices);
   const local = useJarvis((s) => s.satellite?.mode !== "satellite");
@@ -47,7 +47,6 @@ export function ActivityHistory({ active, query, clear, waiting }: { active: boo
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [error, setError] = useState<string>();
   const [reload, setReload] = useState(0);
-  const [filter, setFilter] = useState<HistoryFilter>("All sources");
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const generation = useRef(0);
@@ -115,31 +114,24 @@ export function ActivityHistory({ active, query, clear, waiting }: { active: boo
   const attention = mic || threads.length > 0;
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
-  const picker = <label className="history-filter"><ListFilter size={15} />{filter}<ChevronDown size={13} />
-    <select aria-label="Filter history" value={filter} onChange={e => setFilter(e.target.value as HistoryFilter)}>
-      {historyFilters.map(f => <option key={f}>{f}</option>)}
-    </select>
-  </label>;
-
   return (
     <section aria-label="Activity history">
       {attention && <>
-        <header className="history-heading"><h2>Needs attention</h2>{picker}</header>
+        <header className="history-heading is-attention"><h2>Needs attention</h2></header>
         {mic && <MicrophoneRow alerts={alerts} cable={isCallCable(input.inputDevice)} />}
         {threads.map(t => <RequestRow key={t.id + ":" + t.updatedAt} thread={t} />)}
       </>}
       {error ? <Empty title="Activity didn't load" body={error} action={<Button onClick={() => setReload(n => n + 1)}>Try again</Button>} />
         : items === null ? (waiting ? <Empty title="Waiting for a connection" /> : <Skeleton lines={6} />)
         : !groups.size && !attention ? <>
-          <header className="history-heading"><h2>History</h2>{picker}</header>
           {search || filter !== "All sources"
-            ? <Empty title="No matching activity" action={<Button onClick={() => { clear(); setFilter("All sources"); }}>Clear filters</Button>} />
+            ? <Empty title="No matching activity" action={<Button onClick={clear}>Clear filters</Button>} />
             : <p className="dim">Recent actions and notifications will appear here.</p>}
-        </> : [...groups].map(([day, rows], index) => {
+        </> : [...groups].map(([day, rows]) => {
           const recent = day === today ? "Today" : day === yesterday.getTime() ? "Yesterday" : "";
           return <section key={day}>
-            <header className="history-heading"><h2>{recent || date(day)}{recent && <span>{date(day)}</span>}</h2>
-              {!attention && index === 0 && picker}
+            <header className="history-heading">
+              <h2>{recent || date(day)}{recent && <span>{date(day)}</span>}</h2>
             </header>
             {rows.map(group => <ActionRow key={group.item.id} group={group} device={device(group.item)} />)}
           </section>;
@@ -149,8 +141,8 @@ export function ActivityHistory({ active, query, clear, waiting }: { active: boo
   );
 }
 
-function HistoryRow({ at, icon, title, subtitle, actions, count, children, expanded, onToggle, tone }: {
-  at?: number; icon: ReactNode; title: string; subtitle?: string; actions?: ReactNode; count?: string;
+function HistoryRow({ at, icon, title, subtitle, actions, source, count, children, expanded, onToggle, tone }: {
+  at?: number; icon: ReactNode; title: string; subtitle?: string; actions?: ReactNode; source?: string; count?: string;
   children?: ReactNode; expanded?: boolean; onToggle?: () => void; tone?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -158,12 +150,14 @@ function HistoryRow({ at, icon, title, subtitle, actions, count, children, expan
   return <div className={cx("history-row", tone, subtitle && "is-priority", shown && "is-open")}>
     <div className="history-event">
       <button className="history-core" onClick={onToggle ?? (() => setOpen(!open))} aria-expanded={shown}>
-        <time title={at ? new Date(at).toLocaleString() : undefined}>{at ? time(at) : "Now"}</time>
+        {!subtitle && at != null && <time title={new Date(at).toLocaleString()}>{time(at)}</time>}
         <span className="history-kind">{icon}</span>
         <span className="history-text">
-          <span className="history-title"><span>{title}</span>{count && <small>{count}</small>}{shown ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
-          {subtitle && <span className="history-desc">{subtitle}</span>}
+          <span className="history-title"><span>{title}</span>{count && <small>{count}</small>}</span>
+          {subtitle && <span className="history-desc" title={at ? new Date(at).toLocaleString() : undefined}>{subtitle}</span>}
         </span>
+        {source && <span className="history-source" title={source}>{source}</span>}
+        {!subtitle && (shown ? <ChevronDown size={15} /> : <ChevronRight size={15} />)}
       </button>
       {actions}
     </div>
@@ -206,10 +200,10 @@ function RequestRow({ thread }: { thread: T3Thread }) {
       if (request === generation.current) setError(true);
     }
   };
-  return <HistoryRow at={thread.updatedAt} icon={<Code2 size={17} />} title={thread.title}
+  return <HistoryRow at={thread.updatedAt} icon={<Code2 size={17} />} title={thread.title} tone="is-warning"
     subtitle={thread.projectName + (sent ? " · Reply sent" : " · Coding agent waiting for you")}
     expanded={open} onToggle={() => void toggle()}
-    actions={<Button size="sm" variant="secondary" onClick={() => void toggle()}>{open ? "Close request" : "View request"}</Button>}>
+    actions={<Button size="sm" variant="secondary" trailing={!open && <ArrowRight size={14} />} onClick={() => void toggle()}>{open ? "Close request" : "View request"}</Button>}>
     {sent ? "Reply sent." : error ? "Couldn’t refresh this thread. Check it in Coding." : live === null
       ? "This thread is no longer waiting." : live === undefined ? "Checking the thread…" :
       <><p>{live.lastMessage || "Open T3 Code for the full request."}</p><ThreadActions t={live} onSent={() => setSent(true)} /></>}
@@ -234,7 +228,7 @@ function ActionRow({ group: { item: a, entries }, device }: { group: HistoryGrou
   const status = { error: "Failed", denied: "Denied", undone: "Undone", done: undefined }[a.status];
   return <HistoryRow at={a.at} icon={<Icon size={17} />} title={micNotice(a) ? "No microphone available" : a.label}
     tone={"is-" + a.status} count={status ?? (entries.length > 1 ? entries.length + " notices" : undefined)}
-    actions={<span className="history-source" title={device ?? source}>{device ?? source}</span>}>
+    source={device ?? source}>
     {entries.length > 1 ? <Details entries={entries} /> :
       <p>{micNotice(a) && a.label + " "}{a.detail || status || "Done"}</p>}
     <div className="history-actions">

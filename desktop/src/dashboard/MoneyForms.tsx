@@ -262,7 +262,11 @@ async function fileText(f: File): Promise<string> {
   }
 }
 
-export function ImportButton({ onDone, primary }: { onDone: () => void; primary: boolean }) {
+export function ImportButton({ onDone, primary, trigger }: {
+  onDone: () => void;
+  primary?: boolean;
+  trigger?: (pick: () => void, busy: boolean) => React.ReactNode;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<{ name: string; text: string; columns: string[] } | null>(null);
   const [map, setMap] = useState<ColumnMap>({ date: "", description: "", amount: "" });
@@ -303,9 +307,11 @@ export function ImportButton({ onDone, primary }: { onDone: () => void; primary:
 
   return (
     <>
-      <Button variant={primary ? "primary" : "secondary"} icon={<FileUp size={15} />} loading={busy} title="Import a CSV, OFX or QFX statement" onClick={() => input.current?.click()}>
-        Import statement
-      </Button>
+      {trigger ? trigger(() => { if (!busy) input.current?.click(); }, busy) : (
+        <Button variant={primary ? "primary" : "secondary"} icon={<FileUp size={15} />} loading={busy} title="Import a CSV, OFX or QFX statement" onClick={() => input.current?.click()}>
+          Import statement
+        </Button>
+      )}
       <input
         ref={input}
         type="file"

@@ -12,7 +12,9 @@ One PC is the main one: it holds Argus's brain, memory and accounts. A laptop or
 2. On the main PC, open **Devices** and choose **Pair a device**.
 3. On the second PC, choose to connect to a main PC and enter the code.
 
-The first time a PC is paired, the main PC says once what that means: whoever has the other PC unlocked can change all of Argus's settings, because Settings → Autonomy → Let my other PCs change settings is on to begin with. Switch it off there, or revoke a lost PC under **Devices**.
+The first time a PC is paired, the main PC says once what that means: whoever has the other PC unlocked can change all of Argus's settings, because Settings → Autonomy → Let my other PCs change settings is on to begin with. Switch it off there, or open **Devices**, select the lost PC and choose **Revoke**.
+
+On your main PC, **Devices → Manage device permissions** opens those settings. Expand **System resources** to see processor, memory and graphics usage and the local model controls.
 
 The role of each PC is shown in [Settings → System](settings:system).
 

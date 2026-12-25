@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
-import { ArrowUp, Square, SquarePen, X } from "lucide-react";
+import { ArrowUpRight, ArrowUp, Square, SquarePen, X } from "lucide-react";
 import "@fontsource-variable/geist";
 import "../styles/chat.css";
 import { Markdown, ToolChips } from "@/components/chat";
+import { GO_EVENT } from "@/lib/appBrowser";
 import { isTauri, native } from "@/lib/native";
 import { answerAsk, newAsk, sendAsk, setAskOpen, stopAsk, useAsk } from "./askStore";
 
@@ -106,7 +107,7 @@ export default function Ask({ name, page, focusKey }: { name: string; page: { id
       >
         {empty ? (
           <div className="ask__empty">
-            <p>Ask about the page you're on, or give {name} a job on it. {name} sees the tab in front and works in it while you watch; Take over stops it.</p>
+            <p>{where ? `Ask about this tab or give ${name} a task. Choose Take over to stop it.` : "Open a page to ask about it."}</p>
             <ul>
               {suggestions.map((s) => (
                 <li key={s}>
@@ -131,6 +132,14 @@ export default function Ask({ name, page, focusKey }: { name: string; page: { id
               </div>
             ) : null,
           )
+        )}
+        {a.conversationId && !empty && (
+          <button
+            className="ask__open-chat"
+            onClick={() => window.dispatchEvent(new CustomEvent(GO_EVENT, { detail: { chat: a.conversationId } }))}
+          >
+            Open in Conversations <ArrowUpRight size={14} />
+          </button>
         )}
         {/* Waiting behind the reply in progress: the main chat's dashed bubble, and the page it's about. */}
         {a.queued.map((q) => (

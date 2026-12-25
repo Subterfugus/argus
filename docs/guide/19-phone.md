@@ -6,7 +6,7 @@ summary: The phone app: Argus away from the PC, plus what only a phone can do.
 
 The phone app is a window onto the Argus on your main PC. You talk and type to the same assistant, with the same memory and the same chats. It also gives Argus things only a phone has: where you are, your texts and notifications, your contacts, and alarms in your pocket.
 
-Pairing is in [First-time setup](guide:setup). The first time a phone is paired, the PC says once what that means: with Settings → Autonomy → Treat my phone like this PC on (it is to begin with), whoever has your unlocked phone can ask Argus for anything you can ask at the PC. Switch it off there, or revoke a lost phone under **Devices**.
+Pairing is in [First-time setup](guide:setup). The first time a phone is paired, the PC says once what that means: with Settings → Autonomy → Treat my phone like this PC on (it is to begin with), whoever has your unlocked phone can ask Argus for anything you can ask at the PC. Switch it off there, or open **Devices**, select the lost phone and choose **Revoke**.
 
 ## Reaching the PC
 

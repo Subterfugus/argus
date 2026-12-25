@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, BadgeCheck, Check, CheckCheck, ChevronRight, ClipboardCopy, Clock, Cpu, MessageSquare, Mic, Paperclip, Pencil, Pin, PinOff, Plus, RotateCcw, Search, Sparkles, Square, Trash2 } from "lucide-react";
+import { ArrowUp, BadgeCheck, Check, CheckCheck, ChevronRight, ClipboardCopy, Clock, Cpu, MessageSquare, PanelLeft, Paperclip, Pencil, Pin, PinOff, Plus, RotateCcw, Search, Sparkles, Square, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { ChatMessage, ConversationSearchHit, ConversationSummary } from "@jarvis/protocol";
 import { ConfirmCard, announceRetry, DropVeil, MessageView, PendingFiles, QueuedList, type MessageActions } from "@/components/chat";
@@ -33,6 +33,23 @@ export function ChatView() {
     }
   });
   const [filter, setFilter] = useState("");
+  const [listOpen, setListOpen] = useState(() => {
+    try {
+      return localStorage.getItem("jarvis.chat.listHidden") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const searchRef = useRef<HTMLInputElement>(null);
+  const toggleList = () => {
+    setListOpen(!listOpen);
+    if (!listOpen) requestAnimationFrame(() => searchRef.current?.focus());
+    try {
+      localStorage.setItem("jarvis.chat.listHidden", listOpen ? "1" : "0");
+    } catch {
+      /* Keep the choice for this visit even when storage is unavailable. */
+    }
+  };
   /** A message to scroll to and flash once its chat is open (from a search result). */
   const [focus, setFocus] = useState<{ messageId: string; n: number } | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -47,6 +64,10 @@ export function ChatView() {
     setFocus(null);
     setSelected(id);
   }, []);
+  const newChat = useCallback(() => {
+    select(null);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }, [select]);
   const openHit = useCallback((h: ConversationSearchHit) => {
     setSelected(h.conversation.id);
     setFocus(h.messageId ? { messageId: h.messageId, n: Date.now() } : null);
@@ -84,13 +105,12 @@ export function ChatView() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
-        select(null);
-        requestAnimationFrame(() => composerRef.current?.focus());
+        newChat();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [newChat]);
 
   const [pinned, open, settled] = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -108,26 +128,19 @@ export function ChatView() {
   }, [search.hits, pinned, open, settled]);
 
   return (
-    <div className="chat">
-      <aside className="chat__list" aria-label="Conversations">
+    <div className={cx("chat", !listOpen && "chat--focused")}>
+      {/* Keep search results and the list's scroll position when focusing on a thread. */}
+      <aside id="chat-list" className="chat__list" aria-label="Conversations" hidden={!listOpen}>
         <div className="chat__list-head">
           <h1 className="view-title chat__title">Chats</h1>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={<Plus size={15} />}
-            onClick={() => {
-              select(null);
-              requestAnimationFrame(() => composerRef.current?.focus());
-            }}
-            title="New chat (Ctrl+N)"
-          >
+          <Button size="sm" variant="ghost" icon={<Plus size={15} />} onClick={newChat} title="New chat (Ctrl+N)">
             New
           </Button>
         </div>
         <div className="chat__search">
           <Search size={14} className="chat__search-icon" />
           <input
+            ref={searchRef}
             placeholder="Search chats"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -162,6 +175,9 @@ export function ChatView() {
         key={selected ?? "new"}
         id={selected}
         focus={focus}
+        listOpen={listOpen}
+        onToggleList={toggleList}
+        onNewChat={newChat}
         onCreated={(id) => {
           fresh.current.add(id);
           // A delayed acknowledgement mustn't take the user away from another chat.
@@ -250,7 +266,7 @@ function ConversationList({
       <ul className="chat__items" role="list" ref={listRef} onKeyDown={onKey} onScroll={hover.hide}>
         {pinned.length > 0 && (
           <li>
-            <div className="chat__bucket">Pinned</div>
+            <div className="chat__bucket"><Pin size={13} aria-hidden="true" /> Pinned</div>
             <ul role="list">
               {pinned.map((c) => (
                 <li key={c.id}>
@@ -583,11 +599,17 @@ async function setChatModel(id: string, v: ModelChoice | null) {
 function Thread({
   id,
   focus,
+  listOpen,
+  onToggleList,
+  onNewChat,
   onCreated,
   composerRef,
 }: {
   id: string | null;
   focus: { messageId: string; n: number } | null;
+  listOpen: boolean;
+  onToggleList: () => void;
+  onNewChat: () => void;
   onCreated: (id: string) => void;
   composerRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -636,7 +658,7 @@ function Thread({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, confirms.length, queuedCount]);
+  }, [messages, confirms.length, queuedCount, listOpen]);
 
   // Opened from a search result: bring the matching message into view and flash it.
   useEffect(() => {
@@ -700,9 +722,17 @@ function Thread({
   return (
     <section className="thread" aria-label={conv?.title ?? "New chat"}>
       <header className="thread__head">
+        <IconButton
+          icon={<PanelLeft size={18} />}
+          label={listOpen ? "Hide chats" : "Show chats"}
+          aria-expanded={listOpen}
+          aria-controls="chat-list"
+          onClick={onToggleList}
+        />
         <h2 className="thread__title" title={conv?.title || undefined}>{conv?.title ?? "New chat"}</h2>
-        {id && visible.length > 0 && <CopyChatButton title={conv?.title} messages={visible} />}
         <ModelPicker value={choice} onChange={pick} onUseDefault={() => pick(null)} followsDefault={followsDefault} defaultValue={defaultChoice} disabled={conn !== "connected"} />
+        {id && visible.length > 0 && <CopyChatButton title={conv?.title} messages={visible} />}
+        {!listOpen && id && <IconButton icon={<Plus size={17} />} label="New chat" title="New chat (Ctrl+N)" onClick={onNewChat} />}
       </header>
       <div
         ref={scrollRef}
@@ -808,9 +838,7 @@ function NewChatHero({ onPick }: { onPick: (t: string) => void }) {
         {greeting()}
         {who ? `, ${who}` : ""}.
       </h2>
-      <p className="hero__sub">Ask anything below. What {settings?.persona.name || "Argus"} looks up or does for you shows up in the reply.</p>
-      <p className="hero__label">Try</p>
-      <ul className="hero__suggestions" role="list">
+      <ul className="hero__suggestions" role="list" aria-label="Suggested questions">
         {SUGGESTIONS.map((s) => (
           <li key={s}>
             <button className="suggestion" onClick={() => onPick(s)}>
@@ -859,13 +887,6 @@ const Composer = ({
       ref.current?.focus();
     },
   );
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "0px";
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [text, ref]);
 
   // Esc stops the reply in progress, like the square button, when nothing is typed (Esc in other text boxes and
   // open dialogs keep their own meaning).
@@ -925,8 +946,20 @@ const Composer = ({
   return (
     <div className="composer-wrap">
       {dragging && <DropVeil />}
-      <div className={cx("composer", conn !== "connected" && "is-offline", files.files.length > 0 && "has-files")}>
+      <div className={cx("composer", conn !== "connected" && "is-offline")}>
         <PendingFiles files={files.files} onRemove={files.remove} />
+        <input
+          ref={pickRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            files.add(e.currentTarget.files);
+            e.currentTarget.value = "";
+            ref.current?.focus();
+          }}
+        />
+        <IconButton label="Attach files" className="composer__attach" icon={<Paperclip size={19} />} onClick={() => pickRef.current?.click()} />
         <textarea
           ref={ref}
           rows={1}
@@ -939,27 +972,16 @@ const Composer = ({
               void send();
             }
           }}
-          placeholder={conn === "connected" ? `Message ${name}` : down ? "Offline: type now, send when Argus is back" : `Waiting for ${name}`}
+          placeholder={conn === "connected" ? `Ask ${name}…` : down ? "Offline: type now, send when Argus is back" : `Waiting for ${name}`}
           aria-label="Message"
           autoFocus
         />
         <div className="composer__actions">
-          <input
-            ref={pickRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              files.add(e.currentTarget.files);
-              e.currentTarget.value = "";
-              ref.current?.focus();
-            }}
-          />
-          <IconButton label="Attach files" icon={<Paperclip size={16} />} onClick={() => pickRef.current?.click()} />
           {voiceEnabled && (
             <IconButton
               label="Hold to talk"
-              icon={<Mic size={16} />}
+              className="composer__talk"
+              icon={<span className="home__wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
               active={pttDown}
               disabled={!canHoldPtt}
               aria-pressed={pttDown}
@@ -994,7 +1016,7 @@ const Composer = ({
               onClick={() => void rpcSafe("chat.cancel", { conversationId }, "Couldn't stop the reply")}
             />
           )}
-          {(!streaming || !conversationId || text.trim() || files.files.length > 0) && (
+          {(!empty || sending || (!voiceEnabled && !streaming)) && (
             <IconButton
               label={streaming && conversationId ? "Queue message (sent when this reply finishes)" : "Send"}
               className="composer__send"

@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 import type { VoiceState } from "@jarvis/protocol";
 import { levels, useJarvis } from "@/lib/store";
 import { FRAG, VERT } from "./shader";
+import { bindCurrent, CURRENT_FRAG, CURRENT_VERT, drawCurrent2d } from "./current";
 import { cx } from "@/components/ui";
 import type { OrbColor } from "@jarvis/protocol";
 import { orbPalette, useOrbColor } from "./palettes";
 
 /**
- * The orb. A luminous ice-blue sphere rendered by a fragment shader.
+ * The orb. Home draws streams of particles, smaller controls use the original shader.
  *  idle        dim, slow breath
  *  listening   brightens, edge ripples with mic level
  *  thinking    slow internal swirl
@@ -36,8 +37,9 @@ const STATE_PARAMS: Record<VoiceState | "disconnected", Params> = {
 const ALWAYS_IDLE: Params = { energy: 0.52, swirl: 0.14, ripple: 0.28, dim: 0, speed: 0.4 };
 
 export interface OrbProps {
-  /** CSS pixel size of the canvas (the sphere occupies ~56% of it; the rest is glow). */
+  /** Canvas size before scaling to fit the available space on Home. */
   size: number;
+  current?: boolean;
   /** Override the live voice state (previews, onboarding). */
   state?: VoiceState | "disconnected";
   /** Warm tint (awaiting confirmation). */
@@ -54,10 +56,7 @@ export interface OrbProps {
   label?: string;
 }
 
-const prefersReducedMotion = () =>
-  typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-export function Orb({ size, state, warm = false, color, micDriven = false, paused = false, alwaysOn = false, className, label }: OrbProps) {
+export function Orb({ size, current = false, state, warm = false, color, micDriven = false, paused = false, alwaysOn = false, className, label }: OrbProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const live = useJarvis((s) => s.voiceState);
   const conn = useJarvis((s) => s.conn);
@@ -73,20 +72,36 @@ export function Orb({ size, state, warm = false, color, micDriven = false, pause
     const host = hostRef.current;
     if (!host) return;
     // A fresh canvas per mount: a canvas whose GL context was lost can never be reused.
-    // The big Home orb is soft glow: 1.5x density looks the same as 2x at about half the pixels.
-    const dpr = Math.min(window.devicePixelRatio || 1, size >= 400 ? 1.5 : 2);
+    // Supersample the fine dots even on a 1x display. Resizing Home only scales the canvas.
+    const dpr = current ? 1.5 : Math.min(window.devicePixelRatio || 1, 2);
     let canvas = makeCanvas(size, dpr);
     host.appendChild(canvas);
-    let renderer = createGl(canvas);
-    if (!renderer) {
+    const fallback = () => {
       canvas.remove();
       canvas = makeCanvas(size, dpr);
       host.appendChild(canvas);
-      renderer = create2d(canvas);
-    }
-    const r = renderer;
+      return create2d(canvas, current);
+    };
+    let r = createGl(canvas, current) ?? fallback();
+    const lost = () => {
+      r.dispose();
+      r = fallback();
+      resume();
+    };
+    canvas.addEventListener("webglcontextlost", lost, { once: true });
 
-    const reduced = prefersReducedMotion();
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let x = 0, y = 0, targetX = 0, targetY = 0;
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
+      targetX = (2 * e.clientX) / window.innerWidth - 1;
+      targetY = 1 - (2 * e.clientY) / window.innerHeight;
+    };
+    const leave = () => { targetX = targetY = 0; };
+    if (current) {
+      window.addEventListener("pointermove", move);
+      document.addEventListener("pointerleave", leave);
+    }
     const cur: Params & { level: number; warm: number; accent: number[]; deep: number[] } = {
       ...STATE_PARAMS.idle,
       level: 0,
@@ -94,7 +109,7 @@ export function Orb({ size, state, warm = false, color, micDriven = false, pause
       accent: [...inputs.current.palette.accent],
       deep: [...inputs.current.palette.deep],
     };
-    let time = Math.random() * 100;
+    let time = current ? 0 : Math.random() * 100;
     let last = performance.now();
     let raf = 0;
     let timer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -110,7 +125,11 @@ export function Orb({ size, state, warm = false, color, micDriven = false, pause
       const { state: st, warm: w, micDriven: md, alwaysOn: ao } = inputs.current;
       const attentive = ao && st === "idle";
       const target = attentive ? ALWAYS_IDLE : STATE_PARAMS[st];
-      const k = 1 - Math.exp(-dt * 4.5);
+      const reduced = motion.matches;
+      const still = current && reduced;
+      const k = still ? 1 : 1 - Math.exp(-dt * 4.5);
+      x += ((still ? 0 : targetX) - x) * k;
+      y += ((still ? 0 : targetY) - y) * k;
       cur.energy += (target.energy - cur.energy) * k;
       cur.swirl += (target.swirl - cur.swirl) * k;
       cur.ripple += (target.ripple - cur.ripple) * k;
@@ -136,19 +155,19 @@ export function Orb({ size, state, warm = false, color, micDriven = false, pause
       const attack = lvl > cur.level ? 1 - Math.exp(-dt * 28) : 1 - Math.exp(-dt * 7);
       cur.level += (lvl - cur.level) * attack;
 
-      time += dt * cur.speed * (reduced ? 0.3 : 1);
+      if (!still) time += dt * cur.speed * (reduced ? 0.3 : current ? 1.38 : 1);
       r.draw({
-        time,
+        time, x, y,
         energy: cur.energy,
         swirl: cur.swirl,
         ripple: cur.ripple * (reduced ? 0.25 : 1),
-        level: md ? Math.max(cur.level, 0.0) : cur.level,
+        level: still ? 0 : cur.level,
         warm: cur.warm,
         dim: cur.dim,
         accent: cur.accent,
         deep: cur.deep,
       });
-      schedule();
+      if (!still) schedule();
     };
 
     // Full frame rate only while it reacts to a voice; a resting orb drifts slowly and looks the same at
@@ -183,27 +202,32 @@ export function Orb({ size, state, warm = false, color, micDriven = false, pause
     });
     io.observe(host);
     document.addEventListener("visibilitychange", resume);
+    motion.addEventListener("change", resume);
     // Paused flag changes don't re-run the effect; poll it cheaply via a custom event.
     const onPauseChange = () => resume();
     host.addEventListener("orb:resume", onPauseChange);
     resume();
     // Draw one frame immediately so a paused orb is never blank.
-    r.draw({ time, energy: cur.energy, swirl: cur.swirl, ripple: 0, level: 0, warm: 0, dim: cur.dim, accent: cur.accent, deep: cur.deep });
+    r.draw({ time, x, y, energy: cur.energy, swirl: cur.swirl, ripple: 0, level: 0, warm: 0, dim: cur.dim, accent: cur.accent, deep: cur.deep });
 
     return () => {
       if (raf) cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);
       io.disconnect();
+      motion.removeEventListener("change", resume);
+      window.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerleave", leave);
+      canvas.removeEventListener("webglcontextlost", lost);
       document.removeEventListener("visibilitychange", resume);
       host.removeEventListener("orb:resume", onPauseChange);
       r.dispose();
       canvas.remove();
     };
-  }, [size]);
+  }, [size, current]);
 
   useEffect(() => {
     hostRef.current?.dispatchEvent(new Event("orb:resume"));
-  }, [paused]);
+  }, [paused, effective, palette, warm, alwaysOn]);
 
   return (
     <div
@@ -239,6 +263,8 @@ export function describe(s: VoiceState | "disconnected") {
 
 interface Uniforms {
   time: number;
+  x: number;
+  y: number;
   energy: number;
   swirl: number;
   ripple: number;
@@ -264,7 +290,7 @@ function makeCanvas(size: number, dpr: number) {
   return c;
 }
 
-function createGl(canvas: HTMLCanvasElement): Renderer | null {
+function createGl(canvas: HTMLCanvasElement, current: boolean): Renderer | null {
   const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
   if (!gl) return null;
   const compile = (type: number, src: string) => {
@@ -277,8 +303,8 @@ function createGl(canvas: HTMLCanvasElement): Renderer | null {
     }
     return s;
   };
-  const vs = compile(gl.VERTEX_SHADER, VERT);
-  const fs = compile(gl.FRAGMENT_SHADER, FRAG);
+  const vs = compile(gl.VERTEX_SHADER, current ? CURRENT_VERT : VERT);
+  const fs = compile(gl.FRAGMENT_SHADER, current ? CURRENT_FRAG : FRAG);
   if (!vs || !fs) return null;
   const prog = gl.createProgram()!;
   gl.attachShader(prog, vs);
@@ -288,10 +314,13 @@ function createGl(canvas: HTMLCanvasElement): Renderer | null {
   gl.useProgram(prog);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, "a_pos");
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const particles = current ? bindCurrent(gl, prog) : null;
+  if (!particles) {
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "a_pos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
   const u = (n: string) => gl.getUniformLocation(prog, n);
   const U = {
     res: u("u_res"),
@@ -320,7 +349,8 @@ function createGl(canvas: HTMLCanvasElement): Renderer | null {
       gl.uniform3f(U.deep, v.deep[0]!, v.deep[1]!, v.deep[2]!);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (particles) particles(v.x, v.y);
+      else gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose() {
       gl.deleteProgram(prog);
@@ -332,9 +362,10 @@ function createGl(canvas: HTMLCanvasElement): Renderer | null {
   };
 }
 
-function create2d(canvas: HTMLCanvasElement): Renderer {
+function create2d(canvas: HTMLCanvasElement, current: boolean): Renderer {
   const ctx = canvas.getContext("2d");
   if (!ctx) return { draw() {}, dispose() {} };
+  if (current) return { draw: (v) => drawCurrent2d(ctx, v), dispose() {} };
   return {
     draw(v) {
       const w = canvas.width;

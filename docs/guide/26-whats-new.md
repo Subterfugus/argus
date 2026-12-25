@@ -4,6 +4,14 @@ group: Under the hood
 summary: What each version added, newest first.
 ---
 
+## 1.22.0
+
+- **More room on PC.** Open **Sections** on any page to switch, or pin the navigation rail for one-click access. Hide the chat list to focus on a conversation. Settings and Guide open one group at a time, and search still covers every group.
+- **Activity, Calendar and Money.** Reminders are grouped by day. Look under **More** for Errands, Watchers, Goals and Automations. The layers icon opens Linked calendars. In Money, review flagged charges for the month or open **…** to import a statement or review all months.
+- **Memory, Coding and Devices.** Browse memories by type, see coding threads that need you first and expand **System resources** when you want to check this PC. In Browser, open an Ask chat in Conversations.
+- **Eclipse.** Choose a voice-reactive 3D landscape in [Settings → Appearance](settings:appearance/Look). Classic stays on by default. You can also try Eclipse from a one-time invitation in the main window. See [Two looks](guide:welcome#two-looks).
+- **Home on PC.** The dots in the sphere move with your voice and Argus’s reply. Hold the waveform button to talk, or type in the box. Open **Sections** at the top left to see or unload a local model.
+
 ## 1.21.1
 
 - **Signing in to Claude again.** If Claude signs Argus out during a chat, Settings → Models shows a Sign in button straight away. Before, the Claude row kept saying “Signed in” and gave you no way to sign in. The same goes for Codex: Argus now asks ChatGPT whether its sign-in still works, instead of only checking that a sign-in file exists.

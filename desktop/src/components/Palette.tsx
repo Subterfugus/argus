@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, BellPlus, BellOff, BookOpen, Cpu, FolderOpen, Gamepad2, Globe, Keyboard, LayoutGrid, MessageSquare, MessageSquarePlus, MessageSquareText, Mic, MicOff, Ear, RotateCw, Search, Settings2, Sparkles, Square, Sun } from "lucide-react";
+import { AppWindow, BellPlus, BellOff, BookOpen, Cpu, Eclipse, FolderOpen, Gamepad2, Globe, Keyboard, LayoutGrid, MessageSquare, MessageSquarePlus, MessageSquareText, Mic, MicOff, Ear, RotateCw, Search, Settings2, Sparkles, Square, Sun } from "lucide-react";
 import { toggleAlwaysOn } from "@/lib/alwayson";
 import { NAV, useNav } from "@/dashboard/Dashboard";
 import { SETTINGS_SECTIONS, SETTING_ENTRIES, matchScore as score, sectionById } from "@/dashboard/settings/catalog";
@@ -9,6 +9,7 @@ import { openJarvisChrome } from "@/dashboard/settings/Chrome";
 import { openJarvisBrowser } from "@/dashboard/settings/Browser";
 import { gamingMode } from "@/lib/compat";
 import { SCENE_LIST } from "@/scenes/scenes";
+import { LOOKS, setLook, useLook } from "@/looks/look";
 import { patchSettings, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { useGuide } from "@/lib/guide";
 import { useBrowsesElsewhere } from "@/lib/appBrowser";
@@ -76,6 +77,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const name = settings?.persona.name || "Argus";
   const search = useChatSearch(query, { limit: 8, delay: 160 });
 
+  const look = useLook();
   const items = useMemo(() => {
     const done = (fn: () => void) => () => {
       onClose();
@@ -255,7 +257,17 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         icon: <Settings2 size={15} />,
         run: done(() => go("settings", e.section, e.label)),
       })),
-      ...SCENE_LIST.map<Item>((sc) => ({
+      ...LOOKS.map<Item>((l) => ({
+        id: `look-${l.id}`,
+        group: "Themes",
+        label: `${l.name} look`,
+        hint: l.id === look ? "Current" : undefined,
+        keywords: "look appearance theme eclipse classic 3d",
+        icon: <Eclipse size={15} />,
+        run: done(() => setLook(l.id)),
+      })),
+      // Eclipse has colours of its own, so a theme would change nothing there.
+      ...(look === "eclipse" ? [] : SCENE_LIST).map<Item>((sc) => ({
         id: `theme-${sc.id}`,
         group: "Themes",
         label: `${sc.name} theme`,
@@ -314,7 +326,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         run: done(() => openChat(h.conversation.id, h.messageId)),
       }));
     return [...(ranked.length && score(q, ranked[0]!.label) >= 100 ? [...ranked, ask] : [ask, ...ranked]), ...found];
-  }, [query, conversations, settings, conn, alwaysOn, noBrowser, name, go, openChat, onClose, search.hits, guide]);
+  }, [query, conversations, settings, conn, alwaysOn, noBrowser, name, go, openChat, onClose, search.hits, guide, look]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {

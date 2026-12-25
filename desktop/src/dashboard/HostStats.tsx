@@ -38,7 +38,7 @@ export function HostStats() {
     if (stats.gpu != null) h.gpu = [...h.gpu, stats.gpu].slice(-HISTORY);
     bump((n) => n + 1);
   }, [stats]);
-  if (!stats) return null;
+  if (!stats) return <p className="dim" role="status">{conn === "connected" ? "Reading system resources…" : "Waiting for Argus to connect…"}</p>;
   const s: SystemStats = stats;
   return (
     <section className="host-stats" aria-label="This PC right now">

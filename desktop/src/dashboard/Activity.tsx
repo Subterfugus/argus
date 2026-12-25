@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlarmClock,
   Bell,
+  Check,
+  ChevronDown,
+  ListFilter,
   MapPin,
   Pause,
   Pencil,
@@ -10,20 +13,21 @@ import {
   Plus,
   Repeat2,
   Search,
+  Trash2,
   X,
 } from "lucide-react";
 import type { Repeat, TimerInfo } from "@jarvis/protocol";
-import { Button, IconButton, Segmented, Select, Skeleton, cx } from "@/components/ui";
+import { Button, MenuButton, Modal, Segmented, Select, Skeleton, cx, type MenuItem } from "@/components/ui";
 import { ActivityHistory } from "./ActivityHistoryView";
+import { historyFilters, type HistoryFilter } from "./activityHistory";
 import "@/styles/activity.css";
 import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
-import { cancelTimer, momentText, skipTimer, timerTitle, untimed } from "@/lib/timers";
+import { cancelTimer, momentText, skipTimer, timerTitle, untimed, untilText } from "@/lib/timers";
 import { ListsSection } from "./Lists";
 import { ErrandsSection } from "./Errands";
 import { WatchersSection } from "./Watchers";
 import { CommitmentsSection, GoalsSection } from "./Goals";
 import { AutomationsSection } from "./Automations";
-import { untilText } from "@/lib/timers";
 
 function useTick(ms: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -68,8 +72,9 @@ function fmtTime(hhmm: string) {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-const tabs = ["History", "Reminders", "Lists", "Errands", "Watchers", "Goals", "Automations"] as const;
-type ActivityTab = (typeof tabs)[number];
+const tabs = ["History", "Reminders", "Lists"] as const;
+const more = ["Errands", "Watchers", "Goals", "Automations"] as const;
+type ActivityTab = (typeof tabs)[number] | (typeof more)[number];
 
 export function ActivityView() {
   const conn = useJarvis((s) => s.conn);
@@ -78,6 +83,8 @@ export function ActivityView() {
   const tab = satellite && selected === "Automations" ? "History" : selected;
   const [creating, setCreating] = useState(newReminderAsked);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<HistoryFilter>("All sources");
+  const extra = more.some((t) => t === tab);
   const loadingSlowly = useLongWait();
   useEffect(() => {
     const show = () => {
@@ -99,18 +106,36 @@ export function ActivityView() {
             <input type="search" aria-label="Search history" placeholder="Search history" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
         )}
-        <Button variant="primary" icon={<Plus size={15} />} disabled={conn !== "connected"} onClick={requestNewReminder}>
-          New reminder
-        </Button>
+        {tab === "Reminders" && (
+          <Button variant="primary" icon={<Plus size={15} />} disabled={conn !== "connected"} onClick={requestNewReminder}>
+            New reminder
+          </Button>
+        )}
       </header>
       <nav className="activity__nav" aria-label="Activity sections">
-        {tabs.map((t) => satellite && t === "Automations" ? null : (
+        {tabs.map((t) => (
           <button key={t} aria-current={t === tab ? "page" : undefined} onClick={() => setSelected(t)}>{t}</button>
         ))}
+        <MenuButton
+          label={extra ? `${tab}, more sections` : "More sections"}
+          className={cx("activity__more", extra && "is-current")}
+          icon={<>{extra ? tab : "More"} <ChevronDown size={14} /></>}
+          items={more.filter((t) => !satellite || t !== "Automations").map((t) => ({
+            id: t, label: t, icon: t === tab && <Check size={14} />, onSelect: () => setSelected(t),
+          }))}
+        />
+        {tab === "History" && (
+          <label className="history-filter">
+            <ListFilter size={16} />{filter}<ChevronDown size={13} />
+            <select aria-label="Filter history" value={filter} onChange={(e) => setFilter(e.target.value as HistoryFilter)}>
+              {historyFilters.map((f) => <option key={f}>{f}</option>)}
+            </select>
+          </label>
+        )}
       </nav>
       {/* Keep edits and scroll positions when switching sections. */}
       <div className="activity__pane" hidden={tab !== "History"}>
-        <ActivityHistory active={tab === "History"} query={query} clear={() => setQuery("")} waiting={loadingSlowly} />
+        <ActivityHistory active={tab === "History"} query={query} filter={filter} clear={() => { setQuery(""); setFilter("All sources"); }} waiting={loadingSlowly} />
       </div>
       <div className="activity__pane" hidden={tab !== "Reminders"}>
         <UpcomingSection creating={creating} close={() => setCreating(false)} />
@@ -157,31 +182,55 @@ function UpcomingSection({ creating, close }: { creating: boolean; close: () => 
   const loaded = useJarvis((s) => s.conversationsLoaded);
   const name = useJarvis((s) => s.settings?.persona.name || "Argus");
   const waiting = useLongWait();
-  // Place reminders have no time (dueAt 0): after the timed ones, not first.
-  const timers = useMemo(() => [...all.filter((t) => !untimed(t)), ...all.filter(untimed)], [all]);
   const now = useTick(20_000);
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const groups = useMemo(() => {
+    const timed = new Map<number, TimerInfo[]>();
+    const paused: TimerInfo[] = [];
+    const loose: TimerInfo[] = [];
+    for (const t of [...all].sort((a, b) => a.dueAt - b.dueAt)) {
+      if (t.paused) paused.push(t);
+      else if (untimed(t)) loose.push(t);
+      else {
+        const day = new Date(t.dueAt).setHours(0, 0, 0, 0);
+        if (!timed.has(day)) timed.set(day, []);
+        timed.get(day)!.push(t);
+      }
+    }
+    const sections = [...timed].map(([day, items]) => {
+      // Compare local midnights, including 23- and 25-hour days.
+      const ahead = Math.round((day - today) / 86_400_000);
+      const date = new Date(day);
+      const label = ahead === 0 ? "Today" : ahead === 1 ? "Tomorrow"
+        : ahead > 1 && ahead <= 6 ? date.toLocaleDateString([], { weekday: "long" })
+        : date.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric",
+            year: date.getFullYear() !== new Date(today).getFullYear() ? "numeric" : undefined });
+      return { id: String(day), label, items };
+    });
+    if (loose.length) sections.push({ id: "context", label: "By place or activity", items: loose });
+    if (paused.length) sections.push({ id: "paused", label: "Paused", items: paused });
+    return sections;
+  }, [all, today]);
+
   return (
-    <section className="act-card" aria-labelledby="act-upcoming">
-      <header className="act-card__head">
-        <h2 id="act-upcoming">Coming up</h2>
-      </header>
+    <section className="act-card reminders" aria-label="Coming up">
       {creating && <TimerForm onDone={close} />}
-      {timers.length === 0 && !creating && !loaded ? (
-        // Not heard from core yet (starting, or offline): "Nothing set" would be a guess.
+      {!all.length && !loaded ? (
         waiting ? (
           <p className="act-card__empty">Waiting for {name}. Your reminders and timers show here once it's running.</p>
         ) : (
           <Skeleton lines={4} />
         )
-      ) : timers.length === 0 && !creating ? (
+      ) : !all.length ? (
         <p className="act-card__empty">No upcoming reminders.</p>
-      ) : (
-        <ul className="act-list" role="list">
-          {timers.map((t) => (
-            <TimerRow key={t.id} t={t} now={now} />
-          ))}
-        </ul>
-      )}
+      ) : groups.map(({ id, label, items }) => (
+        <section key={id}>
+          <header className="act-card__head"><h2>{label}</h2></header>
+          <ul className="act-list" role="list">
+            {items.map((t) => <TimerRow key={t.id} t={t} now={now} />)}
+          </ul>
+        </section>
+      ))}
     </section>
   );
 }
@@ -189,11 +238,16 @@ function UpcomingSection({ creating, close }: { creating: boolean; close: () => 
 function TimerRow({ t, now }: { t: TimerInfo; now: number }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const Icon = t.call ? Phone : t.place ? MapPin : t.kind === "timer" ? AlarmClock : t.kind === "routine" ? Repeat2 : Bell;
+  const Icon = t.call ? Phone : t.place ? MapPin : t.kind === "timer" ? AlarmClock : t.kind === "routine" || t.repeat ? Repeat2 : Bell;
   const loose = untimed(t);
-  const when = t.paused ? "Paused" : loose ? momentText(t) : untilText(t.dueAt, now);
-  // "at 7:30 AM · Weekdays" rather than repeating the time twice
-  const rep = repeatText(t.repeat, !/at \d/.test(when));
+  const when = loose || t.paused ? "" : new Date(t.dueAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const relative = when && untilText(t.dueAt, now);
+  const soon = t.dueAt - now < 3_600_000 && relative;
+  const meta = [
+    t.kind === "routine" && !t.call && "Routine", soon, loose && momentText(t),
+    t.place && `within ${Math.round(t.place.radiusM)} m`, repeatText(t.repeat, !!t.paused),
+    t.callAfterMin && "Calls you if unanswered", t.prompt && t.prompt !== t.label && `“${t.prompt}”`,
+  ].filter(Boolean).join(" · ");
   const run = async (fn: () => Promise<unknown>, fail: string) => {
     setBusy(true);
     try {
@@ -204,51 +258,41 @@ function TimerRow({ t, now }: { t: TimerInfo; now: number }) {
       setBusy(false);
     }
   };
-  if (editing)
-    return (
-      <li className="act-row act-row--edit">
-        <TimerForm edit={t} onDone={() => setEditing(false)} />
-      </li>
-    );
-  const pausable = !!t.paused || !!t.repeat || t.kind === "routine" || t.kind === "timer";
+  const editable = t.kind !== "timer" && !loose;
+  const snooze = () => void run(() => rpc("timers.snooze", { id: t.id, minutes: 10 }), "Couldn't snooze");
+  const skip = () => void run(() => skipTimer(t), "Couldn't skip");
+  const pause = () => void run(() => rpc("timers.update", { id: t.id, paused: !t.paused }), t.paused ? "Couldn't resume" : "Couldn't pause");
+  const canSnooze = t.kind !== "routine" && !loose && !t.paused;
+  const actions: MenuItem[] = [];
+  if (editable) actions.push({ id: "edit", label: "Edit", icon: <Pencil size={14} />, onSelect: () => setEditing(true) });
+  if (t.repeat && canSnooze) actions.push({ id: "snooze", label: "Snooze 10 min", icon: <AlarmClock size={14} />, onSelect: snooze });
+  if (!t.paused && (t.repeat || t.kind === "routine" || t.kind === "timer"))
+    actions.push({ id: "pause", label: "Pause", icon: <Pause size={14} />, onSelect: pause });
+  const recurring = t.repeat || t.place?.every;
+  actions.push({
+    id: "cancel", label: recurring ? "Delete" : "Cancel", icon: recurring ? <Trash2 size={14} /> : <X size={14} />,
+    danger: true, onSelect: () => void run(() => cancelTimer(t), "Couldn't cancel"),
+  });
+  const title = timerTitle(t);
+  const text = (
+    <>
+      <span className="act-row__title">{title}</span>
+      {meta && <span className="act-row__meta">{meta}</span>}
+    </>
+  );
   return (
     <li className={cx("act-row", busy && "is-busy", t.paused && "is-paused")}>
-      <span className={cx("act-row__icon", `is-${t.kind}`)}>
-        <Icon size={15} strokeWidth={1.8} />
-      </span>
-      <div className="act-row__main">
-        <div className="act-row__title">{timerTitle(t)}</div>
-        <div className="act-row__meta">
-          <span className={loose ? undefined : "num"}>{when}</span>
-          {t.place && <span>within {Math.round(t.place.radiusM)} m</span>}
-          {rep && <span>{rep}</span>}
-          {t.callAfterMin && <span>calls you if unanswered</span>}
-          {t.prompt && t.prompt !== t.label && <span className="act-row__prompt">“{t.prompt}”</span>}
-        </div>
+      {when && <time title={relative}>{when}</time>}
+      <span className="act-row__icon"><Icon size={17} strokeWidth={1.7} /></span>
+      {editable ? <button className="act-row__main" title="Edit" onClick={() => setEditing(true)}>{text}</button>
+        : <div className="act-row__main">{text}</div>}
+      <div className="act-row__actions" inert={busy}>
+        {t.paused ? <Button variant="ghost" icon={<Play size={14} />} onClick={pause}>Resume</Button>
+          : t.repeat ? <Button variant="ghost" onClick={skip}>Skip next</Button>
+          : canSnooze && <Button variant="ghost" onClick={snooze}>Snooze 10 min</Button>}
+        <MenuButton label={`Options for ${title}`} items={actions} />
       </div>
-      <div className="act-row__actions">
-        {/* A place reminder goes off by being there: no snooze, skip or time to edit (change it by asking). */}
-        {t.kind !== "routine" && !t.paused && !loose && (
-          <Button size="sm" variant="secondary" title="Snooze 10 minutes" onClick={() => void run(() => rpc("timers.snooze", { id: t.id, minutes: 10 }), "Couldn't snooze")}>
-            Snooze
-          </Button>
-        )}
-        {t.repeat && !t.paused && (
-          <Button size="sm" variant="secondary" title="Skip the next one" onClick={() => void run(() => skipTimer(t), "Couldn't skip")}>
-            Skip
-          </Button>
-        )}
-        {t.kind !== "timer" && !loose && <IconButton size="sm" label="Edit" icon={<Pencil size={13} />} onClick={() => setEditing(true)} />}
-        {pausable && (
-          <IconButton
-            size="sm"
-            label={t.paused ? "Resume" : "Pause"}
-            icon={t.paused ? <Play size={13} /> : <Pause size={13} />}
-            onClick={() => void run(() => rpc("timers.update", { id: t.id, paused: !t.paused }), t.paused ? "Couldn't resume" : "Couldn't pause")}
-          />
-        )}
-        <IconButton size="sm" label={t.repeat || t.place?.every ? "Delete" : "Cancel"} icon={<X size={14} />} onClick={() => void run(() => cancelTimer(t), "Couldn't cancel")} />
-      </div>
+      {editing && <TimerForm edit={t} onDone={() => setEditing(false)} />}
     </li>
   );
 }
@@ -277,7 +321,7 @@ function TimerForm({ edit, onDone }: { edit?: TimerInfo; onDone: () => void }) {
 
   const save = async () => {
     const l = label.trim();
-    if (!l) return;
+    if (busy || !l) return;
     let repeat: Repeat | undefined;
     let at: number | undefined;
     if (freq === "once") {
@@ -315,20 +359,7 @@ function TimerForm({ edit, onDone }: { edit?: TimerInfo; onDone: () => void }) {
   };
 
   return (
-    <form
-      className="act-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-      onKeyDown={(e) => {
-        // Esc cancels, as Cancel does (and as Money's add forms do).
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onDone();
-        }
-      }}
-    >
+    <Modal open title={edit ? `Edit ${edit.call ? "call" : kind}` : `New ${kind}`} onClose={() => !busy && onDone()} width={480}>
       {!edit && (
         <Segmented
           size="sm"
@@ -341,61 +372,81 @@ function TimerForm({ edit, onDone }: { edit?: TimerInfo; onDone: () => void }) {
           onChange={setKind}
         />
       )}
-      <input
-        className="act-form__input"
-        autoFocus
-        placeholder={edit?.call ? "Name, e.g. Wake up" : kind === "routine" ? "Name, e.g. Morning briefing" : "What to remind you about"}
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        aria-label="Label"
-      />
-      {kind === "routine" && (
-        <input
-          className="act-form__input"
-          placeholder={edit?.call ? "What's the call for? e.g. wake me up" : "What should Argus do? e.g. Brief me, then list what's due this week"}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          aria-label={edit?.call ? "What the call is for" : "What Argus should do"}
-        />
-      )}
-      <div className="act-form__when">
-        <Select value={freq} onChange={(e) => setFreq(e.target.value as typeof freq)} aria-label="Repeat">
-          <option value="once">Once</option>
-          <option value="daily">Every day</option>
-          <option value="weekdays">Weekdays</option>
-          <option value="weekly">Weekly</option>
-          <option value="interval">{edit?.repeat?.freq === "interval" ? repeatText(edit.repeat) : "Every hour"}</option>
-          {(edit?.repeat?.freq === "monthly" || edit?.repeat?.freq === "yearly") && <option value={edit.repeat.freq}>{repeatText(edit.repeat, false)}</option>}
-        </Select>
-        {freq === "once" ? (
-          <input className="act-form__input act-form__input--time" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="When" />
-        ) : freq === "interval" ? null : (
-          <input className="act-form__input act-form__input--time" type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" />
+      <form
+        className="act-form reminder-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label>
+          {kind === "routine" ? "Name" : "What to remind you about"}
+          <input
+            className="act-form__input"
+            data-autofocus
+            placeholder={edit?.call ? "Wake up" : kind === "routine" ? "Morning briefing" : "Pick up groceries"}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            aria-label="Label"
+          />
+        </label>
+        {kind === "routine" && (
+          <label>
+            {edit?.call ? "What the call is for" : "What Argus should do"}
+            <input
+              className="act-form__input"
+              placeholder={edit?.call ? "Wake me up" : "Brief me, then list what's due this week"}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+          </label>
         )}
-      </div>
-      {freq === "weekly" && (
-        <div className="act-form__days" role="group" aria-label="Days">
-          {WEEKDAYS.map((d, i) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={days.includes(i)}
-              className={cx("day-pill", days.includes(i) && "is-on")}
-              onClick={() => setDays((cur) => (cur.includes(i) ? (cur.length > 1 ? cur.filter((x) => x !== i) : cur) : [...cur, i]))}
-            >
-              {d}
-            </button>
-          ))}
+        <div className="act-form__when">
+          <label>
+            Repeat
+            <Select value={freq} onChange={(e) => setFreq(e.target.value as typeof freq)} aria-label="Repeat">
+              <option value="once">Once</option>
+              <option value="daily">Every day</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="weekly">Weekly</option>
+              <option value="interval">{edit?.repeat?.freq === "interval" ? repeatText(edit.repeat) : "Every hour"}</option>
+              {(edit?.repeat?.freq === "monthly" || edit?.repeat?.freq === "yearly") && <option value={edit.repeat.freq}>{repeatText(edit.repeat, false)}</option>}
+            </Select>
+          </label>
+          {freq === "once" ? (
+            <label>When
+              <input className="act-form__input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+            </label>
+          ) : freq === "interval" ? null : (
+            <label>Time
+              <input className="act-form__input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            </label>
+          )}
         </div>
-      )}
-      <div className="act-form__actions">
-        <Button size="sm" type="button" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button size="sm" variant="primary" type="submit" loading={busy} disabled={!label.trim()}>
-          Save
-        </Button>
-      </div>
-    </form>
+        {freq === "weekly" && (
+          <div className="act-form__days" role="group" aria-label="Days">
+            {WEEKDAYS.map((d, i) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={days.includes(i)}
+                className={cx("day-pill", days.includes(i) && "is-on")}
+                onClick={() => setDays((cur) => (cur.includes(i) ? (cur.length > 1 ? cur.filter((x) => x !== i) : cur) : [...cur, i]))}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="act-form__actions">
+          <Button size="sm" type="button" disabled={busy} onClick={onDone}>
+            Cancel
+          </Button>
+          <Button size="sm" variant="primary" type="submit" loading={busy} disabled={!label.trim()}>
+            {edit ? "Save" : "Create"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

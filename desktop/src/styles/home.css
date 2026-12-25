@@ -1,18 +1,10 @@
 /* ───────── Home: the sphere, a command line, nothing else ───────── */
-.shell--home {
-  grid-template-columns: 1fr;
-}
-.shell--home .rail {
-  display: none;
-}
 .shell--home .main {
-  --void: var(--scene-void, #04060a);
   --ice-line: rgba(var(--orb-rgb, 143, 211, 255), 0.12);
-  background:
-    radial-gradient(circle at 50% 46%, rgba(var(--orb-rgb, 143, 211, 255), 0.08), transparent 42%),
-    radial-gradient(ellipse at 50% 125%, rgba(var(--orb-rgb, 143, 211, 255), 0.05), transparent 60%),
-    var(--scene-backdrop),
-    var(--void);
+  background: var(--scene-backdrop), var(--scene-void);
+}
+:root[data-scene="void"] .shell--home .main {
+  background: #06070b;
 }
 
 .home {
@@ -20,71 +12,7 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  padding: 0 32px 34px;
-}
-
-/* ── corner menu ── */
-.home__menu {
-  position: fixed;
-  top: 4px;
-  left: 6px;
-  z-index: 40;
-}
-.home__menu-btn {
-  width: 34px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--text-faint);
-  transition: color var(--d-fast) var(--ease), background-color var(--d-fast) var(--ease);
-}
-.home__menu-btn:hover,
-.home__menu-btn.is-open {
-  color: var(--text);
-  background: rgba(var(--orb-rgb, 143, 211, 255), 0.07);
-}
-.home__menu-list {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 6px;
-  min-width: 220px;
-  border: 1px solid var(--ice-line, rgba(var(--orb-rgb, 143, 211, 255), 0.12));
-  border-radius: var(--r-md);
-  background: rgba(10, 14, 20, 0.92);
-  backdrop-filter: blur(16px);
-  box-shadow: var(--shadow-pop);
-  animation: home-menu-in var(--d-fast) var(--ease);
-  transform-origin: top left;
-}
-@keyframes home-menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(-4px);
-  }
-}
-.home__menu-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: var(--r-sm);
-  color: var(--text-dim);
-  font-weight: 500;
-}
-.home__menu-item > span:not(.kbd-combo) {
-  flex: 1;
-  text-align: left;
-}
-.home__menu-item:hover,
-.home__menu-item:focus-visible {
-  color: var(--text);
-  background: rgba(var(--orb-rgb, 143, 211, 255), 0.07);
-}
-.home__menu-item .kbd-combo {
-  opacity: 0.6;
+  padding: 0 32px 22px;
 }
 
 /* ── center column ── */
@@ -109,16 +37,19 @@
 .home__core:disabled {
   cursor: default;
 }
-.home__core:focus-visible {
+.home__core:focus-visible:not(:has(.home__ring)) {
   outline: 2px solid rgba(var(--orb-rgb, 143, 211, 255), 0.5);
-  outline-offset: -12%;
+  outline-offset: 3px;
 }
-.home__core .orb,
-.home__core .dial {
-  transition: transform 260ms var(--ease), filter 260ms var(--ease);
+.home__core:focus-visible:has(.home__ring) {
+  outline: none;
 }
-.home__core:not(:disabled):hover .dial {
-  filter: brightness(1.35);
+.home__core:focus-visible .home__ring {
+  opacity: 1;
+  stroke: var(--text);
+}
+.home__orb {
+  transition: transform 260ms var(--ease);
 }
 .home__core:not(:disabled):active .home__orb {
   transform: scale(0.985);
@@ -126,25 +57,23 @@
 .home__core-inner {
   display: block;
   position: absolute;
-  left: 0;
-  top: 0;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
   width: 720px;
   height: 720px;
-  transform-origin: 0 0;
   transition: transform var(--d-slow) var(--ease);
-}
-.home__orb {
-  position: absolute;
-  inset: 0;
 }
 
 /* Always two lines tall, so a status or a transcript never moves the sphere; a long transcript shows its newest
    words (the overflow goes off the top). */
 .home__state {
   flex: none;
-  margin: 0 0 14px;
+  margin: 0;
   max-width: 560px;
-  height: 48px;
+  height: max(60px, 8.5vh);
+  padding: 0 0 clamp(8px, 1.6vh, 16px);
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -205,239 +134,129 @@
 }
 
 .home__command {
+  --bar: clamp(48px, 8.8vh, 76px);
+  --button: round(nearest, calc(var(--bar) * 0.7), 2px);
+  --pad: calc((var(--bar) - var(--button)) / 2 - 1px);
   flex: none;
-  width: min(520px, 100%);
+  width: min(74vh, 100%, 660px);
   display: flex;
   align-items: flex-end;
-  gap: 6px;
-  padding: 5px 5px 5px 20px;
-  border: 1px solid var(--ice-line);
-  border-radius: 24px;
-  background: rgba(var(--orb-rgb, 143, 211, 255), 0.02);
-  transition: border-color var(--d-med) var(--ease), box-shadow var(--d-med) var(--ease), background-color var(--d-med) var(--ease);
+  gap: 0.7em;
+  padding: var(--pad) 0.59em var(--pad) 1.23em;
+  border: 1px solid #2d2f37;
+  border-radius: 1.13em;
+  background: #121318;
+  font: 420 clamp(15px, 2.35vh, 21px)/24px var(--font-chat);
+  letter-spacing: -0.014em;
+  transition: border-color var(--d-med) var(--ease), background-color var(--d-med) var(--ease);
 }
 .home__command:focus-within {
-  border-color: rgba(var(--orb-rgb, 143, 211, 255), 0.38);
-  background: rgba(var(--orb-rgb, 143, 211, 255), 0.035);
-  box-shadow: 0 0 0 4px rgba(var(--orb-rgb, 143, 211, 255), 0.05), 0 0 36px -8px rgba(var(--orb-rgb, 143, 211, 255), 0.28);
+  border-color: #51586c;
+  background: #15171e;
 }
 .home__command textarea {
   flex: 1;
+  field-sizing: content;
   min-width: 0;
-  padding: 7px 0;
+  min-height: 1lh;
+  max-height: 4lh;
+  margin-block: calc((var(--button) - 1lh) / 2);
+  padding: 0;
   border: 0;
   outline: none;
   resize: none;
   background: transparent;
   color: var(--text);
+  caret-color: var(--accent);
   font: inherit;
-  font-size: 15px;
-  line-height: 24px;
+  letter-spacing: inherit;
   user-select: text;
 }
 .home__command textarea::placeholder {
-  color: var(--text-faint);
+  color: #b2b4bf;
 }
 .home__btn {
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  color: var(--text-quiet);
+  width: var(--button);
+  height: var(--button);
+  border-radius: 0.7em;
+  color: #e0e5f8;
+  background: #252730;
 }
-.home__btn--send {
-  background: var(--orb, var(--accent));
-  color: var(--on-accent);
+.home__wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.147em;
+  height: 1.5em;
 }
-.home__btn--send:hover {
-  filter: brightness(1.12);
+.home__wave i {
+  width: max(1.6px, 0.114em);
+  height: 35%;
+  border-radius: 1em;
+  background: currentColor;
+}
+.home__wave i:nth-child(2) { height: 74%; }
+.home__wave i:nth-child(3) { height: 100%; }
+.home__wave i:nth-child(4) { height: 64%; }
+.home__command .home__btn--send,
+.home__command .home__btn.is-active,
+.home__command .home__btn--send:hover:not(:disabled) {
   color: var(--on-accent);
+  background: color-mix(in srgb, var(--accent) 65%, #eeeaff);
 }
 
-/* ── dial ── */
-.dial {
+/* This indicator exists only during a hold or when always-on listening is on. */
+.home__ring {
   position: absolute;
   inset: 0;
-  --lvl: 0;
+  width: 100%;
   pointer-events: none;
-  transition: opacity var(--d-slow) var(--ease);
-}
-.dial__layer {
-  position: absolute;
-  inset: 0;
-  display: block;
-  overflow: visible;
-}
-.dial__inner {
-  fill: none;
-  stroke: rgba(var(--orb-rgb, 143, 211, 255), 0.1);
-  stroke-width: 1;
-}
-.dial__ticks {
   fill: none;
   stroke: var(--orb, var(--accent));
-  stroke-width: 1.2;
-  stroke-linecap: round;
-  opacity: calc(0.2 + var(--lvl) * 0.75);
-  transition: stroke 400ms var(--ease);
+  opacity: 0.52;
 }
-.dial__arc {
-  fill: none;
-  stroke: var(--orb, var(--accent));
-  stroke-linecap: round;
-  transition: stroke 400ms var(--ease), opacity 400ms var(--ease);
-}
-.dial__arc--a {
+.home__ring circle {
   stroke-width: 1.5;
-  stroke-dasharray: 70 290;
-  opacity: 0.55;
+  vector-effect: non-scaling-stroke;
 }
-.dial__arc--b {
-  stroke-width: 3;
-  stroke-dasharray: 14 346;
-  stroke-dashoffset: -176;
-  opacity: 0.4;
-}
-.dial__arc--c {
-  stroke-width: 1;
-  stroke-dasharray: 36 54;
-  opacity: 0.22;
-}
-.dial__sweep,
-.dial__counter {
-  transform-origin: 50% 50%;
-  will-change: transform;
-}
-.dial__sweep {
-  animation: dial-spin 48s linear infinite;
-}
-.dial__counter {
-  animation: dial-spin 90s linear infinite reverse;
-}
-@keyframes dial-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.home.is-listening .dial__ticks {
-  opacity: calc(0.4 + var(--lvl) * 0.6);
-}
-.home.is-thinking .dial__sweep,
-.home.is-transcribing .dial__sweep {
-  animation-duration: 5s;
-}
-.home.is-thinking .dial__counter {
-  animation-duration: 12s;
-}
-.home.is-thinking .dial__arc--a {
-  opacity: 0.85;
-}
-.home.is-speaking .dial__arc--a {
-  opacity: calc(0.55 + var(--lvl) * 0.45);
-}
-.home.is-off .dial,
-.home.is-disconnected .dial {
-  opacity: 0.35;
-}
-.home.is-off .dial__sweep,
-.home.is-off .dial__counter,
-.home.is-disconnected .dial__sweep,
-.home.is-disconnected .dial__counter {
-  animation-play-state: paused;
-}
-.home.is-warm .dial__ticks,
-.home.is-warm .dial__arc {
-  stroke: var(--warm);
-}
-
-/* Always-on listening: one closed hairline ring outside the dial that breathes slowly. While the sphere is held, the
-   ring draws round from twelve o'clock (switching on) or is taken away (switching off). A stroke and nothing else. */
-.dial__always,
-.dial__hold {
-  fill: none;
-  stroke: var(--orb, var(--accent));
-  stroke-width: 1.25;
-  stroke-linecap: butt;
-  stroke-dasharray: 360;
-  stroke-dashoffset: 360;
-  opacity: 0;
-  transition: opacity 400ms var(--ease), stroke 400ms var(--ease);
-}
-.home.is-always .dial__always {
-  stroke-dashoffset: 0;
-  opacity: 0.5;
-  animation: dial-breathe 6s ease-in-out infinite;
-}
-@keyframes dial-breathe {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 0.62;
-  }
-}
-.home__core.is-holding .dial__hold {
+.home__core.is-holding .home__ring {
   opacity: 0.9;
-  transition: none;
-  /* A click doesn't show it: the ring starts after a short delay and is full when the hold switches. */
-  animation: dial-hold-draw 580ms linear 120ms both;
 }
-.home.is-always .home__core.is-holding .dial__always {
-  opacity: 0;
-  animation: none;
-  transition: none;
+.home__core.is-holding .home__ring circle {
+  stroke-dasharray: 360;
+  vector-effect: none;
+  stroke-width: 0.35;
+  animation: home-hold 580ms linear 120ms both;
 }
-.home.is-always .home__core.is-holding .dial__hold {
-  animation-name: dial-hold-erase;
+.home.is-always .home__core.is-holding .home__ring circle {
+  animation-direction: reverse;
 }
-@keyframes dial-hold-draw {
-  from {
-    stroke-dashoffset: 360;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
+@keyframes home-hold {
+  from { stroke-dashoffset: 360; }
+  to { stroke-dashoffset: 0; }
 }
-@keyframes dial-hold-erase {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: -360;
-  }
-}
-.home.is-warm .dial__always,
-.home.is-warm .dial__hold {
+.home.is-warm .home__ring {
   stroke: var(--warm);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dial__sweep,
-  .dial__counter {
-    animation: none;
-  }
-  .home.is-always .dial__always {
-    animation: none;
-  }
   .home__core,
   .home__core-inner {
     transition: none;
   }
 }
 
-
 /* Core is down: typing still works (the text waits), only Send is off. */
 .home__command.is-offline {
   border-style: dashed;
 }
 
-/* ── local model: what's loaded, one-click unload ── */
+/* Local model controls share the title bar while Sections is open. */
 .home__model {
   position: fixed;
   top: 4px;
   left: 46px;
+  max-width: calc(100vw - 200px);
   z-index: 40;
   height: 30px;
 }

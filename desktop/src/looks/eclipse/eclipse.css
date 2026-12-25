@@ -1,0 +1,513 @@
+/* Eclipse: an optional look (Settings → Appearance → Look). Every rule here is for <html data-look="eclipse">; Classic
+   must never change because of this file. The scene itself is Stage.tsx + scene.ts. */
+@font-face {
+  font-family: "Argus Folio";
+  src: url(./fonts/folio-roman.woff2) format("woff2");
+  font-weight: 300 700;
+}
+@font-face {
+  font-family: "Argus Folio";
+  src: url(./fonts/folio-italic.woff2) format("woff2");
+  font-weight: 300 700;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Argus Manrope";
+  src: url(./fonts/manrope.woff2) format("woff2");
+  font-weight: 200 800;
+}
+
+/* ───────── the scene and what lies over it ───────── */
+[data-look="eclipse"] .ecl {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #06070a;
+}
+[data-look="eclipse"] .ecl canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 900ms;
+}
+[data-look="eclipse"] .ecl canvas.is-up {
+  opacity: 1;
+}
+/* No graphics card to draw on: a still sky, and the disc with a glow that answers the voice. */
+[data-look="eclipse"] .ecl.is-flat {
+  background: radial-gradient(120% 60% at 50% 108%, #15162a, transparent 70%), linear-gradient(#06070a, #090a12);
+}
+[data-look="eclipse"] .ecl-flat {
+  position: absolute;
+  left: -100px;
+  top: -100px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: #030305;
+  box-shadow: 0 0 0 1.5px #f4f2ff;
+}
+[data-look="eclipse"] .ecl-flat::before {
+  content: "";
+  position: absolute;
+  inset: -170px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 36.4%, #fff 36.8%, rgb(214 214 255 / 0.5) 39%, rgb(160 165 240 / 0.2) 52%, transparent 96%);
+  opacity: var(--ecl-level, 0.6);
+}
+[data-look="eclipse"] .ecl-flat.is-warm {
+  box-shadow: 0 0 0 1.5px #ffc59b;
+}
+[data-look="eclipse"] .ecl-flat.is-warm::before {
+  background: radial-gradient(closest-side, transparent 36.4%, #ffe2cc 36.8%, rgb(255 180 136 / 0.5) 39%, rgb(255 150 90 / 0.2) 52%, transparent 96%);
+}
+
+[data-look="eclipse"] .ecl-shade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 700ms ease;
+}
+[data-look="eclipse"] .ecl[data-place="home"] .ecl-shade--home,
+[data-look="eclipse"] .ecl[data-place="chat"] .ecl-shade--chat,
+[data-look="eclipse"] .ecl[data-place="calendar"] .ecl-shade--calendar,
+[data-look="eclipse"] .ecl[data-place="activity"] .ecl-shade--activity,
+[data-look="eclipse"] .ecl[data-place="aside"] .ecl-shade--aside,
+[data-look="eclipse"] .ecl[data-place="strip"] .ecl-shade--strip {
+  opacity: 1;
+  transition-duration: 450ms;
+}
+[data-look="eclipse"] .ecl-shade--home {
+  background: linear-gradient(rgb(5 6 11 / 0.8), rgb(5 6 11 / 0.55) 6%, transparent 15%), radial-gradient(46% 25% at 50% 90%, rgb(5 6 11 / 0.86), transparent);
+}
+[data-look="eclipse"] .ecl-shade--chat {
+  --edge: var(--ecl-thread, 74vw);
+  background: linear-gradient(90deg, rgb(6 7 10 / 0.95) calc(var(--edge) - 90px), transparent calc(var(--edge) + 130px));
+}
+[data-look="eclipse"] .ecl-shade--calendar {
+  background: linear-gradient(transparent calc(var(--ecl-days, 220px) - 40px), rgb(6 7 10 / 0.82) calc(var(--ecl-days, 220px) + 2px), rgb(6 7 10 / 0.955) calc(var(--ecl-days, 220px) + 90px));
+}
+[data-look="eclipse"] .ecl-shade--activity {
+  background: linear-gradient(rgb(5 6 11 / 0.5), transparent 12%);
+}
+[data-look="eclipse"] .ecl-shade--aside {
+  background: linear-gradient(90deg, rgb(6 7 10 / 0.95) min(780px, 62%), rgb(6 7 10 / 0.72) min(980px, 80%), rgb(6 7 10 / 0.3)), linear-gradient(transparent 40%, rgb(6 7 10 / 0.55));
+}
+
+[data-look="eclipse"] .ecl-shade--strip {
+  background: linear-gradient(rgb(6 7 10 / 0.35), rgb(6 7 10 / 0.35) 100px, rgb(6 7 10 / 0.9) 152px, rgb(6 7 10 / 0.965) 240px);
+}
+
+/* ───────── tokens ───────── */
+:root[data-look="eclipse"] {
+  --bg: #06070a;
+  --surface: #0d0d15;
+  --surface-2: #161621;
+  --elevated: #1a1a27;
+  --hairline: rgb(218 215 248 / 0.11);
+  --hairline-strong: rgb(218 215 248 / 0.2);
+  --line-control: rgb(218 215 248 / 0.3);
+  --line-control-hover: rgb(218 215 248 / 0.55);
+  --text: #f7f5ff;
+  --text-dim: #bcbcd0;
+  --text-quiet: #9a9cb3;
+  --text-faint: #6d6f86;
+  --warm: #ffb488;
+  --warm-dim: rgb(255 180 136 / 0.13);
+  --on-accent: #0b0b14;
+  --font-serif: "Argus Folio", Georgia, serif;
+  --font-ui: "Argus Manrope", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-chat: var(--font-ui);
+}
+[data-look="eclipse"] body {
+  font-weight: 500;
+}
+
+/* ───────── frame: keep the Sections menu and optional rail ───────── */
+[data-look="eclipse"] .dash {
+  isolation: isolate;
+}
+[data-look="eclipse"] .shell {
+  position: relative;
+}
+[data-look="eclipse"] .main,
+[data-look="eclipse"] .shell--home .main {
+  background: none !important; /* the frame's own colours come from several files */
+}
+[data-look="eclipse"] .main__view {
+  animation: ecl-arrive 620ms 120ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes ecl-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+[data-look="eclipse"] .dash-brand__eclipse {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  margin-inline: 6px 9px;
+  border-radius: 50%;
+  background: #030305;
+  box-shadow: 0 0 0 1px #fff, 0 0 5px #fff, 0 0 10px #9a9cff;
+}
+[data-look="eclipse"] .rail {
+  background: rgb(6 7 10 / 0.54);
+}
+[data-look="eclipse"] .rail .rail__item.is-active {
+  color: #fff;
+  background: rgb(218 215 248 / 0.12);
+  box-shadow: inset 0 0 12px rgb(218 215 248 / 0.08);
+}
+[data-look="eclipse"] .wc {
+  color: #c9c9da;
+}
+
+/* ───────── what every page shares ───────── */
+[data-look="eclipse"] .view-title {
+  font-size: clamp(38px, 3.6vw, 56px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.032em;
+  font-variant-numeric: lining-nums;
+}
+[data-look="eclipse"] :is(.settings__title, .guide__title, .hero__title) {
+  font-size: 36px;
+  font-weight: 400;
+  letter-spacing: -0.028em;
+  font-variant-numeric: lining-nums;
+}
+[data-look="eclipse"] .hero__title {
+  font-family: "Argus Folio", Georgia, serif;
+  font-size: 44px;
+}
+[data-look="eclipse"] .look-invite h2 {
+  font-size: 23px;
+  line-height: 1.15;
+}
+[data-look="eclipse"] .btn {
+  font-weight: 600;
+}
+[data-look="eclipse"] .toast,
+[data-look="eclipse"] .confirm-dock .confirm {
+  background: var(--elevated);
+}
+
+/* ───────── Home ───────── */
+[data-look="eclipse"] .home {
+  padding: 0 32px clamp(30px, 5.6vh, 66px);
+}
+[data-look="eclipse"] .home__center {
+  justify-content: flex-start;
+}
+[data-look="eclipse"] .home__core {
+  margin-bottom: auto;
+  transition: width 600ms cubic-bezier(0.5, 0, 0.1, 1), height 600ms cubic-bezier(0.5, 0, 0.1, 1), margin 600ms cubic-bezier(0.5, 0, 0.1, 1);
+}
+[data-look="eclipse"] .home__state {
+  max-width: min(760px, 78vw);
+  height: 104px;
+  padding-bottom: 22px;
+  font-size: 15px;
+  text-shadow: 0 1px 12px #05060b;
+}
+[data-look="eclipse"] .home__transcript {
+  font: italic 400 clamp(25px, 2.15vw, 36px) / 1.2 var(--font-serif);
+  letter-spacing: -0.02em;
+  color: #cfe4ff;
+  text-shadow: 0 0 22px #05060b, 0 0 6px rgb(5 6 11 / 0.8);
+}
+[data-look="eclipse"] .home__transcript.is-partial {
+  opacity: 0.86;
+}
+/* With a reply on screen the line above it only says what Argus is doing. */
+[data-look="eclipse"] .home__state:has(+ .home__caption) {
+  height: 44px;
+  padding-bottom: 10px;
+}
+[data-look="eclipse"] .home__state:has(+ .home__caption) .home__transcript {
+  font-size: 21px;
+}
+[data-look="eclipse"] .home__caption {
+  width: min(680px, 100%);
+  margin-bottom: 26px;
+  padding: 14px 20px 6px;
+  text-shadow: 0 0 14px #05060b, 0 0 4px #05060b;
+}
+/* A longer reply is read, not glanced at: it sits on a dark pane over the land. */
+[data-look="eclipse"] .home__caption:not(.is-brief) {
+  border-radius: 14px;
+  background: rgb(7 8 13 / 0.84);
+  text-shadow: none;
+}
+[data-look="eclipse"] .home__caption.is-brief {
+  width: min(760px, 100%);
+  text-align: center;
+}
+[data-look="eclipse"] .home__caption.is-brief .md {
+  font: 400 clamp(25px, 2.15vw, 36px) / 1.2 var(--font-serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+[data-look="eclipse"] .home__caption.is-brief :is(.home__caption-actions, .toolchips, .chips) {
+  justify-content: center;
+}
+[data-look="eclipse"] .home__command {
+  position: relative;
+  width: min(620px, 100%);
+  padding: 6px 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 450 19px/28px var(--font-ui);
+  letter-spacing: -0.01em;
+}
+[data-look="eclipse"] .home__command::before,
+[data-look="eclipse"] .home__command::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(218 215 248 / 0.6) 12% 88%, transparent);
+}
+[data-look="eclipse"] .home__command::after {
+  background: radial-gradient(closest-side, #fff, transparent);
+  transform: scaleX(0);
+  transition: transform 800ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+[data-look="eclipse"] .home__command:focus-within::after {
+  transform: none;
+}
+[data-look="eclipse"] .home__command.is-offline::before {
+  background: repeating-linear-gradient(90deg, rgb(218 215 248 / 0.5) 0 6px, transparent 6px 12px);
+}
+[data-look="eclipse"] .home__command textarea {
+  margin-block: 7px;
+  text-shadow: 0 1px 12px #05060b;
+}
+[data-look="eclipse"] .home__command textarea::placeholder {
+  color: #c3c3d6;
+}
+[data-look="eclipse"] .home__btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgb(218 215 248 / 0.45);
+  background: rgb(6 7 10 / 0.35);
+  font-size: 14px;
+}
+[data-look="eclipse"] .home__btn:hover:not(:disabled) {
+  border-color: #dad7f8;
+  background: rgb(218 215 248 / 0.16);
+}
+[data-look="eclipse"] .home__command .home__btn--send,
+[data-look="eclipse"] .home__command .home__btn.is-active,
+[data-look="eclipse"] .home__command .home__btn--send:hover:not(:disabled) {
+  border-color: transparent;
+  background: #dad7f8;
+}
+[data-look="eclipse"] .home__ring {
+  stroke: #fff;
+}
+
+/* ───────── Conversations ───────── */
+[data-look="eclipse"] .chat:not(.chat--focused) {
+  grid-template-columns: clamp(232px, 20vw, 320px) minmax(0, 1fr);
+}
+[data-look="eclipse"] .chat {
+  padding-right: clamp(110px, 40vw - 274px, 500px); /* the scene's own room */
+}
+[data-look="eclipse"] .chat__list {
+  border: 0;
+  background: none;
+  padding-left: clamp(4px, 1vw, 20px);
+}
+[data-look="eclipse"] .chat__title {
+  font-family: "Argus Folio", Georgia, serif;
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+}
+[data-look="eclipse"] .chat__search input {
+  border: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+  border-radius: 0;
+  background: none;
+}
+[data-look="eclipse"] .conv {
+  border-radius: 12px;
+}
+[data-look="eclipse"] .conv__title {
+  font-weight: 600;
+}
+[data-look="eclipse"] .conv.is-active {
+  background: #1b1b2a;
+  --surface-2: #1b1b2a;
+}
+[data-look="eclipse"] .thread__head {
+  border: 0;
+  padding: 0 24px 6px 32px;
+}
+[data-look="eclipse"] .thread__title {
+  font-size: 16.5px;
+  font-weight: 700;
+}
+[data-look="eclipse"] .thread__scroll {
+  mask: linear-gradient(transparent, #000 26px, #000 calc(100% - 20px), transparent);
+}
+[data-look="eclipse"] .msg__bubble {
+  border-color: transparent;
+  border-radius: 19px 19px 7px 19px;
+  background: #272741;
+}
+[data-look="eclipse"] .composer {
+  align-items: flex-end;
+  padding: 8px 8px 8px 20px;
+  border-radius: 27px;
+  border-color: var(--hairline-strong);
+  background: #14141f;
+}
+[data-look="eclipse"] .composer:focus-within {
+  border-color: rgb(218 215 248 / 0.6);
+}
+[data-look="eclipse"] .composer__actions .icon-btn {
+  border-radius: 50%;
+}
+
+/* ───────── Calendar ───────── */
+[data-look="eclipse"] .cw-page {
+  --sky: clamp(74px, 13.5vh, 170px);
+  --edge: rgb(218 215 248 / 0.1);
+  --hour: clamp(43px, (100cqh - 190px - var(--sky)) / 10.45, 116px);
+  padding: 8px clamp(24px, 2.8vw, 56px) 0;
+}
+[data-look="eclipse"] .cw-toolbar {
+  padding-block: 12px var(--sky);
+}
+[data-look="eclipse"] .cw-page:has(.cw-month) {
+  --sky: clamp(60px, 9vh, 108px);
+}
+[data-look="eclipse"] :is(.cw-toolbar, .cw-nav) {
+  text-shadow: 0 0 14px #05060b, 0 0 4px #05060b;
+}
+[data-look="eclipse"] .cw-day {
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-look="eclipse"] .cw-date {
+  font: 400 24px/1 var(--font-serif);
+  font-variant-numeric: lining-nums;
+}
+[data-look="eclipse"] .cw-today .cw-date {
+  width: auto;
+  height: auto;
+  font-size: 32px;
+  font-weight: 400;
+  color: #fff;
+  background: none;
+}
+[data-look="eclipse"] .cw-col.cw-current {
+  background-color: transparent;
+  background-image: linear-gradient(rgb(198 208 255 / 0.1), rgb(198 208 255 / 0.04)), linear-gradient(var(--edge) 1px, transparent 1px);
+  background-size: 100% 100%, 100% var(--hour);
+}
+[data-look="eclipse"] .cw-event {
+  border-radius: 7px;
+  font-weight: 600;
+}
+
+/* ───────── Activity: the edge of the disc runs down the left, one light on it for each thing that happened ───────── */
+[data-look="eclipse"] .activity {
+  --limb-room: calc(clamp(118px, 15vw, 250px) + clamp(64px, 7.4vw, 140px));
+  width: min(1080px, 100% - var(--limb-room));
+  margin-left: var(--limb-room);
+  padding: 12px clamp(24px, 2.8vw, 56px) 0 0;
+}
+[data-look="eclipse"] .activity__nav {
+  border: 0;
+}
+[data-look="eclipse"] .activity__nav button:is([aria-current], .is-current)::after {
+  inset: auto 0 8px;
+  height: 1px;
+}
+[data-look="eclipse"] .activity__search {
+  background: none;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: 0;
+}
+[data-look="eclipse"] .activity__pane {
+  margin-inline: calc(-1 * var(--limb-room)) 0;
+  padding: 10px 6px 48px var(--limb-room);
+  mask: linear-gradient(transparent, #000 12px, #000 calc(100% - 44px), transparent);
+}
+[data-look="eclipse"] .history-heading h2 {
+  font-size: 26px;
+  font-weight: 400;
+}
+[data-look="eclipse"] .history-row {
+  position: relative;
+  --time: 62px;
+}
+[data-look="eclipse"] .history-row:is(:hover, .is-open) {
+  background: none;
+}
+[data-look="eclipse"] .history-row::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  left: calc(var(--limb, 0px) * -1);
+  width: calc(var(--limb, 14px) - 14px);
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgb(218 215 248 / 0.5), rgb(218 215 248 / 0.06));
+}
+[data-look="eclipse"] .history-row.is-priority::before {
+  top: 34px;
+}
+[data-look="eclipse"] .history-row:hover::before {
+  background: linear-gradient(90deg, #fff, rgb(218 215 248 / 0.2));
+}
+[data-look="eclipse"] .history-row:is(.is-warning, .is-error)::before {
+  background: linear-gradient(90deg, rgb(255 180 136 / 0.8), rgb(255 180 136 / 0.08));
+}
+[data-look="eclipse"] .history-title {
+  font-weight: 600;
+}
+
+/* ───────── the other pages: read on the left, the eclipse off to the right ───────── */
+[data-look="eclipse"] .page {
+  padding-top: 12px;
+}
+/* At the same breakpoint as placeOf(), keep controls to the left of the disc. */
+@media (min-width: 1180px) {
+  [data-look="eclipse"] .page {
+    padding-right: min(20vw, 320px);
+  }
+  [data-look="eclipse"] .reading .settings__body {
+    padding-right: min(15vw, 264px);
+  }
+}
+[data-look="eclipse"] .orb-swatches {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+[data-look="eclipse"] :is(.settings__nav, .settings__search) {
+  background: none;
+}
+[data-look="eclipse"] .settings__nav {
+  border-color: transparent;
+  scrollbar-gutter: stable;
+}
+[data-look="eclipse"] .settings__nav .view-title {
+  font-size: 36px;
+}
+/* The Browser page is a page of its own colours; nothing shows through it. */
+[data-look="eclipse"] .shell[data-view="browser"] {
+  background: #1f1f22;
+}

@@ -1,0 +1,114 @@
+/* Settings → Appearance → Look, and the one invitation to try a new one. */
+.look-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  max-width: 600px;
+  gap: 16px;
+  padding-top: 6px;
+}
+.look-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 1px;
+  text-align: left;
+  color: var(--text-dim);
+  border-radius: var(--r);
+}
+.look-card input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.look-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 8px;
+  border-radius: var(--r);
+  outline: 1px solid rgba(255, 255, 255, 0.1);
+  outline-offset: -1px;
+}
+.look-card:hover img {
+  outline-color: rgba(255, 255, 255, 0.28);
+}
+.look-card.is-on img {
+  outline: 2px solid var(--accent);
+}
+.look-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.look-card__name {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.look-card.is-on .look-card__name,
+.look-card:hover .look-card__name {
+  color: var(--text);
+}
+.look-card__about {
+  font-size: 13px;
+  color: var(--text-quiet);
+}
+[data-look="eclipse"] .scene-cards[hidden] {
+  display: none;
+}
+
+.look-invite {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 59;
+  width: 320px;
+  overflow: hidden;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 10px;
+  background: var(--elevated);
+  box-shadow: var(--shadow-float);
+  animation: look-invite-in 420ms var(--ease);
+}
+body:has(.composer-wrap) .look-invite {
+  bottom: 92px;
+}
+/* In a narrower window Home's box reaches under the corner: stay above it. */
+@media (max-width: 1340px) {
+  body:has(.home) .look-invite {
+    bottom: 170px;
+  }
+}
+.look-invite img {
+  display: block;
+  width: 100%;
+  height: 148px;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.look-invite__text {
+  padding: 14px 16px 14px;
+}
+.look-invite h2 {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 500;
+}
+.look-invite p {
+  margin-top: 3px;
+  color: var(--text-dim);
+  font-size: 13.5px;
+  text-wrap: pretty;
+}
+.look-invite__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 13px;
+}
+@keyframes look-invite-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

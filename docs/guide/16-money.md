@@ -10,9 +10,9 @@ Argus keeps your ledger on your PC. If you use a second PC connected to your mai
 
 Use the arrows beside **Money** to move between months. Select the month name to compare six months of spending or return to **This month**. The total includes purchases and fees in your home currency, less refunds. Income, transfers, card payments and other currencies stay out of that total.
 
-Select a bar to see just that day's transactions. Select it again to show the whole month. Under **Transactions**, search by merchant, category, source, note, card or amount. Select a column heading to sort. The amount at the bottom follows your filter.
+Select a bar to see just that day's transactions. Select it again to show the whole month. Under **Transactions**, search by merchant, category, source, note, card or amount. Select a column heading to sort. A subtotal above the results follows your filters. Choose **Clear filters** to see the whole month. To keep the source and account visible, choose **… → Show source and account** beside Add expense.
 
-Open a transaction to see where it came from, change its category, tag it for taxes or remove it. A category change on a purchase also applies to other purchases from that merchant. Select the flag beside **to review** to check unusual charges across all months. Choose **It's fine** to dismiss a flag.
+Open a transaction to see where it came from, change its category, tag it for taxes or remove it. A category change on a purchase also applies to other purchases from that merchant. Select **to review** to show flagged charges this month. For charges across all months, choose **… → Review all months**. Choose **It's fine** to dismiss a flag.
 
 ## Getting transactions in
 
@@ -20,7 +20,7 @@ Open a transaction to see where it came from, change its category, tag it for ta
 - **Tell Argus** “I spent 14 dollars on lunch” or “Add 60 for petrol.”
 - **Card and bank alerts from your phone** are off by default. Turn them on in [Settings → Money & my details](settings:money/Card%20and%20bank%20alerts%20from%20my%20phone) to forward those notifications.
 - **Email** receipts and bank alerts from a connected account are read automatically.
-- **Import statement** accepts a CSV, OFX or QFX file. You can also say “Import this statement” and give Argus the file path.
+- **… → Import statement** accepts a CSV, OFX or QFX file. You can also say “Import this statement” and give Argus the file path.
 - **Receipts** shows recent receipts once you've filed one. Attach a photo or PDF in chat or give Argus its file path. Files go under Documents → Argus → Receipts (Documents → Jarvis on older installations) or the folder set in [Settings → Money & my details](settings:money/Receipts%20folder).
 
 ## Importing statements

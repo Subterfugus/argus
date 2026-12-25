@@ -53,8 +53,8 @@ android {
         applicationId = "dev.jarvis.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 45
-        versionName = "1.21.1"
+        versionCode = 46
+        versionName = "1.22.0"
         // Galaxy phones are arm64; x86_64 keeps emulators working. Drops ~9 MB of 32-bit ML Kit natives.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         buildConfigField("boolean", "SHOW_WHEN_LOCKED", "false")

@@ -4,11 +4,11 @@ group: Under the hood
 summary: Voices, the Google key and its monthly allowance, the microphone, talking over Argus, and live fact-check.
 ---
 
-The basics of speaking to Argus are in [Talking and typing](guide:talking). This chapter covers the settings behind them, all in [Settings → Voice](settings:voice) unless it says otherwise.
+The basics of speaking to Argus are in [Talking and typing](guide:talking). This chapter covers the settings behind them, all in [Settings → Voice](settings:voice) unless it says otherwise. Open **Wake word options** for sensitivity and double-checking. Open **Advanced voice settings** for sounds, echo cancellation, talking over Argus, live fact-check and Google voice. **Stop by itself** appears there too, or beside **Always listening** when it’s on. Searching Settings for a control takes you straight to it.
 
 ## The speaking voice
 
-Argus speaks with Google's Chirp voices: thirty voices, each in a British and an American accent. Pick one and try it on the same page. **Speech rate** sets how fast it talks.
+Argus speaks with Google's Chirp voices: thirty voices, each in a British and an American accent. Use the play button beside **Speaking voice** to hear your current voice. Choose its name to try others. **Speech rate** sets how fast it talks.
 
 ### The key and the allowance
 
@@ -45,7 +45,7 @@ Both are off to begin with. They help most with speakers; with headphones you wo
 
 ## Sounds
 
-The short tones: one rising when Argus starts listening, one when it stops, two soft notes when it's still working on something. Switch them off under Settings → Voice → Sounds.
+The short tones: one rising when Argus starts listening, one when it stops, two soft notes when it's still working on something. Switch them off under Settings → Voice → Advanced voice settings → Sounds.
 
 ## Reading aloud
 

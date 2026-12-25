@@ -10,7 +10,7 @@ There are four ways to start: say the wake word, click the sphere, press a key, 
 
 - **The wake word.** Say “Hey Argus”, wait for the short rising tone, then say what you want. If you rename the assistant, the wake word follows the new name.
 - **The sphere.** Click it on Home and talk. Click again to stop.
-- **Push to talk.** Press Ctrl+Alt+Space anywhere in Windows.
+- **Push to talk.** Hold the waveform button on Home or in a chat while you speak, then release it to send. You can also use Ctrl+Alt+Space anywhere in Windows.
 - **The overlay.** Alt+J brings up a small Argus window over whatever you're doing, with the sphere and a box to type in.
 
 Both keys can be changed in [Settings → Shortcuts](settings:shortcuts). If another program already holds one of them, that page says so.
@@ -63,7 +63,9 @@ Ctrl+K opens a command box from anywhere in the app: search your chats, jump to 
 
 ## Your chats
 
-**Conversations** lists every chat. Point at a row for its Settle button (the tick), which moves a finished chat down to Settled, and a “…” menu to pin, rename or delete. A deleted chat can be brought back for ten minutes.
+**Conversations** lists every chat. Choose **Hide chats** beside the chat title to give the conversation more room. **Show chats** brings the list back and puts the cursor in search. Argus remembers your choice on this PC. With the list hidden, use the plus button in an open chat or press Ctrl+N to start a new one.
+
+In the chat list, point at a row for its Settle button (the tick), which moves a finished chat down to Settled, and a “…” menu to pin, rename or delete. A deleted chat can be brought back for ten minutes.
 
 In a chat you can ask for the same answer from a different model (“Try again with another model”) and copy the whole chat as text. Editing an earlier message uses the model pinned to the chat or your current default. The usual [rules for browser and screen requests](guide:models) still apply.
 
@@ -75,6 +77,6 @@ Argus starts some chats itself: a finished research job, a phone call it made, t
 
 - [Settings → Personality](settings:persona) sets the assistant's name, what it calls you, and how it talks.
 - [Settings → Voice](settings:voice) picks the speaking voice and its speed, and can turn spoken replies off altogether.
-- The small tones (listening started, listening ended, still working) can be switched off under Settings → Voice → Sounds.
+- The small tones (listening started, listening ended, still working) can be switched off under Settings → Voice → Advanced voice settings → Sounds.
 
 More on voices, the Google key and reading things aloud: [Voice in depth](guide:voice).

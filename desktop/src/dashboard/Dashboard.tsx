@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { AppWindow, BookOpen, Brain, CalendarClock, CalendarDays, Code2, Copy, Keyboard, MessageSquare, Minus, Orbit, Settings2, Smartphone, Square, Wallet, X } from "lucide-react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AppWindow, BookOpen, Brain, CalendarClock, CalendarDays, Check, ChevronDown, Code2, Copy, Keyboard, LayoutGrid, MessageSquare, Minus, Orbit, Pin, PinOff, Search, Settings2, Smartphone, Square, Wallet, X } from "lucide-react";
 import { create } from "zustand";
 import { Orb, describe } from "@/orb/Orb";
 import { useOrbCssVars } from "@/orb/palettes";
 import { useSceneAttr } from "@/scenes/scenes";
+import { ModelLoad } from "@/components/ModelLoad";
 import { CoreBanner, Toasts } from "@/components/shell";
 import { CommandPalette } from "@/components/Palette";
 import { ShortcutsOverlay, openShortcuts } from "@/components/Shortcuts";
@@ -34,9 +35,13 @@ import { SettingsView } from "./settings/Settings";
 import { GuideView } from "./Guide";
 import { openJarvisBrowser } from "./settings/Browser";
 import { Onboarding } from "@/onboarding/Onboarding";
+import { useLook } from "@/looks/look";
+import { LookInvite } from "@/looks/LookInvite";
 
-/** "guide" and "browser" are pages without a place among the numbered ones (Ctrl+1–9): the guide sits at the foot of
- *  the rail (F1), the browser under Conversations. */
+const EclipseStage = lazy(() => import("@/looks/eclipse/Stage"));
+const ECLIPSE_ACCENT: [number, number, number] = [0.8, 0.84, 1];
+
+/** Guide (F1) and Browser sit outside the numbered shortcuts so Ctrl+1–9 keep their original destinations. */
 export type ViewId = "home" | "chat" | "activity" | "calendar" | "memory" | "coding" | "devices" | "money" | "settings" | "guide" | "browser";
 
 export const NAV: { id: ViewId; label: string; icon: typeof Brain }[] = [
@@ -100,13 +105,25 @@ useJarvis.subscribe((s, prev) => {
 });
 
 export default function Dashboard() {
-  useOrbCssVars();
-  useSceneAttr();
   const setup = useJarvis((s) => s.setup);
   const forceOnboarding = new URLSearchParams(location.search).get("onboarding") === "1";
   const onboarding = forceOnboarding || (setup != null && !setup.onboarded);
+  // Eclipse (Settings → Appearance → Look) has its own colours, whatever the theme and sphere colour are.
+  const eclipse = useLook() === "eclipse" && !onboarding;
+  useOrbCssVars(eclipse ? ECLIPSE_ACCENT : undefined);
+  useSceneAttr(eclipse ? "void" : undefined);
+  useLayoutEffect(() => {
+    if (eclipse) document.documentElement.dataset.look = "eclipse";
+    else delete document.documentElement.dataset.look;
+  }, [eclipse]);
+  const view = useNav((s) => s.view);
   return (
     <div className={cx("dash", onboarding && "dash--onboarding")}>
+      {eclipse && (
+        <Suspense fallback={null}>
+          <EclipseStage view={view} />
+        </Suspense>
+      )}
       {onboarding ? <Onboarding /> : <Shell />}
       {/* After the page in the DOM (it's drawn on top anyway), so Tab reaches the page before minimize/close. */}
       <Titlebar />
@@ -234,8 +251,8 @@ function Shell() {
   }
 
   return (
-    <div className={cx("shell", view === "home" && "shell--home")}>
-      <Rail view={view} go={go} />
+    <div className={cx("shell", view === "home" && "shell--home")} data-view={view}>
+      <Navigation view={view} go={go} />
       <main className="main" aria-label={NAV.find((n) => n.id === view)?.label ?? (view === "browser" ? "Browser" : "Guide")}>
         <CoreBanner />
         <CallBanner />
@@ -249,77 +266,163 @@ function Shell() {
       <CommandPalette />
       <ShortcutsOverlay />
       <OneTimeWarnings />
+      <LookInvite paused={view === "browser"} />
     </div>
   );
 }
 
-function Rail({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
-  const voiceState = useJarvis((s) => s.voiceState);
-  const conn = useJarvis((s) => s.conn);
-  const settings = useJarvis((s) => s.settings);
-  const name = settings?.persona.name || "Argus";
-  const st = conn === "connected" ? voiceState : "disconnected";
-  // A PC connected to a main PC has no browser of its own to open: Argus browses on the main PC.
+const RAIL_KEY = "jarvis.navigation.pinned";
+
+function Navigation({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
+  const [pinned, setPinned] = useState(() => {
+    try {
+      return localStorage.getItem(RAIL_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const home = view === "home";
+  const eclipse = useLook() === "eclipse";
+  const name = useJarvis((s) => s.settings?.persona.name || "Argus");
+  const state = useJarvis((s) => s.conn === "connected" ? s.voiceState : "disconnected");
+  const status = capitalize(describe(state));
   const noBrowser = !!useBrowsesElsewhere();
-  // Argus working in the built-in browser: one quiet dot beside the item, whatever page is open.
-  const browsing = useBrowser().agent.active;
+  const browsing = useBrowser().agent.active && !noBrowser;
+
+  useEffect(() => setOpen(false), [view]);
+  useEffect(() => {
+    if (!open) return;
+    container.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    const dismiss = (e: Event) => {
+      if (!container.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Escape should not clear a Home draft or cancel the current chat.
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    const blur = () => setOpen(false);
+    window.addEventListener("blur", blur);
+    window.addEventListener("pointerdown", dismiss, true);
+    window.addEventListener("focusin", dismiss, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("focusin", dismiss, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  const toggleRail = () => {
+    setPinned(!pinned);
+    try {
+      localStorage.setItem(RAIL_KEY, pinned ? "0" : "1");
+    } catch {
+      // Still usable in this window when storage is unavailable.
+    }
+  };
+
+  // Browser and Guide don't take a numbered shortcut. Browser can also open an external window.
+  const items = NAV.map((item, i) => ({ ...item, keys: "Ctrl+" + (i + 1) }));
+  if (!noBrowser) items.splice(2, 0, { id: "browser", label: "Browser", icon: AppWindow, keys: "" });
+  items.push({ id: "guide", label: "Guide", icon: BookOpen, keys: "F1" });
+  const links = (menu: boolean) => items.map(({ id, label, icon: Icon, keys }) => {
+    const working = id === "browser" && browsing;
+    const title = working ? `Browser · ${name} is working` : keys ? `${label} (${keys})` : label;
+    return (
+      <button
+        key={id}
+        role={menu ? "menuitem" : undefined}
+        aria-current={view === id ? "page" : undefined}
+        aria-label={working ? title : label}
+        title={title}
+        className={cx("rail__item", view === id && "is-active")}
+        onClick={() => {
+          setOpen(false);
+          if (id === "browser") void openJarvisBrowser();
+          else go(id);
+        }}
+      >
+        <Icon size={menu ? 16 : 18} strokeWidth={1.65} />
+        {menu && <span>{label}</span>}
+        {working && <i className="rail__dot" />}
+        {menu && id === view && <Check size={14} />}
+      </button>
+    );
+  });
+
   return (
-    <nav className="rail" aria-label="Sections">
-      <div className="rail__brand" data-tauri-drag-region>
-        <button className="rail__orb-btn" onClick={() => go("home")} aria-label="Home">
-          <Orb size={44} className="rail__orb" />
+    <>
+      <div className="sections" ref={container}>
+        <button
+          ref={trigger}
+          className="sections__trigger"
+          aria-label="Sections"
+          title={browsing ? `Sections · ${name} is working in Browser` : "Sections"}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setOpen(true);
+            }
+          }}
+        >
+          <LayoutGrid size={16} strokeWidth={1.6} />
+          {!home && <>Sections <ChevronDown size={12} /></>}
+          {browsing && (!pinned || home) && <i className="sections__dot" />}
         </button>
-        <div className="rail__brand-text" data-tauri-drag-region>
-          <span className="rail__name">{name}</span>
-          <span className={cx("rail__state", `is-${st}`)}>{capitalize(describe(st))}</span>
-        </div>
-      </div>
-      <ul className="rail__nav" role="list">
-        {NAV.map((n, i) => {
-          const Icon = n.icon;
-          return [
-            <li key={n.id}>
-              <button
-                className={cx("rail__item", view === n.id && "is-active")}
-                aria-current={view === n.id ? "page" : undefined}
-                onClick={() => go(n.id)}
-                title={`${n.label} (Ctrl+${i + 1})`}
-              >
-                <Icon size={17} strokeWidth={1.7} />
-                <span>{n.label}</span>
+        {open && (
+          <>
+            <div
+              className="sections__menu"
+              role="menu"
+              aria-label="Sections"
+              onKeyDown={(e) => {
+                if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+                e.preventDefault();
+                const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
+                const index = buttons.indexOf(e.target as HTMLButtonElement);
+                const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : index + (e.key === "ArrowDown" ? 1 : -1);
+                buttons[(next + buttons.length) % buttons.length]?.focus();
+              }}
+            >
+              {links(true)}
+              <button role="menuitem" className="rail__item" title="Keyboard shortcuts (?)" onClick={() => { setOpen(false); openShortcuts(); }}>
+                <Keyboard size={16} /> Keyboard shortcuts
               </button>
-            </li>,
-            // The browser (1.19): a page with no Ctrl+number, so the others keep theirs. Through openJarvisBrowser, which
-            // opens Argus's Chrome instead when the built-in browser is switched off. Not on a PC connected to a main PC.
-            n.id === "chat" && !noBrowser && (
-              <li key="browser">
-                <button
-                  className={cx("rail__item", view === "browser" && "is-active")}
-                  aria-current={view === "browser" ? "page" : undefined}
-                  onClick={() => void openJarvisBrowser()}
-                  title={browsing ? `Browser: ${name} is working in it` : "Browser"}
-                >
-                  <AppWindow size={17} strokeWidth={1.7} />
-                  <span>Browser</span>
-                  {browsing && <span className="rail__dot" aria-label={`${name} is working in it`} />}
-                </button>
-              </li>
-            ),
-          ];
-        })}
-      </ul>
-      <div className="rail__foot">
-        <button className={cx("rail__item rail__item--quiet", view === "guide" && "is-active")} aria-current={view === "guide" ? "page" : undefined} onClick={() => go("guide")} title="How everything works (F1)">
-          <BookOpen size={17} strokeWidth={1.7} />
-          <span>Guide</span>
-        </button>
-        {/* The keys live in the "?" list (and in each item's tooltip), not on the rail. */}
-        <button className="rail__item rail__item--quiet" onClick={openShortcuts} title="Keyboard shortcuts (?)">
-          <Keyboard size={17} strokeWidth={1.7} />
-          <span>Keyboard shortcuts</span>
-        </button>
+              <div className="sections__divider" />
+              <button role="menuitem" className="rail__item" onClick={() => { toggleRail(); setOpen(false); trigger.current?.focus(); }}>
+                {pinned ? <PinOff size={16} /> : <Pin size={16} />}
+                {pinned ? "Unpin navigation rail" : "Pin navigation rail"}
+              </button>
+            </div>
+            {home && <ModelLoad className="home__model" />}
+          </>
+        )}
       </div>
-    </nav>
+      {!home && (
+        <>
+          <button className="dash-brand" onClick={() => go("home")} aria-label={`Home · ${name} · ${status}`} title={`${name} · ${status}`}>
+            {eclipse ? <span aria-hidden="true" className="dash-brand__eclipse" /> : <Orb size={30} className="dash-brand__orb" />}
+            <span>{name}</span>
+            {state !== "idle" && <small className={state === "disconnected" ? "warm" : "accent"}>{status}</small>}
+          </button>
+          <button className="dash-search" aria-label="Search and commands" title="Search and commands (Ctrl+K)" onClick={() => window.dispatchEvent(new Event("jarvis:palette"))}>
+            <Search size={16} />
+          </button>
+          {pinned && <nav className="rail" aria-label="Sections">{links(false)}</nav>}
+        </>
+      )}
+    </>
   );
 }
 

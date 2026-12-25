@@ -43,3 +43,5 @@ model, under the Apache License 2.0: see `core/test/fixtures/kws-bpe.LICENSE.txt
 ## Fonts
 
 Newsreader, IBM Plex Mono and the other fonts in `android/` are under the SIL Open Font License: see `android/third_party/fonts/`.
+
+Cormorant (cut down and named "Argus Folio" here) and Manrope, for the desktop's Eclipse look, are under the SIL Open Font License: see `desktop/src/looks/eclipse/fonts/`.

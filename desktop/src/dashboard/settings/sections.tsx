@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileText, LoaderCircle, MapPin, Play, RotateCw, Search, Volume2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileText, LoaderCircle, MapPin, Play, RotateCw, Search, Volume2 } from "lucide-react";
 import {
   PERSONA_PRESETS,
   wakeNameHint,
@@ -16,7 +16,7 @@ import {
   type SearchStatus,
   type Settings,
 } from "@jarvis/protocol";
-import { Button, Modal, Segmented, Select, Slider, Switch, TextArea, TextInput, cx } from "@/components/ui";
+import { Button, IconButton, Modal, Segmented, Select, Slider, Switch, TextArea, TextInput, cx } from "@/components/ui";
 import { native } from "@/lib/native";
 import { isCallCable } from "@/lib/microphone";
 import { patchSettings, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
@@ -236,12 +236,12 @@ export function useVoices() {
   return voices;
 }
 
-export function VoicePicker({ value, onChange, compact = false }: { value: string; onChange: (id: string) => void; compact?: boolean }) {
-  const voices = useVoices();
+function useVoicePreview() {
   const [playing, setPlaying] = useState<string | null>(null);
   const name = useJarvis((s) => s.settings?.persona.name || "Argus");
   const user = useJarvis((s) => s.settings?.persona.userName);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const preview = async (id: string) => {
     setPlaying(id);
@@ -250,6 +250,12 @@ export function VoicePicker({ value, onChange, compact = false }: { value: strin
     timer.current = setTimeout(() => setPlaying(null), ok ? 3200 : 0);
   };
 
+  return { playing, preview };
+}
+
+export function VoicePicker({ value, onChange, compact = false }: { value: string; onChange: (id: string) => void; compact?: boolean }) {
+  const voices = useVoices();
+  const { playing, preview } = useVoicePreview();
   const groups = useMemo(() => {
     const order: Record<string, number> = { british: 0, american: 1, other: 2 };
     const g = new Map<string, VoiceOpt[]>();
@@ -309,21 +315,33 @@ const fmt = (n: number) => n.toLocaleString("en-US");
  * The Google Cloud Text-to-Speech key and this month's characters (Argus stops below the free 1M). `onMain`: on a PC
  * connected to a main PC, the main PC's key and usage (the voice this PC borrows when it has no key of its own).
  */
-function GoogleVoiceGroup({ onMain }: { onMain?: string }) {
+function useGoogleVoice(onMain?: string | null) {
+  const conn = useJarvis((x) => x.conn);
+  const [status, setStatus] = useState<GoogleVoiceStatus | null>(null);
+  useEffect(() => {
+    setStatus(null);
+    if (conn !== "connected" || onMain === null) return;
+    let current = true;
+    const load = () => void rpc("voice.google", onMain ? { on: "main" } : {}).then((s) => {
+      if (current) setStatus(s);
+    }, () => {});
+    load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      current = false;
+      clearInterval(t);
+    };
+  }, [conn, onMain]);
+  return { onMain, status, setStatus };
+}
+
+function GoogleVoiceGroup({ onMain, status, setStatus }: ReturnType<typeof useGoogleVoice>) {
   const conn = useJarvis((x) => x.conn);
   const borrowed = useJarvis((s) => !!s.setup?.voiceModels.find((m) => m.id === "tts")?.borrowed);
   const mainName = useJarvis((s) => s.satellite?.mainName);
-  const [status, setStatus] = useState<GoogleVoiceStatus | null>(null);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const on = onMain ? ({ on: "main" } as const) : {};
-  useEffect(() => {
-    if (conn !== "connected") return;
-    const load = () => void rpc("voice.google", onMain ? { on: "main" } : {}).then(setStatus, () => {});
-    load();
-    const t = setInterval(load, 30_000);
-    return () => clearInterval(t);
-  }, [conn, onMain]);
 
   const save = async (next: string | null) => {
     setBusy(true);
@@ -338,10 +356,11 @@ function GoogleVoiceGroup({ onMain }: { onMain?: string }) {
     }
   };
 
-  const configured = status?.configured ?? false;
-  const more = configured ? `Google gives 1,000,000 free a month; Argus stops speaking at ${fmt(status!.cap)} so you're never charged, and starts again on the 1st.` : undefined;
+  if (!status) return <p className="settings__note">Google voice status unavailable on {onMain ?? "this PC"}.</p>;
+  const configured = status.configured;
+  const more = configured ? `Google gives 1,000,000 free a month; Argus stops speaking at ${fmt(status.cap)} so you're never charged, and starts again on the 1st.` : undefined;
   const description = configured
-    ? `${fmt(status!.chars)} of ${fmt(status!.cap)} characters this month${onMain ? ` on ${onMain}` : ""}, within Google's free allowance.`
+    ? `${fmt(status.chars)} of ${fmt(status.cap)} characters this month${onMain ? ` on ${onMain}` : ""}, within Google's free allowance.`
     : onMain
       ? `${onMain} has no Google key, so neither it nor this PC can use the Google voice.`
       : borrowed
@@ -349,20 +368,20 @@ function GoogleVoiceGroup({ onMain }: { onMain?: string }) {
         : "Argus speaks with Google Cloud Text-to-Speech. Paste an API key that is limited to the Text-to-Speech API.";
   return (
     <Group title={onMain ? `Google voice on ${onMain}` : mainName ? "Google voice on this PC" : "Google voice"} description={description} more={more}>
-      {status?.error && <p className="row__hint-warn">{status.error}</p>}
-      {status?.speaking === "windows" && (
+      {status.error && <p className="row__hint-warn">{status.error}</p>}
+      {status.speaking === "windows" && (
         <p className="row__hint-warn">
           Speaking with the Windows voice{status.windowsVoice ? ` (${status.windowsVoice})` : ""} for now.{status.fallbackReason && status.fallbackReason !== status.error ? ` ${status.fallbackReason}` : ""}
         </p>
       )}
       {configured ? (
-        <Row label="Text-to-Speech API key" hint={`${status!.keyHint ?? "Saved"} · saved on ${onMain ?? "this PC"}, sent only to Google.`}>
-          <Button variant="ghost" loading={busy} onClick={() => void save(null)}>
+        <Row label="Text-to-Speech API key" hint={`${status.keyHint ?? "Saved"} · saved on ${onMain ?? "this PC"}, sent only to Google.`}>
+          <Button variant="ghost" data-skip-jump loading={busy} onClick={() => void save(null)}>
             Remove key
           </Button>
         </Row>
       ) : (
-        <Row label="Text-to-Speech API key" hint="Google Cloud console → APIs & Services → Credentials." htmlFor={onMain ? "google-tts-key-main" : "google-tts-key"}>
+        <Row label="Text-to-Speech API key" hint="Google receives the text of each spoken reply. Get your key in Google Cloud console → APIs & Services → Credentials." htmlFor={onMain ? "google-tts-key-main" : "google-tts-key"}>
           <div className="inline-field">
             <TextInput
               id={onMain ? "google-tts-key-main" : "google-tts-key"}
@@ -394,124 +413,150 @@ const ALWAYS_OFF_CHOICES: [minutes: number, label: string][] = [
   [120, "After 2 hours"],
 ];
 
-/** Always-on listening (1.14): a runtime switch (core `voice.alwaysOn`, off after a restart) and its auto-off. */
-function AlwaysListeningGroup() {
+/** Let the owner set a timeout before turning on always listening. */
+function ListeningTimeout() {
   const v = useJarvis((x) => x.settings!.voice);
-  const alwaysOn = useJarvis((x) => x.alwaysOn);
-  const conn = useJarvis((x) => x.conn);
   const name = useJarvis((x) => x.settings!.persona.name || "Argus");
   const minutes = v.alwaysOnOffMinutes ?? 0;
   const choices = ALWAYS_OFF_CHOICES.some(([m]) => m === minutes) ? ALWAYS_OFF_CHOICES : [...ALWAYS_OFF_CHOICES, [minutes, `After ${minutes} minutes`] as [number, string]];
   return (
-    <Group title="Always listening">
-      <Row
-        label="Listen without the wake word"
-        hint={`Everything said near this PC goes to ${name} until you switch it off. Hold the sphere, or say “keep listening” and “stop listening”.`}
-        more={`${name} drops what doesn't sound meant for it (a TV, other people talking), but it can be wrong. Speech is turned into text on this PC and the audio isn't kept; what's taken goes to the chat like any request. While ${name} talks it doesn't listen, unless Talk over Argus is on. It's off again after a restart and when quiet hours start.`}
+    <Row label="Stop by itself" hint={`Stop always listening after this long with nothing said to ${name}. A TV or other voices don't keep it on.`}>
+      <Select
+        aria-label="Stop always listening by itself"
+        value={String(minutes)}
+        disabled={!v.enabled}
+        onChange={(e) => void patchSettings({ voice: { alwaysOnOffMinutes: Number(e.target.value) } })}
       >
-        <Switch checked={alwaysOn} disabled={!v.enabled || conn !== "connected"} onChange={(on) => void setAlwaysOn(on)} label="Listen without the wake word" />
-      </Row>
-      <Row label="Stop by itself" hint={`After this long with nothing said to ${name}. A TV or other voices don't keep it on.`}>
-        <Select
-          aria-label="Stop always listening by itself"
-          value={String(minutes)}
-          disabled={!v.enabled}
-          onChange={(e) => void patchSettings({ voice: { alwaysOnOffMinutes: Number(e.target.value) } })}
-        >
-          {choices.map(([m, label]) => (
-            <option key={m} value={m}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      </Row>
-    </Group>
+        {choices.map(([m, label]) => (
+          <option key={m} value={m}>
+            {label}
+          </option>
+        ))}
+      </Select>
+    </Row>
+  );
+}
+
+/** The current voice stays within reach. The full picker still lets you hear any voice before choosing it. */
+function SpeakingVoice({ status }: { status: GoogleVoiceStatus | null }) {
+  const voice = useJarvis((x) => x.settings!.persona.voice);
+  const main = useMainPc();
+  const home = useVoiceHome();
+  const [choosing, setChoosing] = useState(false);
+  const { playing, preview } = useVoicePreview();
+  const accent = voice.startsWith("b") ? "British English" : voice.startsWith("a") ? "American English" : "";
+  const source = !status ? "" : status.speaking === "main-pc" ? main || "Main PC" : "Google voice";
+  const hint = status?.speaking === "windows" ? (
+    <span className="row__hint-warn">Using the Windows voice{status.windowsVoice ? ` (${status.windowsVoice})` : ""}. See Advanced voice settings.</span>
+  ) : status?.error || status?.speaking === "none" ? (
+    <span className="row__hint-warn">Voice unavailable. See Advanced voice settings.</span>
+  ) : [source, accent].filter(Boolean).join(" · ");
+
+  return (
+    <Row label="Speaking voice" hint={hint}>
+      <IconButton
+        data-skip-jump
+        label="Preview speaking voice"
+        icon={playing ? <Volume2 size={16} /> : <Play size={16} />}
+        onClick={() => void preview(voice)}
+      />
+      <Button
+        aria-haspopup="dialog"
+        aria-label={`Choose speaking voice, ${voiceName(voice)}`}
+        trailing={<ChevronDown size={14} />}
+        onClick={() => setChoosing(true)}
+      >
+        {voiceName(voice)}
+      </Button>
+      <Modal open={choosing} title="Speaking voice" width={720} onClose={() => setChoosing(false)}>
+        <div className="reading__voices">
+          <p className="group__desc">Press play to hear a voice. {home}</p>
+          <VoicePicker
+            value={voice}
+            onChange={(voice) => {
+              void patchSettings({ persona: { voice } });
+              setChoosing(false);
+            }}
+          />
+        </div>
+      </Modal>
+    </Row>
   );
 }
 
 export function VoiceSection() {
   const s = useJarvis((x) => x.settings!);
   const onCable = useJarvis((x) => isCallCable(x.audio?.inputDevice));
+  const alwaysOn = useJarvis((x) => x.alwaysOn);
+  const connected = useJarvis((x) => x.conn === "connected");
   const v = s.voice;
-  const name = wakeWordName(s.persona.name || "Argus");
-  const nameHint = wakeNameHint(s.persona.name || "Argus");
+  const assistant = s.persona.name || "Argus";
+  const name = wakeWordName(assistant);
+  const nameHint = wakeNameHint(assistant);
   const quiet = s.announce?.quietHours;
-  const voiceHome = useVoiceHome();
   const main = useMainPc();
+  const localVoice = useGoogleVoice();
+  const mainVoice = useGoogleVoice(main);
+
   return (
     <>
-      <Group>
+      <Group title="Listening">
         <Row label="Voice" hint={onCable && v.enabled
           ? <span className="row__hint-warn">The call cable can’t hear you. Choose a mic in Microphone &amp; speakers.</span>
-          : "Listen for the wake word and accept push-to-talk."}>
+          : "Turn on the microphone for voice requests and push-to-talk."}>
           <Switch checked={v.enabled} onChange={(enabled) => void patchSettings({ voice: { enabled } })} label="Voice" />
         </Row>
         <Row
           label="Wake word"
           hint={
             <>
-              Say “Hey {name}”. It follows the assistant's name and runs on this PC; audio never leaves it.
-              {quiet?.enabled && ` Paused during quiet hours (${quiet.start}–${quiet.end}); push-to-talk still works.`}
+              Say “Hey {name}” to start. Detection happens on this PC.
+              {quiet?.enabled && ` Paused during quiet hours (${quiet.start}–${quiet.end}). Push-to-talk still works.`}
               {nameHint && <span className="row__hint-warn"> {nameHint}</span>}
             </>
           }
         >
           <Switch checked={v.wakeWord} disabled={!v.enabled} onChange={(wakeWord) => void patchSettings({ voice: { wakeWord } })} label="Wake word" />
         </Row>
-        <Row label="Double-check the wake word" hint={`After it hears the wake word, speech recognition confirms “${name}” was said before listening. Fewer false wakes, a fraction of a second later.`}>
-          <Switch
-            checked={v.wakeVerify !== false}
-            disabled={!v.enabled || !v.wakeWord}
-            onChange={(wakeVerify) => void patchSettings({ voice: { wakeVerify } })}
-            label="Double-check the wake word"
-          />
-        </Row>
-        <Row label="Wake word sensitivity" hint="Higher hears you from across the room but may trigger on TV.">
-          <Slider
-            label="Wake word sensitivity"
-            min={0}
-            max={1}
-            step={0.05}
-            value={v.wakeSensitivity}
-            onChange={(wakeSensitivity) => void patchSettings({ voice: { wakeSensitivity } })}
-            format={(x) => `${Math.round(x * 100)}%`}
-          />
-        </Row>
-        <Row label="Speak replies" hint="Read answers aloud when you asked by voice.">
-          <Switch checked={v.speakReplies} onChange={(speakReplies) => void patchSettings({ voice: { speakReplies } })} label="Speak replies" />
-        </Row>
-        <Row label="Keep listening after a reply" hint="For about five seconds after Argus answers, say more without the wake word. “Thanks” or silence ends it.">
+        <details className="voice-options">
+          <summary><ChevronRight size={14} /> Wake word options</summary>
+          <Row label="Wake word sensitivity" hint="Higher settings help across a room but can pick up voices from the TV.">
+            <Slider
+              label="Wake word sensitivity"
+              min={0}
+              max={1}
+              step={0.05}
+              value={v.wakeSensitivity}
+              onChange={(wakeSensitivity) => void patchSettings({ voice: { wakeSensitivity } })}
+              format={(x) => `${Math.round(x * 100)}%`}
+            />
+          </Row>
+          <Row label="Double-check the wake word" hint={`Confirm you said “${name}” before listening. This reduces false starts but takes a little longer.`}>
+            <Switch
+              checked={v.wakeVerify !== false}
+              disabled={!v.enabled || !v.wakeWord}
+              onChange={(wakeVerify) => void patchSettings({ voice: { wakeVerify } })}
+              label="Double-check the wake word"
+            />
+          </Row>
+        </details>
+        <Row label="Keep listening after a reply" hint="Wait five seconds for a follow-up without the wake word.">
           <Switch checked={v.followUp !== false} disabled={!v.enabled} onChange={(followUp) => void patchSettings({ voice: { followUp } })} label="Keep listening after a reply" />
         </Row>
-        <Row label="Sounds" hint="A soft tone when Argus starts and stops listening, and one when a task takes a few seconds.">
-          <Switch checked={v.earcons !== false} disabled={!v.enabled} onChange={(earcons) => void patchSettings({ voice: { earcons } })} label="Sounds" />
-        </Row>
-      </Group>
-      <AlwaysListeningGroup />
-      <Group title="Listening while Argus talks">
-        <Row label="Echo cancellation" hint="Removes Argus's own voice from the microphone, so it doesn't hear itself on speakers. Runs on this PC.">
-          <Switch checked={v.echoCancel === true} disabled={!v.enabled} onChange={(echoCancel) => void patchSettings({ voice: { echoCancel } })} label="Echo cancellation" />
-        </Row>
-        <Row label="Talk over Argus" hint="Start speaking while Argus is talking and it stops to listen, without the wake word. Needs echo cancellation.">
-          <Switch
-            checked={v.talkOver === true}
-            disabled={!v.enabled || v.echoCancel !== true}
-            onChange={(talkOver) => void patchSettings({ voice: { talkOver } })}
-            label="Talk over Argus"
-          />
-        </Row>
         <Row
-          label="Live fact-check"
-          hint="Lets you say “fact-check this”: Argus then listens to the room for up to 30 minutes, checks claims on the web and shows the doubtful ones here."
-          more="It only listens while a session is shown on screen."
+          label="Always listening"
+          hint={`Everything said near this PC goes to ${assistant} until you switch it off.`}
+          more={`Hold the sphere or say “keep listening” and “stop listening”. ${assistant} drops what doesn't sound meant for it (a TV, other people talking), but it can be wrong. Speech is turned into text on this PC and the audio isn't kept. What's taken goes to the chat like any request. While ${assistant} talks it doesn't listen, unless Talk over Argus is on. It's off again after a restart and when quiet hours start.`}
         >
-          <Switch checked={v.factCheck === true} disabled={!v.enabled} onChange={(factCheck) => void patchSettings({ voice: { factCheck } })} label="Live fact-check" />
+          <Switch checked={alwaysOn} disabled={!v.enabled || !connected} onChange={(on) => void setAlwaysOn(on)} label="Always listening" />
         </Row>
+        {alwaysOn && <ListeningTimeout />}
       </Group>
-      <GoogleVoiceGroup />
-      {main && <GoogleVoiceGroup onMain={main} />}
-      <Group title="Speaking voice" description={`Press play to hear a voice. ${voiceHome}`}>
-        <VoicePicker value={s.persona.voice} onChange={(voice) => void patchSettings({ persona: { voice } })} />
+      <Group title="Replies">
+        <Row label="Speak replies" hint="Read answers aloud when you ask by voice.">
+          <Switch checked={v.speakReplies} onChange={(speakReplies) => void patchSettings({ voice: { speakReplies } })} label="Speak replies" />
+        </Row>
+        <SpeakingVoice status={localVoice.status} />
         <Row label="Speech rate">
           <Slider
             label="Speech rate"
@@ -524,6 +569,33 @@ export function VoiceSection() {
           />
         </Row>
       </Group>
+      <details className="voice-advanced">
+        <summary>Advanced voice settings <ChevronRight size={16} /></summary>
+        <Row label="Sounds" hint="Play a tone when listening starts or stops, and when a task takes a few seconds.">
+          <Switch checked={v.earcons !== false} disabled={!v.enabled} onChange={(earcons) => void patchSettings({ voice: { earcons } })} label="Sounds" />
+        </Row>
+        {!alwaysOn && <ListeningTimeout />}
+        <Row label="Echo cancellation" hint={`Keep ${assistant} from hearing its own voice through speakers. Runs on this PC.`}>
+          <Switch checked={v.echoCancel === true} disabled={!v.enabled} onChange={(echoCancel) => void patchSettings({ voice: { echoCancel } })} label="Echo cancellation" />
+        </Row>
+        <Row label="Talk over Argus" hint="Start speaking to interrupt a reply without the wake word. Requires echo cancellation.">
+          <Switch
+            checked={v.talkOver === true}
+            disabled={!v.enabled || v.echoCancel !== true}
+            onChange={(talkOver) => void patchSettings({ voice: { talkOver } })}
+            label="Talk over Argus"
+          />
+        </Row>
+        <Row
+          label="Live fact-check"
+          hint="Say “fact-check this” to listen to the room for up to 30 minutes and check claims on the web."
+          more="It only listens while a session is shown on screen."
+        >
+          <Switch checked={v.factCheck === true} disabled={!v.enabled} onChange={(factCheck) => void patchSettings({ voice: { factCheck } })} label="Live fact-check" />
+        </Row>
+        <GoogleVoiceGroup {...localVoice} />
+        {main && <GoogleVoiceGroup {...mainVoice} />}
+      </details>
     </>
   );
 }
@@ -852,7 +924,7 @@ function WebSearchGroup() {
     >
       {brave ? (
         <Row label="Brave Search API key" hint={`Saved on ${where}. It never leaves it except to talk to Brave.`}>
-          <Button variant="ghost" loading={busy} onClick={() => void save(null)}>
+          <Button variant="ghost" data-skip-jump loading={busy} onClick={() => void save(null)}>
             Remove key
           </Button>
         </Row>

@@ -161,7 +161,7 @@ const CALL_MODEL = "claude-sonnet-5-5";
 const CALL_SLOW_MS = 6_000;
 /** Core-only phone tool: location permission + a fix ("status"), or save the parking spot ("park"). */
 const PLACE_TOOL = "phone_core_place";
-export const CORE_VERSION = "1.21.1";
+export const CORE_VERSION = "1.22.0";
 
 export interface CoreOptions {
   dataDir: string;

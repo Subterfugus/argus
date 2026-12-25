@@ -28,9 +28,10 @@ export function useSceneId(): SceneId {
   return useJarvis((s) => s.settings?.appearance?.scene ?? "void");
 }
 
-/** Puts the scene on <html data-scene>, which swaps the palette tokens in scenes.css. */
-export function useSceneAttr(): Scene {
-  const id = useSceneId();
+/** Puts the scene on <html data-scene>, which swaps the palette tokens in scenes.css. `fixed`: a look that has no themes. */
+export function useSceneAttr(fixed?: SceneId): Scene {
+  const chosen = useSceneId();
+  const id = fixed ?? chosen;
   useEffect(() => {
     document.documentElement.dataset.scene = id;
   }, [id]);

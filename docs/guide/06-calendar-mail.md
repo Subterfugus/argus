@@ -25,7 +25,7 @@ On the desktop, Calendar opens in **Week** and remembers the view you choose. Cl
 
 Click an empty time slot to start an event at that time, or use **New event**. Click an event to see the details. You can edit Argus events, make an editable copy of a linked event, or cancel a pending reminder or phone alarm. In **Month**, double-click an empty day to add an event.
 
-Open **Linked calendars** to hide or show individual calendars and alarms while you’re on the page. The same menu lets you manage linked calendars and download Argus events as an .ics file.
+Choose **Linked calendars** (the layers icon) to hide or show individual calendars and alarms while you’re on the page. The same menu lets you manage linked calendars and download Argus events as an .ics file.
 
 Use T for today, M, W and D for month, week and day, and N for a new event. The arrow keys move the selected date. Enter opens the day, and Page Up and Page Down move by the current view.
 

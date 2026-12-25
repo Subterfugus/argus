@@ -15,6 +15,8 @@ import "./styles/onboarding.css";
 import "./styles/home.css";
 import "./styles/scenes.css";
 import "./styles/deep.css";
+import "./looks/looks.css";
+import "./looks/eclipse/eclipse.css"; // last: every rule in it is for <html data-look="eclipse">
 import { currentWindowKind, isTauri, native } from "./lib/native";
 import { onCoreEvent, startJarvis } from "./lib/store";
 import { startComputerBanner } from "./lib/computerBanner";

@@ -4,15 +4,40 @@ import { ORB_PALETTES, useOrbColor } from "@/orb/palettes";
 import { cx } from "@/components/ui";
 import { patchSettings } from "@/lib/store";
 import { SCENE_LIST, useSceneId } from "@/scenes/scenes";
+import { LOOKS, setLook, useLook } from "@/looks/look";
+import classicArt from "@/looks/art/classic.webp";
+import eclipseArt from "@/looks/art/eclipse.webp";
 import { Group } from "./Settings";
+
+const ART = { classic: classicArt, eclipse: eclipseArt };
 
 export function AppearanceSection() {
   const current = useOrbColor();
   const scene = useSceneId();
+  const look = useLook();
   return (
     <>
-      <Group title="Theme" description="Background and glow for the whole app. Each theme also picks a matching sphere colour.">
-        <div className="scene-cards" role="radiogroup" aria-label="Theme">
+      <Group title="Look" description="Choose a look for this window on this PC. Switch back at any time.">
+        <div className="look-cards" role="radiogroup" aria-label="Look">
+          {LOOKS.map((l) => (
+            <label key={l.id} className={cx("look-card", l.id === look && "is-on")}>
+              <input type="radio" name="look" value={l.id} checked={l.id === look} onChange={() => setLook(l.id)} />
+              <img src={ART[l.id]} alt="" width={480} height={300} />
+              <span className="look-card__name">{l.name}</span>
+              <span className="look-card__about">{l.about}</span>
+            </label>
+          ))}
+        </div>
+      </Group>
+      <Group
+        title="Theme"
+        description={
+          look === "eclipse"
+            ? "Eclipse has colours of its own. Themes come back when you switch to Classic."
+            : "Background and glow for the whole app. Each theme also picks a matching sphere colour."
+        }
+      >
+        <div className="scene-cards" role="radiogroup" aria-label="Theme" hidden={look === "eclipse"}>
           {SCENE_LIST.map((s) => {
             const on = s.id === scene;
             return (
@@ -34,7 +59,7 @@ export function AppearanceSection() {
           })}
         </div>
       </Group>
-      <Group title="Sphere colour" description="The sphere on Home, in the popup and on your phone, and the highlight colour on every page.">
+      <Group title="Sphere colour" description={look === "eclipse" ? "The sphere in the popup and on your phone." : "The sphere on Home, in the popup and on your phone, and the highlight colour on every page."}>
         <div className="orb-swatches" role="radiogroup" aria-label="Sphere colour">
           {ORB_PALETTES.map((p) => {
             const on = p.id === current;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { AlarmClock, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Link2, Lock, MapPin, Plus, Repeat2, Settings2, Timer, Trash2, X } from "lucide-react";
+import { AlarmClock, Bell, Check, ChevronLeft, ChevronRight, Copy, Download, Layers, Link2, Lock, MapPin, Plus, Repeat2, Settings2, Timer, Trash2, X } from "lucide-react";
 import type { CalendarAlarmInfo, CalendarEvent, CalendarEventInput, CalendarFeed, CalendarRepeat } from "@jarvis/protocol";
 import { Button, IconButton, Modal, Segmented, Select, Switch, TextArea, TextInput, cx } from "@/components/ui";
 import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
@@ -315,7 +315,23 @@ export function CalendarView() {
     <div className="cw-root" ref={rootRef}>
       <div className="cw-page">
         <header className="cw-toolbar">
-          <h1 className="view-title">Calendar</h1>
+          <h1 className="view-title cw-range" aria-live="polite">
+            <span>{label} {year}</span>
+            {view === "week" && <span className="sr-only">{dayText(range.from)} to {dayText(last)}</span>}
+            <input
+              type="date" value={ymd(cursor)} aria-label="Jump to date" title="Jump to date"
+              onClick={(e) => { if (navigator.userActivation.isActive) e.currentTarget.showPicker?.(); }}
+              onChange={(e) => {
+                const date = fromInputs(e.target.value, "");
+                if (date) jumpTo(date);
+              }}
+            />
+          </h1>
+          <div className="cw-nav">
+            <IconButton label={`Previous ${view} (PageUp)`} icon={<ChevronLeft size={16} />} onClick={() => step(-1)} />
+            <IconButton label={`Next ${view} (PageDown)`} icon={<ChevronRight size={16} />} onClick={() => step(1)} />
+            <Button onClick={() => jumpTo(sod(Date.now()))} title="Today (T)">Today</Button>
+          </div>
           <CalendarSources
             feeds={feeds}
             events={events ?? []}
@@ -331,26 +347,6 @@ export function CalendarView() {
             exporting={exporting}
             canEdit={canEdit}
           />
-          <Button size="sm" variant="primary" icon={<Plus size={14} />} disabled={!canEdit} onClick={() => newAt(cursor)} title="New event (N)">
-            New event
-          </Button>
-        </header>
-        <div className="cw-nav">
-          <Button size="sm" onClick={() => jumpTo(sod(Date.now()))} title="Today (T)">Today</Button>
-          <IconButton size="sm" label={`Previous ${view} (PageUp)`} icon={<ChevronLeft size={16} />} onClick={() => step(-1)} />
-          <IconButton size="sm" label={`Next ${view} (PageDown)`} icon={<ChevronRight size={16} />} onClick={() => step(1)} />
-          <h2 className="cw-range" aria-live="polite">
-            <span>{label} <span>{year}</span></span>
-            {view === "week" && <span className="sr-only">{dayText(range.from)} to {dayText(last)}</span>}
-            <input
-              type="date" value={ymd(cursor)} aria-label="Jump to date" title="Jump to date"
-              onClick={(e) => { if (navigator.userActivation.isActive) e.currentTarget.showPicker?.(); }}
-              onChange={(e) => {
-                const date = fromInputs(e.target.value, "");
-                if (date) jumpTo(date);
-              }}
-            />
-          </h2>
           <Segmented<CalView>
             size="sm"
             label="Calendar view"
@@ -362,7 +358,10 @@ export function CalendarView() {
               { value: "month", label: "Month", hint: "M" },
             ]}
           />
-        </div>
+          <Button variant="primary" icon={<Plus size={15} />} disabled={!canEdit} onClick={() => newAt(cursor)} title="New event (N)">
+            New event
+          </Button>
+        </header>
 
         {error && (
           <div className="cw-error" role="alert">
@@ -446,10 +445,9 @@ function CalendarSources(p: {
         close();
       }
     }}>
-      <Button ref={button} variant="ghost" size="sm" icon={<Link2 size={15} />} trailing={<ChevronDown size={12} />}
-        aria-controls={open ? id : undefined} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-        {filtered ? "Calendars filtered" : "Linked calendars"}
-      </Button>
+      <IconButton ref={button} label={filtered ? "Linked calendars (filtered)" : "Linked calendars"} active={filtered || open}
+        icon={<Layers size={19} strokeWidth={1.7} />} aria-controls={open ? id : undefined} aria-expanded={open}
+        aria-haspopup="dialog" onClick={() => setOpen(!open)} />
       {open && (
         <div className="cw-menu" id={id} role="dialog" aria-label="Linked calendars">
           <header>Show on calendar <IconButton size="sm" label="Close" icon={<X size={14} />} onClick={close} /></header>
@@ -526,9 +524,8 @@ function EventBlock({ e, now, onOpen, style, month, minutes = 0, day }: EventPro
       {name}
       {tall && (
         <span className="cw-meta">
-          {entered ? "← " : gridTime(e.start)}
-          {!entered && !continues && <span>–</span>}
-          {continues ? " →" : <span>{gridTime(endOf(e))}</span>}
+          {entered ? "← " : timeText(e.start)}
+          {continues ? " →" : <span className={entered ? undefined : "cw-end"}>{!entered && " – "}{timeText(endOf(e))}</span>}
         </span>
       )}
       {minutes >= 90 && e.location && <span className="cw-place">{e.location}</span>}

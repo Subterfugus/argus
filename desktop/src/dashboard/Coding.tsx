@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, LayoutGrid, MessageSquarePlus, RefreshCw, Reply, SendHorizontal, Sparkles } from "lucide-react";
+import { ChevronRight, ExternalLink, LayoutGrid, MessageSquarePlus, RefreshCw, Reply, SendHorizontal, Sparkles, X } from "lucide-react";
 import type { T3Thread } from "@jarvis/protocol";
-import { Button, Empty, IconButton, Skeleton, cx } from "@/components/ui";
+import { Button, Empty, IconButton, MenuButton, Select, Skeleton } from "@/components/ui";
 import { relativeTime } from "@/lib/format";
 import { native } from "@/lib/native";
 import { rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
@@ -24,18 +24,16 @@ export function CodingView() {
   const t3Available = useJarvis((s) => s.setup?.t3);
   const [threads, setThreads] = useState<T3Thread[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [project, setProject] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const go = useNav((s) => s.go);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
     try {
       setThreads(await rpc("t3.threads", {}));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setRefreshing(false);
     }
   }, []);
 
@@ -47,27 +45,18 @@ export function CodingView() {
   }, [conn, refresh]);
 
   const projects = useMemo(() => {
-    const map = new Map<string, { name: string; threads: T3Thread[] }>();
-    for (const t of threads ?? []) {
-      const p = map.get(t.projectId) ?? { name: t.projectName, threads: [] };
-      p.threads.push(t);
-      map.set(t.projectId, p);
-    }
-    for (const p of map.values())
-      p.threads.sort((a, b) => STATUS[a.status].rank - STATUS[b.status].rank || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-    return [...map.entries()].sort(
-      (a, b) => Math.min(...a[1].threads.map((t) => STATUS[t.status].rank)) - Math.min(...b[1].threads.map((t) => STATUS[t.status].rank)),
-    );
+    const names = new Map((threads ?? []).map((t) => [t.projectId, t.projectName]));
+    return [...names].sort((a, b) => a[1].localeCompare(b[1]));
   }, [threads]);
-
-  const counts = useMemo(() => {
-    const c = { running: 0, waiting: 0 };
-    for (const t of threads ?? []) {
-      if (t.status === "running") c.running++;
-      if (t.status === "waiting") c.waiting++;
-    }
-    return c;
-  }, [threads]);
+  const selected = projects.some(([id]) => id === project) ? project : "";
+  const groups = useMemo(() => {
+    const visible = (threads ?? []).filter((t) => !selected || t.projectId === selected);
+    visible.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    return Object.entries(STATUS)
+      .sort(([, a], [, b]) => a.rank - b.rank)
+      .map(([key, status]) => ({ key, ...status, rows: visible.filter((t) => t.status === key) }))
+      .filter((group) => group.rows.length);
+  }, [threads, selected]);
 
   const openChat = useNav((s) => s.openChat);
   const summarise = async (t: T3Thread) => {
@@ -82,24 +71,21 @@ export function CodingView() {
   return (
     <div className="page page--wide">
       <header className="page__head">
-        <div>
-          <h1 className="view-title">Coding</h1>
-          <p className="page__sub">
-            {threads == null
-              ? "Your T3 Code threads."
-              : counts.running || counts.waiting
-                ? [counts.running && `${counts.running} running`, counts.waiting && `${counts.waiting} waiting on you`].filter(Boolean).join(", ") + "."
-                : "Nothing running right now."}
-          </p>
-        </div>
+        <h1 className="view-title">Coding</h1>
         <div className="page__actions">
+          {projects.length > 1 && (
+            <Select aria-label="Filter by project" className="t3-filter" value={selected} onChange={(e) => setProject(e.target.value)}>
+              <option value="">All projects</option>
+              {projects.map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+            </Select>
+          )}
           <Button icon={<LayoutGrid size={14} />} title="Every coding agent at work, fullscreen" onClick={() => void native.openAgentWall().catch((e) => toast({ title: "Couldn't open the agent wall", body: String(e), level: "error" }))}>
             Agent wall
           </Button>
-          <Button icon={<ExternalLink size={14} />} onClick={() => void native.openUrl("t3code://")}>
-            Open T3 Code
-          </Button>
-          <IconButton label="Refresh" icon={<RefreshCw size={15} className={cx(refreshing && "spin")} />} onClick={() => void refresh()} />
+          <MenuButton label="More coding actions" items={[
+            { id: "open", label: "Open T3 Code", icon: <ExternalLink size={14} />, onSelect: () => void native.openUrl("t3code://") },
+            { id: "refresh", label: "Refresh", icon: <RefreshCw size={14} />, onSelect: () => void refresh() },
+          ]} />
         </div>
       </header>
 
@@ -133,33 +119,41 @@ export function CodingView() {
           }
         />
       ) : (
-        projects.map(([pid, p]) => (
-          <section key={pid} className="t3-project" aria-label={p.name}>
-            <h2 className="t3-project__name">{p.name}</h2>
-            <ul className="t3-list" role="list">
-              {p.threads.map((t) => {
-                const st = STATUS[t.status];
-                return (
-                  <li key={t.id} className={cx("t3-row", `is-${t.status}`)}>
-                    <span className={cx("t3-status", `t3-status--${st.tone}`)}>{st.label}</span>
-                    <div className="t3-row__main">
-                      <div className="t3-row__title">{t.title}</div>
-                      {t.lastMessage && <div className="t3-row__last selectable">{t.lastMessage}</div>}
+        // Keep thread keys in one list so an agent changing state during polling doesn't lose an in-progress reply.
+        <div className="t3-list">
+          {groups.flatMap(({ key, label, tone, rows }) => [
+            <h2 key={`status-${key}`} className={`t3-project__name t3-status--${tone}`}>
+              {label} <span className="section-count">{rows.length}</span>
+            </h2>,
+            ...rows.map((t) => {
+              const open = expanded === t.id;
+              return (
+                <div key={t.id} className="t3-row">
+                  <button className="t3-row__main" aria-expanded={open} onClick={() => setExpanded(open ? null : t.id)}>
+                    <ChevronRight size={15} />
+                    <span className="t3-row__title">{t.title}</span>
+                    {!open && t.lastMessage && <span className="t3-row__last">{t.lastMessage}</span>}
+                  </button>
+                  <span className="t3-row__project" title={t.projectName}>{t.projectName}</span>
+                  <span className="t3-row__time num">{t.updatedAt ? relativeTime(t.updatedAt) : ""}</span>
+                  <ThreadActions t={t} compact onSent={() => void refresh()} />
+                  {open && (
+                    <div className="t3-row__detail">
+                      <p className="selectable">{t.lastMessage || "Open T3 Code to see the full thread."}</p>
+                      <Button size="sm" icon={<Sparkles size={13} />} onClick={() => void summarise(t)}>Summarise</Button>
                     </div>
-                    <span className="t3-row__time num">{t.updatedAt ? relativeTime(t.updatedAt) : ""}</span>
-                    <ThreadActions t={t} onSummarise={() => void summarise(t)} />
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))
+                  )}
+                </div>
+              );
+            }),
+          ])}
+        </div>
       )}
     </div>
   );
 }
 
-export function ThreadActions({ t, onSummarise, onSent }: { t: T3Thread; onSummarise?: () => void; onSent?: () => void }) {
+export function ThreadActions({ t, compact, onSent }: { t: T3Thread; compact?: boolean; onSent?: () => void }) {
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -204,17 +198,19 @@ export function ThreadActions({ t, onSummarise, onSent }: { t: T3Thread; onSumma
             }
           }}
         />
+        <IconButton size="sm" type="button" label="Cancel reply" icon={<X size={14} />} disabled={busy} onClick={() => setReplying(false)} />
         <IconButton size="sm" type="submit" label="Send" icon={<SendHorizontal size={14} />} disabled={!text.trim() || busy} />
       </form>
     );
   return (
     <span className="t3-row__actions">
-      <Button size="sm" variant={t.status === "waiting" ? "primary" : "secondary"} icon={<Reply size={13} />} onClick={() => setReplying(true)}>
-        Reply
-      </Button>
-      {onSummarise && <Button size="sm" icon={<Sparkles size={13} />} onClick={onSummarise}>
-        Summarise
-      </Button>}
+      {compact && t.status !== "waiting" ? (
+        <IconButton label={`Reply to ${t.title}`} icon={<Reply size={15} />} onClick={() => setReplying(true)} />
+      ) : (
+        <Button size="sm" variant={t.status === "waiting" ? "primary" : "secondary"} icon={<Reply size={13} />} onClick={() => setReplying(true)}>
+          Reply
+        </Button>
+      )}
     </span>
   );
 }

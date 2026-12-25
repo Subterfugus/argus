@@ -1,0 +1,332 @@
+/* Settings and Guide have one local index. Only the entries under its search field scroll. */
+.settings.reading {
+  --inset: clamp(16px, 1.75vw, 22px);
+  grid-template-columns: clamp(244px, 24vw, 308px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.reading .settings__nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: clamp(16px, 3vh, 28px) var(--inset) 0;
+  overflow: hidden;
+}
+.reading .settings__nav .view-title {
+  margin: 0 0 18px;
+  font-size: 31px;
+  padding-top: 6px;
+}
+.reading .settings__search {
+  flex: none;
+  height: 38px;
+  margin-bottom: 14px;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+}
+.reading .settings__search:not(:focus-within, :hover) {
+  border-color: var(--hairline);
+}
+.reading .settings__search input::-webkit-search-cancel-button {
+  display: none;
+}
+.reading__list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 calc(0px - var(--inset));
+  padding: 3px calc(var(--inset) - 8px) 32px;
+  scrollbar-width: thin;
+}
+.reading__group {
+  border-bottom: 1px solid var(--hairline);
+  padding: 5px 0;
+}
+.reading__toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 0 9px;
+  min-height: 46px;
+  font-weight: 510;
+  color: var(--text-dim);
+  border-radius: var(--r);
+}
+.reading__toggle[aria-expanded="true"] {
+  color: var(--text);
+}
+.reading__toggle svg {
+  color: var(--text-quiet);
+}
+.reading__toggle[aria-expanded="true"] svg,
+.reading details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.reading__toggle:hover,
+.reading .settings__nav-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.reading__group ul[hidden] {
+  display: none;
+}
+.reading .reading__group ul {
+  gap: 0;
+  padding-bottom: 9px;
+}
+.reading .settings__nav-item {
+  height: auto;
+  min-height: 39px;
+  font-size: 13.5px;
+  font-weight: 440;
+  line-height: 1.5;
+  gap: 11px;
+  white-space: normal;
+  padding: 9px 10px 9px 19px;
+}
+.reading .settings__nav-item > svg {
+  color: inherit;
+}
+.reading .settings__nav-item.is-active {
+  background: color-mix(in srgb, var(--accent) 11%, var(--bg));
+  color: var(--accent);
+}
+.reading .settings__nav-item--hit,
+.reading .reading__setup {
+  padding-inline: 9px;
+}
+.reading .settings__nav-item--hit {
+  color: var(--text);
+  font-weight: 500;
+}
+.reading .settings__hit-where {
+  font-weight: 420;
+}
+.reading .settings__none,
+.reading .guide__none {
+  overflow-wrap: anywhere;
+}
+.reading .guide__hit {
+  padding: 6px 10px 6px 31px;
+}
+
+/* One comfortable measure for a setting and its control. */
+.reading .settings__inner {
+  container: preferences / inline-size;
+  width: calc(100% - clamp(56px, 10vw, 160px));
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 36px 0 70px;
+}
+.reading .settings__title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 32px;
+}
+.reading .audio-link {
+  padding: 6px 8px;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 480;
+  border-radius: var(--r);
+}
+.reading .audio-link:hover {
+  background: var(--surface-2);
+}
+.reading .settings__inner .group {
+  padding: 0;
+  margin-top: 30px;
+  border-top: 0;
+}
+.reading .group__head {
+  padding-bottom: 13px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.reading .group__title {
+  font-size: 21px;
+  line-height: 1.2;
+}
+.reading .group__head + .group__body:has(> :first-child:not(.row)) {
+  padding-top: 12px;
+}
+.reading .row {
+  padding: 13px 0;
+  min-height: 62px;
+  gap: 20px;
+}
+.reading .row__label {
+  font-size: 15px;
+}
+.reading .row__hint {
+  max-width: 65ch;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.reading .row.is-found,
+.reading .group.is-found {
+  background: rgba(var(--accent-rgb), 0.08);
+  box-shadow: -3px 0 var(--accent);
+  padding-left: 14px;
+}
+.reading .slider {
+  width: 220px;
+}
+.reading .slider input::-webkit-slider-thumb {
+  background: var(--accent);
+}
+.reading .switch:not(.is-on) {
+  background: color-mix(in srgb, var(--text-quiet) 35%, var(--surface));
+  border-color: transparent;
+}
+.reading .switch:not(.is-on) .switch__thumb {
+  background: var(--text);
+}
+.reading .row:has(+ .voice-options) {
+  padding-bottom: 5px;
+}
+.reading .group__body .voice-options,
+.reading .group__body .voice-options + .row {
+  margin-top: 0;
+}
+.reading .voice-options {
+  border-bottom: 1px solid var(--hairline);
+}
+.reading .voice-advanced {
+  margin-top: 18px;
+  border-block: 1px solid var(--hairline);
+}
+.reading .voice-options > summary,
+.reading .voice-advanced > summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+.reading .voice-options > summary {
+  color: var(--accent);
+  font-size: 13px;
+  gap: 5px;
+  padding: 2px 0 13px;
+}
+.reading .voice-options > .row {
+  margin-left: 20px;
+}
+.reading .voice-advanced > summary {
+  justify-content: space-between;
+  color: var(--text-dim);
+  font-weight: 480;
+  min-height: 56px;
+}
+.reading .voice-advanced > summary:hover,
+.reading .voice-options > summary:hover {
+  color: var(--text);
+}
+.reading .voice-advanced > .row,
+.reading .voice-options > .row {
+  border-top: 1px solid var(--hairline);
+}
+
+/* Voice names from Google include a description after the name. */
+.reading__voices .group__desc {
+  margin-bottom: 14px;
+}
+.reading__voices .voices {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+.reading__voices .voice__name {
+  white-space: normal;
+}
+
+/* The Guide keeps its chapter text in Newsreader. */
+.guide.reading .guide__chapter {
+  max-width: 682px;
+  width: calc(100% - 84px);
+  margin-inline: auto;
+  padding: 42px 0 90px;
+}
+.reading .guide__head,
+.reading .guide__text,
+.reading .guide__turn {
+  max-width: none;
+}
+.reading .guide__head {
+  padding: 0;
+  margin-bottom: 20px;
+  border-bottom: 0;
+}
+.reading .guide__position {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.reading .guide__position p {
+  flex: 1;
+}
+.reading .guide__position p [aria-hidden] {
+  padding-inline: 7px;
+}
+.reading .guide__title {
+  font-size: 40px;
+  margin-top: 24px;
+}
+.reading .guide__text {
+  font: 410 18px/1.62 var(--font-serif);
+  color: color-mix(in srgb, var(--text) 60%, var(--text-dim));
+}
+.reading .guide__text h2 {
+  margin: 34px 0 14px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 26px;
+  font-size: 23px;
+}
+.reading .guide__text :is(h2, h3, strong) {
+  color: var(--text);
+}
+.reading .guide__text li + li {
+  margin-top: 0.75em;
+}
+.reading .guide__to-settings {
+  white-space: normal;
+}
+
+@media (max-width: 1120px) {
+  .reading .settings__inner,
+  .guide.reading .guide__chapter {
+    width: calc(100% - 64px);
+  }
+  .reading .settings__nav-item {
+    padding-inline: 10px 8px;
+    gap: 8px;
+  }
+}
+@media (max-height: 840px) {
+  .reading .settings__inner,
+  .guide.reading .guide__chapter {
+    padding-top: 28px;
+  }
+  .reading .settings__inner .group {
+    margin-top: 23px;
+  }
+  .reading .row {
+    padding-block: 11px;
+    min-height: 54px;
+  }
+  .reading .voice-advanced {
+    margin-top: 10px;
+  }
+}
+@container preferences (max-width: 540px) {
+  .reading .row:has(.select, .slider, .text-input, .picker__btn, .inline-field) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .reading .row__control {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
