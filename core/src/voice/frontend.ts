@@ -89,11 +89,11 @@ let kwsEnabled = false, strict = false;
 let total = 0;                   // samples received
 const pend = new Float32Array(WIN); let pendN = 0;
 const ring = new Float32Array(PREROLL); let ringPos = 0, ringFill = 0;
-let lastSpeech = false;
+let lastSpeech = false, epoch = 0;
 let stream = null, streamStrict = false, gateUntil = 0, cooldownUntil = 0;
 let stats = { samples: 0, vadMs: 0, kwsMs: 0, kwsMaxMs: 0, kwsActiveSamples: 0 };
 
-function post(m) { try { parentPort.postMessage(m); } catch (e) {} }
+function post(m) { try { parentPort.postMessage({ ...m, epoch }); } catch (e) {} }
 
 function makeSpotter(kwsCfg, keywordsFile) {
   return new sherpa.KeywordSpotter({
@@ -214,7 +214,13 @@ parentPort.on("message", (m) => {
         break;
       case "keywords": { const err = []; loadKeywords(m, err); if (err.length) post({ t: "error", msg: err.join("; ") }); break; }
       case "stats": post(Object.assign({ t: "stats" }, stats)); stats = { samples: 0, vadMs: 0, kwsMs: 0, kwsMaxMs: 0, kwsActiveSamples: 0 }; break;
-      case "reset": if (vad) vad.reset(); lastSpeech = false; dropStream(); break;
+      case "reset":
+        epoch = m.epoch;
+        if (vad) vad.reset();
+        lastSpeech = false;
+        pendN = ringFill = ringPos = total = gateUntil = cooldownUntil = 0;
+        dropStream();
+        break;
       case "exit": process.exit(0);
     }
   } catch (e) { post({ t: "error", msg: String(e && e.stack || e) }); }
@@ -256,6 +262,7 @@ export class FrontEnd {
   /** Workers being stopped on purpose: their exit isn't a crash. */
   private readonly stopping = new WeakSet<FrontEndWorker>();
   private readonly o: FrontEndOptions;
+  private epoch = 0;
   private kwSig = "";
   private cfgSig = "";
   private statsWaiters: ((s: Extract<FrontEndEvent, { t: "stats" }>) => void)[] = [];
@@ -316,8 +323,11 @@ export class FrontEnd {
         }
       };
       this.worker = w;
+      this.epoch = 0;
       w.unref();
-      w.on("message", (m: FrontEndEvent) => {
+      w.on("message", (m: FrontEndEvent & { epoch?: number }) => {
+        // A reconnect can leave old microphone events already in the worker's outgoing queue.
+        if (this.worker !== w || ((m.t === "vad" || m.t === "wake") && (m.epoch ?? 0) !== this.epoch)) return;
         if (m.t === "ready") {
           this.vadReady = m.vad;
           this.kwsReady = m.kws;
@@ -388,7 +398,7 @@ export class FrontEnd {
   }
 
   reset(): void {
-    this.worker?.postMessage({ t: "reset" });
+    this.worker?.postMessage({ t: "reset", epoch: ++this.epoch });
   }
 
   /** Per-period cost counters (reset on read). */

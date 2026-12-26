@@ -42,7 +42,7 @@ const CALENDAR: Line[] = [
   ["Enter", "Open the day"],
 ];
 const SETTINGS: Line[] = [["Ctrl+F", "Search settings (also /)"]];
-/** The sphere on Home and in the popup, while it has focus (holding it with the mouse does the same). */
+/** The eclipse on Home and in the popup, while it has focus (holding it with the mouse does the same). */
 const SPHERE: Line[] = [
   ["Shift+Enter", "Always listening on or off"],
   ["Space", "Held: the same. Pressed: talk, or stop"],
@@ -82,7 +82,7 @@ export function ShortcutsOverlay() {
       <div className="keys">
         <KeyList title="Anywhere in Argus" lines={APP} />
         <KeyList title="Chats and Home" lines={CHAT} />
-        <KeyList title="The sphere (hold it to keep listening)" lines={SPHERE} />
+        <KeyList title="Talk button (hold it to keep listening)" lines={SPHERE} />
         <KeyList title="Calendar" lines={CALENDAR} />
         <KeyList title="Settings" lines={SETTINGS} />
         {anywhere.length > 0 && <KeyList title="Anywhere in Windows" lines={anywhere} />}

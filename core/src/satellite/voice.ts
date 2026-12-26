@@ -24,6 +24,7 @@ const MAX_WAV_BASE64 = 8 * 1024 * 1024;
 
 interface Chunk {
   streamId: string;
+  seq?: number;
   final: boolean;
   wavBase64: string;
 }
@@ -42,6 +43,7 @@ export class MainVoice implements BorrowedVoice {
   private readonly streams = new Map<string, { take(c: Chunk): void; fail(why: string): void }>();
   /** voice.speak calls whose stream id hasn't come back yet. */
   private asking = 0;
+  private generation = 0;
   /** Chunks that arrived ahead of their call's answer (both can sit in one network read). */
   private readonly early = new Map<string, Chunk[]>();
 
@@ -60,7 +62,7 @@ export class MainVoice implements BorrowedVoice {
     const c = data as Partial<Chunk> | null;
     if (!c || typeof c.streamId !== "string" || !c.streamId || c.streamId.length > 100) return;
     if (typeof c.wavBase64 !== "string" || c.wavBase64.length > MAX_WAV_BASE64) return;
-    const chunk: Chunk = { streamId: c.streamId, final: c.final === true, wavBase64: c.wavBase64 };
+    const chunk: Chunk = { streamId: c.streamId, seq: c.seq, final: c.final === true, wavBase64: c.wavBase64 };
     const s = this.streams.get(chunk.streamId);
     if (s) return s.take(chunk);
     if (!this.asking) return; // a stream that was cancelled here
@@ -72,18 +74,22 @@ export class MainVoice implements BorrowedVoice {
 
   /** The link dropped: sentences in flight end now instead of waiting out their timeout. */
   linkDown(why: string): void {
+    this.generation++;
     for (const s of [...this.streams.values()]) s.fail(why);
     this.early.clear();
   }
 
-  async synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void) {
-    if (isCancelled()) return null;
+  async synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void, signal?: AbortSignal) {
+    if (signal?.aborted || isCancelled()) return null;
     const t0 = performance.now();
+    const generation = this.generation;
     let streamId: unknown;
     let early: Chunk[] = [];
     this.asking++;
     try {
       streamId = (await this.d.call<{ streamId?: unknown }>("voice.speak", { text, voice: voiceId, speed, chunkMs: CHUNK_MS }))?.streamId;
+      // Disconnection between the RPC answer and this continuation bypasses the streams map.
+      if (generation !== this.generation) throw new Error(`${this.d.mainName()} disconnected while starting the voice.`);
       if (typeof streamId === "string") early = this.early.get(streamId) ?? [];
     } finally {
       if (--this.asking === 0) this.early.clear();
@@ -93,6 +99,7 @@ export class MainVoice implements BorrowedVoice {
     const id = streamId;
     return new Promise<{ samples: Float32Array; sampleRate: number; ms: number } | null>((resolve, reject) => {
       const parts: Float32Array[] = [];
+      let next = 0;
       let timer: NodeJS.Timeout | undefined;
       let over = false;
       const finish = (end: () => void) => {
@@ -100,6 +107,7 @@ export class MainVoice implements BorrowedVoice {
         over = true;
         clearTimeout(timer);
         clearInterval(poll);
+        signal?.removeEventListener("abort", cancel);
         this.streams.delete(id);
         end();
       };
@@ -115,19 +123,27 @@ export class MainVoice implements BorrowedVoice {
           void this.d.call("voice.cancel", { streamId: id }).catch(() => {});
           resolve(null);
         });
-      const poll = setInterval(() => {
+      const poll = signal ? undefined : setInterval(() => {
         if (isCancelled()) cancel();
       }, 25);
-      poll.unref?.();
+      poll?.unref?.();
+      if (signal?.aborted || isCancelled()) return cancel();
+      signal?.addEventListener("abort", cancel, { once: true });
       const take = (c: Chunk) => {
         if (over) return;
         if (isCancelled()) return cancel();
+        if (c.seq !== undefined) {
+          if (c.seq < next) return;
+          if (c.seq !== next) return finish(() => reject(new Error(`${this.d.mainName()} skipped part of the voice.`)));
+          next++;
+        }
         const wav = int16FromWav(Buffer.from(c.wavBase64, "base64"));
         if (wav?.pcm.length) {
           const f = resampleLinear(int16ToFloat(wav.pcm), wav.sampleRate, SAMPLE_RATE);
           parts.push(f);
           onPiece?.(f);
         }
+        if (over) return;
         if (!c.final) return wait(NEXT_AUDIO_MS);
         finish(() => {
           const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0));

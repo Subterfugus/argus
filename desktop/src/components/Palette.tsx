@@ -4,12 +4,9 @@ import { AppWindow, BellPlus, BellOff, BookOpen, Cpu, Eclipse, FolderOpen, Gamep
 import { toggleAlwaysOn } from "@/lib/alwayson";
 import { NAV, useNav } from "@/dashboard/Dashboard";
 import { SETTINGS_SECTIONS, SETTING_ENTRIES, matchScore as score, sectionById } from "@/dashboard/settings/catalog";
-import { requestNewReminder } from "@/dashboard/Activity";
-import { openJarvisChrome } from "@/dashboard/settings/Chrome";
-import { openJarvisBrowser } from "@/dashboard/settings/Browser";
+import { requestNewReminder, openJarvisChrome, openJarvisBrowser } from "@/lib/openers";
 import { gamingMode } from "@/lib/compat";
-import { SCENE_LIST } from "@/scenes/scenes";
-import { LOOKS, setLook, useLook } from "@/looks/look";
+import { chooseTheme, ECLIPSE_THEMES, useEclipseTheme } from "@/scenes/scenes";
 import { patchSettings, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { useGuide } from "@/lib/guide";
 import { useBrowsesElsewhere } from "@/lib/appBrowser";
@@ -77,7 +74,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const name = settings?.persona.name || "Argus";
   const search = useChatSearch(query, { limit: 8, delay: 160 });
 
-  const look = useLook();
+  const activeTheme = useEclipseTheme();
   const items = useMemo(() => {
     const done = (fn: () => void) => () => {
       onClose();
@@ -257,24 +254,14 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         icon: <Settings2 size={15} />,
         run: done(() => go("settings", e.section, e.label)),
       })),
-      ...LOOKS.map<Item>((l) => ({
-        id: `look-${l.id}`,
+      ...ECLIPSE_THEMES.map<Item>((theme) => ({
+        id: `theme-${theme.orb ?? "original"}`,
         group: "Themes",
-        label: `${l.name} look`,
-        hint: l.id === look ? "Current" : undefined,
-        keywords: "look appearance theme eclipse classic 3d",
-        icon: <Eclipse size={15} />,
-        run: done(() => setLook(l.id)),
-      })),
-      // Eclipse has colours of its own, so a theme would change nothing there.
-      ...(look === "eclipse" ? [] : SCENE_LIST).map<Item>((sc) => ({
-        id: `theme-${sc.id}`,
-        group: "Themes",
-        label: `${sc.name} theme`,
-        hint: settings?.appearance?.scene === sc.id || (!settings?.appearance?.scene && sc.id === "void") ? "Current" : undefined,
-        keywords: "theme appearance colour color",
-        icon: <span className="palette__swatch" style={{ background: sc.swatch.bg, boxShadow: `inset 0 0 0 1px ${sc.swatch.accent}55, 0 0 10px ${sc.swatch.glow}` }} />,
-        run: done(() => void patchSettings({ appearance: { scene: sc.id, orb: sc.orb } })),
+        label: `${theme.name} theme`,
+        hint: activeTheme === theme.orb ? "Current" : undefined,
+        keywords: `eclipse theme appearance colour color ${theme.keyword}`,
+        icon: <Eclipse size={15} color={theme.colour} />,
+        run: done(() => chooseTheme(theme)),
       })),
       ...conversations.slice(0, 200).map<Item>((c) => ({
         id: `chat-${c.id}`,
@@ -326,7 +313,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         run: done(() => openChat(h.conversation.id, h.messageId)),
       }));
     return [...(ranked.length && score(q, ranked[0]!.label) >= 100 ? [...ranked, ask] : [ask, ...ranked]), ...found];
-  }, [query, conversations, settings, conn, alwaysOn, noBrowser, name, go, openChat, onClose, search.hits, guide, look]);
+  }, [query, conversations, settings, conn, alwaysOn, noBrowser, name, go, openChat, onClose, search.hits, guide, activeTheme]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {

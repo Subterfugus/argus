@@ -3,30 +3,20 @@ import assert from "node:assert/strict";
 
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)) };
-const { getLook, invited, markInvited, parseLook, setLook } = await import("../src/looks/look.ts");
+const { isThemedEclipse, setThemedEclipse } = await import("../src/looks/look.ts");
 const { Beat, beadAt, fly, limbX, Pace, placeOf, poseFor, QUALITY_STEPS, stateWeights, STRIP, VoiceTrail } = await import("../src/looks/eclipse/motion.ts");
 
 const SIZES = [[960, 640], [1179, 700], [1180, 760], [1440, 900], [1920, 1040], [2560, 1400], [960, 1400]];
 
-test("an update changes nothing: the look is Classic until someone picks another", () => {
-  assert.equal(getLook(), "classic");
+test("Eclipse has its original lighting until a colour is chosen, and can return to it", () => {
+  assert.equal(isThemedEclipse(), false);
   assert.equal(kept.size, 0);
-  for (const v of [null, "", "classic", "Eclipse", "something newer"]) assert.equal(parseLook(v), "classic");
-  assert.equal(parseLook("eclipse"), "eclipse");
-});
-
-test("the invitation is for someone who hasn't answered it or found the switch", () => {
-  assert.equal(invited(), false);
-  setLook("eclipse");
-  assert.equal(invited(), true);
-  assert.equal(kept.get("jarvis.look"), "eclipse");
-  setLook("classic");
-  assert.equal(getLook(), "classic");
-  assert.equal(kept.get("jarvis.look"), "classic");
-  kept.clear();
-  markInvited();
-  assert.equal(invited(), true);
-  assert.equal(kept.has("jarvis.look"), false, "saying no doesn't store a choice");
+  setThemedEclipse(true);
+  assert.equal(isThemedEclipse(), true);
+  assert.equal(kept.get("jarvis.look.eclipse.themed"), "1");
+  setThemedEclipse(false);
+  assert.equal(isThemedEclipse(), false);
+  assert.equal(kept.get("jarvis.look.eclipse.themed"), "0");
 });
 
 test("every page has a place, and the disc stays clear of what's written there", () => {

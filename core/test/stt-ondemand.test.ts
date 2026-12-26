@@ -188,3 +188,36 @@ test("stt: real engine without a model folder rejects with the install message",
 });
 
 
+
+test("a cold load drops a superseded partial without delaying or dropping the final decode", async () => {
+  const { stt, h } = rig();
+  stt.setDir("x");
+  h.manual = true;
+  let stale = false;
+  const partial = stt.transcribe(new Float32Array(4), () => stale);
+  await tick();
+  stale = true;
+  const final = stt.transcribe(new Float32Array(16));
+  h.pending.splice(0).forEach(release => release());
+  assert.equal((await partial).text, "");
+  assert.equal((await final).text, "turn the lights off");
+  assert.equal(h.decodes, 1);
+  stt.unload();
+});
+
+test("reusing recognition storage never carries a longer partial into a shorter final transcript", async () => {
+  const batches: Float32Array[] = [];
+  const stt = new SttEngine(log, {
+    create: async () => ({
+      decode: async samples => { batches.push(samples.slice()); return "ok"; },
+      close: () => {},
+    }),
+  });
+  stt.setDir("x");
+  await Promise.all([stt.transcribe(new Float32Array(12000).fill(0.5)), stt.transcribe(new Float32Array([0.25, -0.25]))]);
+  assert.equal(batches[0].length, 16800);
+  assert.equal(batches[1].length, 4802);
+  assert.deepEqual([...batches[1].slice(0, 2)], [0.25, -0.25]);
+  assert.ok(batches[1].subarray(2).every(v => v === 0));
+  stt.unload();
+});

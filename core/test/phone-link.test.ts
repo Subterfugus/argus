@@ -152,3 +152,20 @@ test("a text's phone budget covers the phone's 5 s Undo and the network wait", a
   assert.equal(phoneInvokeTimeoutMs("phone_call", {}), 25_000);
   assert.equal(phoneInvokeTimeoutMs("phone_shell", { timeout_seconds: 60 }), 70_000);
 });
+
+test("phone bursts combine after the first token and flush before snapshots and completion", () => {
+  const h = hub();
+  const phone: EventMsg[] = [], desktop: EventMsg[] = [];
+  const p = fakeClient(h, "phone", "android", phone);
+  fakeClient(h, "pc", "desktop", desktop);
+  h.setView(p, { conversationId: "cv1" });
+  const message = asst("reply", "cv1");
+  h.emit("message.created", message);
+  for (const delta of "abcdef") h.emit("message.delta", { conversationId: "cv1", messageId: "reply", delta });
+  assert.ok(deltas(phone).startsWith("a"));
+  h.emit("message.done", { ...message, text: "abcdef" });
+  assert.equal(deltas(phone), "abcdef");
+  assert.equal(deltas(desktop), "abcdef");
+  assert.equal(phone.at(-1)?.ev, "message.done");
+  assert.ok(phone.length < desktop.length);
+});

@@ -37,6 +37,7 @@ object OfflineRouting {
      * (the PC never saw them), in time order.
      */
     fun merge(server: List<ChatMessage>, existing: List<ChatMessage>?, now: Long = System.currentTimeMillis()): List<ChatMessage> {
+        if (existing.isNullOrEmpty() || existing === server) return server
         val ids = server.mapTo(HashSet()) { it.id }
         val newest = server.maxOfOrNull { it.createdAt } ?: Long.MIN_VALUE
         // The PC stores a reply only once it's finished, so a reply still streaming isn't in [server]: keep it (newer

@@ -4,17 +4,20 @@
  *
  * Strict on purpose: the whole utterance must be one of these shapes, with only polite filler around it ("hey Argus",
  * "please", "can you"). Anything else, or anything that leaves a word unread, returns null and goes to the model
- * unchanged. The plan names an ordinary tool, which the chat runs through the tool runner (autonomy, the tool chip,
- * activity), then says `reply(...)` instead of a model's answer (chat.ts runTurn).
+ * unchanged. The chat runs the plan's tool (if any) through the tool runner (autonomy, the tool chip, activity),
+ * then says `reply(...)` instead of a model's answer (chat.ts runTurn).
  */
 import { parseDuration, parseWhen } from "./timers.ts";
 import { normalizeTimeWords } from "./calendar/when.ts";
+import { listKey } from "./lists.ts";
+import { convert } from "./tools/data/calc.ts";
 import { fmtDuration } from "./util/misc.ts";
 
 export interface QuickPlan {
-  /** What it was taken as, for the log ("lights", "preset", "timer", "reminder", "alarm"). */
+  /** What it was taken as, for the log ("lights", "timer", "date", "calculate", …). */
   kind: string;
-  tool: string;
+  /** Only the local clock can answer without a tool. */
+  tool: string | null;
   args: Record<string, unknown>;
   /** The spoken/written reply, from how the tool went. */
   reply(ok: boolean, result: string): string;
@@ -25,11 +28,15 @@ export interface QuickEnv {
   name: string;
   /** Light rooms and preset names the lights know (the lights' own words). */
   rooms: string[];
+  devices?: readonly { id: string; name: string }[];
+  lists?: readonly string[];
   presets: string[];
   /** Tools that exist and are safe right now (a tool missing or not safe → the model). */
   usable(tool: string): boolean;
   /** The turn comes from a phone that can set alarms: phone_set_alarm's `device` value for it, or "" when not needed. */
   phoneAlarm?: string | null;
+  /** Simple questions on unlocked voice turns. */
+  voiceQuestions?: boolean;
   now?: number;
 }
 
@@ -96,6 +103,29 @@ function lightsPhrase(s: string, rooms: string[]): { room: string } | null {
 
 const SET = "(?:turn|switch|put|set|make|change|get|shut)";
 
+/** Require the spoken name to be exact. If two labels sound alike after dropping
+ * an article, don't choose one based on whether recognition kept "the". */
+function lampPlan(what: string, on: boolean, env: QuickEnv): QuickPlan | null {
+  if (!env.devices || !env.usable("lights_set")) return null;
+  const label = (s: string) => norm(s).replace(/^(?:my|the) /, "");
+  const key = label(what);
+  if (/\b(?:and|or|all|except|not|never|instead|then|also|off|on)\b/.test(key)) return null;
+  const hits = env.devices.filter(d => label(d.name) === key);
+  if (hits.length !== 1) return null;
+  const { id, name } = hits[0];
+  const exact = name.trim().toLowerCase();
+  if (exact !== what && exact !== what.replace(/^(?:my|the) /, "")) return null;
+  // lights_set trims and truncates IDs, and an empty ID would mean *all* lights.
+  // IgnoredLights also accepts a name in the ID field, so reject that collision too.
+  if (typeof id !== "string" || !id || id !== id.trim() || id.length > 100) return null;
+  const target = id.toLowerCase();
+  if (env.devices.some(d => d !== hits[0] && (d.id.trim().toLowerCase() === target || d.name.trim().toLowerCase() === target))) return null;
+  return {
+    kind: "lights", tool: "lights_set", args: { id, on },
+    reply: (ok, r) => lightsReply(`${name.trim()} ${on ? "on" : "off"}`, ok, r),
+  };
+}
+
 function lightsPlan(s: string, env: QuickEnv): QuickPlan | null {
   // "lights back on" = "lights on"; "the lights in the bedroom" = "the bedroom lights"; "full brightness" = 100%.
   s = s
@@ -116,6 +146,8 @@ function lightsPlan(s: string, env: QuickEnv): QuickPlan | null {
     const what = word === a ? b : a;
     const on = word === "on";
     if (/^(kill|shut off|shut)$/.test(word) || word === "out" || word === "on" || word === "off") {
+      if (env.voiceQuestions && /^(?:turn|switch) /.test(s) && /\blamp$/.test(what) && (word === "on" || word === "off"))
+        return lampPlan(what, on, env);
       const p = lightsPhrase(what, env.rooms);
       if (p && env.usable("lights_set")) {
         const where = p.room ? `${p.room} lights` : "Lights";
@@ -200,7 +232,8 @@ function timerPlan(s: string, env: QuickEnv): QuickPlan | null {
   const m =
     s.match(/^(?:set |start |make )?(?:a |an |the )?timer (?:for |of )?(.+)$/) ??
     s.match(/^(?:set |start |make )?(?:a |an )?(.+?) timer$/) ??
-    s.match(/^(?:count ?down|countdown) (?:from |for )?(.+)$/);
+    s.match(/^(?:(?:start|set|begin) (?:a |the )?)?count ?down (?:from |for )?(.+)$/) ??
+    s.match(/^(?:start|set|begin) (?:a |an )?(.+?) count ?down$/);
   if (!m) return null;
   const d = m[1]!.replace(/(?<=[a-z0-9])-(?=[a-z])/g, " ").trim();
   if (!/[a-z]/.test(d)) return null; // A bare time or number needs clarification.
@@ -332,11 +365,122 @@ export function spokenWhen(at: number, now: number): string {
   return `${clock} on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`;
 }
 
+// ── local voice questions ──
+
+function clockPlan(s: string, env: QuickEnv): QuickPlan | null {
+  const kind =
+    /^(?:what time is it|(?:what(?:'s| is)|tell me) the (?:current |local )?time)$/.test(s) ? "time" :
+    /^(?:what day(?: of the week)? is (?:it(?: today)?|today)|what(?:'s| is) the day today)$/.test(s) ? "day" :
+    /^(?:(?:what(?:'s| is)|tell me) (?:today's date|the current date|the date(?: today)?)|what date is (?:it|today))$/.test(s) ? "date" : null;
+  if (!kind) return null;
+  const d = new Date(env.now ?? Date.now());
+  const value = kind === "time" ? spokenClock(d) : d.toLocaleDateString("en-GB",
+    kind === "day" ? { weekday: "long" } : { day: "numeric", month: "long", year: "numeric" });
+  return { kind, tool: null, args: {}, reply: () => `It's ${value}.` };
+}
+
+// Recognisers may spell out small numbers. Read "twenty-one" as 21 before considering subtraction.
+const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+const NUMBER_WORD = new RegExp(`\\b(?:${TENS.join("|")})(?:[ -](?:${SMALL.slice(1, 10).join("|")}))?\\b|\\b(?:${SMALL.join("|")})\\b`, "g");
+function digits(word: string): string {
+  const [first, second] = word.split(/[ -]/);
+  const tens = TENS.indexOf(first);
+  return String(tens < 0 ? SMALL.indexOf(first) : (tens + 2) * 10 + (second ? SMALL.indexOf(second) : 0));
+}
+
+const NUM = String.raw`-?(?:\d+(?:\.\d+)?|\.\d+)`;
+const UNIT = "[a-z°²³/]+(?: [a-z°²³/]+){0,2}";
+const CONVERSION = new RegExp(`^(${NUM}) ?(${UNIT}) (?:to|into|in) (${UNIT})$`);
+const HOW_MANY = new RegExp(`^how many (${UNIT}) in (${NUM}) ?(${UNIT})$`);
+const PERCENT = new RegExp(`^(${NUM})(?: percent| per cent| ?%) of (${NUM})$`);
+const BINARY = new RegExp(`^(${NUM}) ?([+*/^-]) ?(${NUM})$`);
+
+/** Only complete, unambiguous requests. The calculator tool produces the actual answer and tool chip. */
+function mathPlan(s: string, env: QuickEnv): QuickPlan | null {
+  const body = s.replace(/^(?:what(?:'s| is)|how much is|calculate|convert) /, "").replace(NUMBER_WORD, digits)
+    .replace(/^(?:minus|negative) /, "-").replace(/−/g, "-");
+  const conversion = body.startsWith("how many ") ? body.replace(/ are(?: there)? in /, " in ").replace(HOW_MANY, "$2 $3 to $1") : body;
+  const units = conversion.match(CONVERSION);
+  const percent = body.match(PERCENT);
+  let expression: string;
+  if (units) {
+    // Unknown or incompatible units, currencies and trailing words belong to the model.
+    try {
+      convert(1, units[2], units[3]);
+    } catch {
+      return null;
+    }
+    expression = `${units[1]} ${units[2]} to ${units[3]}`;
+  } else if (s.startsWith("convert ")) {
+    return null;
+  } else if (percent) {
+    // The calculator's "% of" syntax needs a digit before the decimal point.
+    expression = `${percent[1].replace(/(?<!\d)\./, "0.")}% of ${percent[2]}`;
+  } else {
+    const arithmetic = body.replace(/ plus /, "+").replace(/ minus /, "-")
+      .replace(/ times | multiplied by |×|x/, "*").replace(/ divided by |÷/, "/");
+    const op = arithmetic.match(BINARY);
+    if (!op || (op[2] === "/" && Number(op[3]) === 0)) return null;
+    // A bare date, fraction, range or phone fragment is not a calculation request.
+    if (/^[-.\d]+\s*[-/]\s*[.\d]+$/.test(s)) return null;
+    expression = `${op[1]} ${op[2]} ${op[3]}`;
+  }
+  if (!env.usable("calculate")) return null;
+  return {
+    kind: "calculate",
+    tool: "calculate",
+    args: { expression },
+    reply: (ok, result) => {
+      if (!ok) return problem(result);
+      const answer = result.replace(/^.* = /, "");
+      const unit = /^(-?[\d,.]+) (in|day|week)$/.exec(answer);
+      if (!unit) return `${answer}.`;
+      const plural = Math.abs(Number(unit[1].replaceAll(",", ""))) !== 1;
+      const label = unit[2] === "in" ? (plural ? "inches" : "inch") : unit[2] + (plural ? "s" : "");
+      return `${unit[1]} ${label}.`;
+    },
+  };
+}
+
+// Keep the vocabulary positive and small. A free-text slot would silently accept
+// pronouns ("add that"), conditions, corrections and several items as a single item.
+const GROCERIES = new Set((
+  "apple apples banana bananas berries grapes lemon lemons orange oranges pear pears carrot carrots onion onions " +
+  "potato potatoes tomato tomatoes spinach lettuce mushrooms bread butter milk cheese egg eggs yogurt yoghurt cream " +
+  "coffee tea juice water oats cereal rice pasta flour sugar salt " +
+  "pepper oil beans lentils chicken beef fish tofu nuts chocolate biscuits cookies soap tissues"
+).split(" "));
+
+/** The list tool defaults to To-do and can create a list or match by prefix.
+ * Always supply an existing Shopping list. "My list" must be unambiguous. */
+function addItem(text: string, env: QuickEnv): QuickPlan | null {
+  if (!env.lists?.length || !env.usable("list")) return null;
+  const match = /^add ([a-z]+) to (?:my|the) (?:(shopping|grocery) )?list[.!]?$/i.exec(text.trim());
+  if (!match || !GROCERIES.has(match[1].toLowerCase()) || (!match[2] && env.lists.length !== 1)) return null;
+  const names = env.lists.filter(name => listKey(name) === "shopping");
+  if (names.length !== 1 || names[0].toLowerCase() !== "shopping") return null;
+  return {
+    kind: "list", tool: "list", args: { action: "add", list: names[0], items: [match[1]] },
+    reply: (ok, r) => ok ? r.trim() : problem(r),
+  };
+}
+
 /** The quick command `text` is, or null for the model. */
 export function quickCommand(text: string, env: QuickEnv): QuickPlan | null {
-  // A question ("lights on?") is asked, not ordered: the model answers it.
-  if (!text || text.length > 120 || text.includes("\n") || text.includes("?")) return null;
+  if (!text || text.length > 120 || /[\n\r]/.test(text)) return null;
   const s = strip(text, env.name);
   if (!s || s.split(" ").length > 16) return null;
+  // Preserve the meaning of internal punctuation ("5! + 1", two questions) before stripping it as filler.
+  if (env.voiceQuestions && !/[!?;]\s*\S|\d\s*!/.test(text)) {
+    const answer = clockPlan(s, env) ?? mathPlan(s, env);
+    if (answer) return answer;
+  }
+  // A question ("lights on?") is asked, not ordered: the model answers it.
+  if (text.includes("?")) return null;
+  if (env.voiceQuestions && env.lists?.length) {
+    const item = addItem(text, env);
+    if (item) return item;
+  }
   return lightsPlan(s, env) ?? timerPlan(s, env) ?? reminderPlan(s, env, text) ?? alarmPlan(s, env);
 }

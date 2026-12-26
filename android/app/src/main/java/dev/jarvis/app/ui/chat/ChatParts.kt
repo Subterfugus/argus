@@ -118,6 +118,9 @@ fun AssistantMessage(
             streaming -> ThinkingDots(Modifier.padding(vertical = 8.dp))
         }
         if (follow) VisualsBlock(calls)
+        if (!streaming && !m.modelLabel.isNullOrBlank()) {
+            Text(m.modelLabel, style = JType.small.copy(color = J.textQuiet))
+        }
         // A failed turn's reply is already the plain sentence the PC wrote; don't say it twice (as the desktop does).
         if (!m.error.isNullOrBlank() && m.error.trim() != m.text.trim()) {
             Text(m.error, style = JType.small.copy(color = J.danger))

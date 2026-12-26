@@ -1,4 +1,4 @@
-/* ───────── Home: the sphere, a command line, nothing else ───────── */
+/* ───────── Home: the eclipse, a command line, nothing else ───────── */
 .shell--home .main {
   --ice-line: rgba(var(--orb-rgb, 143, 211, 255), 0.12);
   background: var(--scene-backdrop), var(--scene-void);
@@ -48,25 +48,7 @@
   opacity: 1;
   stroke: var(--text);
 }
-.home__orb {
-  transition: transform 260ms var(--ease);
-}
-.home__core:not(:disabled):active .home__orb {
-  transform: scale(0.985);
-}
-.home__core-inner {
-  display: block;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
-  pointer-events: none;
-  width: 720px;
-  height: 720px;
-  transition: transform var(--d-slow) var(--ease);
-}
-
-/* Always two lines tall, so a status or a transcript never moves the sphere; a long transcript shows its newest
+/* Always two lines tall, so a status or a transcript never moves the eclipse; a long transcript shows its newest
    words (the overflow goes off the top). */
 .home__state {
   flex: none;
@@ -240,8 +222,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home__core,
-  .home__core-inner {
+  .home__core {
     transition: none;
   }
 }
@@ -249,14 +230,4 @@
 /* Core is down: typing still works (the text waits), only Send is off. */
 .home__command.is-offline {
   border-style: dashed;
-}
-
-/* Local model controls share the title bar while Sections is open. */
-.home__model {
-  position: fixed;
-  top: 4px;
-  left: 46px;
-  max-width: calc(100vw - 200px);
-  z-index: 40;
-  height: 30px;
 }

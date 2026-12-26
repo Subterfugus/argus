@@ -1,3 +1,4 @@
+import { openJarvisChrome } from "@/lib/openers";
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ChromeStatus, DeepPartial, Settings } from "@jarvis/protocol";
@@ -9,18 +10,6 @@ import { pcName, useMainPc } from "../Satellite";
 // ───────────────────────── Argus's Chrome ─────────────────────────
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
-/** Show Argus's Chrome (the palette, the tray and this page use it). */
-export async function openJarvisChrome(): Promise<boolean> {
-  try {
-    const r = await rpc("chrome.open", {}, 40_000);
-    if (r.started) toast({ title: "Argus's Chrome is open", body: "Sign in to the sites you want Argus to use. It keeps those sign-ins.", level: "info" }, 6000);
-    return true;
-  } catch (e) {
-    toast({ title: "Couldn't open Argus's Chrome", body: e instanceof Error ? e.message : String(e), level: "error" }, 10_000);
-    return false;
-  }
-}
 
 function statusText(st: ChromeStatus): { text: string; warn?: boolean } {
   if (!st.browser) return { text: "No Chrome, Edge or Brave is installed.", warn: true };

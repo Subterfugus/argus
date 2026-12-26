@@ -409,7 +409,7 @@ When done (or stuck), reply in plain text, under 120 words: what you did, the re
 type BrowserTaskArgs = { task: string; details?: string; start_url?: string; tab?: string };
 
 export function browserTaskTool(d: {
-  brain: () => Promise<BrowserAgentBrain>;
+  brain: (choice?: ToolContext["taskModel"]) => Promise<BrowserAgentBrain>;
   browser: ToolDef;
   session?: () => BrowserSession;
   /** 1.15: the Proton Pass sign-in tool, when registered (it asks the user itself, like any call). */
@@ -437,7 +437,7 @@ export function browserTaskTool(d: {
     label: (a) => `Working in the browser: ${truncate(String(a.task ?? ""), 50)}`,
     async run(a, ctx) {
       if (!ctx.callTool) throw new ToolError("The browser agent only runs inside a chat.");
-      const brain = await d.brain();
+      const brain = await d.brain(ctx.taskModel);
       if ("wait" in brain) throw new ToolError(`${brain.wait} Use the browser tool step by step instead.`);
       // A new job starts fresh (a new tab for "open"), or in the tab the user pointed at.
       let onTab = "";

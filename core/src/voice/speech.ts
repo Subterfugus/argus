@@ -13,6 +13,9 @@ import type { AudioOut, SpeechEngine, SpeechOptions, SpeechStream, WavChunk } fr
 import { SentenceChunker, pauseAfter, prepareChunk } from "./text.ts";
 import { StreamTrimmer, floatToInt16, int16ToBuffer, levelFromRms, rms, wavFromInt16 } from "./audio.ts";
 import { resolveVoice } from "./google.ts";
+import { resumeRemainder, type SpokenSpan } from "./continuation.ts";
+import { openingStress, phrasePause } from "./prosody.ts";
+import { Playout } from "./playout.ts";
 
 /** Level envelope resolution (~15 Hz). */
 export const ENVELOPE_MS = 66;
@@ -23,9 +26,13 @@ const SINK_CHUNK_MS = 600;
 /** Waiting for Tauri's "played" past the audio's own end, before giving up on it. */
 const PLAYED_GRACE_MS = 2000;
 
+export type SpeechStage = "chunk" | "synth" | "pcm" | "trimmed" | "output" | "cancel";
+
 export interface SpeechHost {
   log: Logger;
   audioOut: AudioOut;
+  /** First ready text, synthesis request, incoming PCM, audible PCM, delivered audio and interruption. */
+  onSpeechStage?(s: SpeechImpl, stage: SpeechStage): void;
   /** The voice for this stream's next sentence, or null when there is nothing to speak with. */
   pickTts(s: SpeechImpl): SpeechEngine | null;
   /**
@@ -60,19 +67,26 @@ export class SpeechImpl implements SpeechStream {
   readonly id = shortId("tts_");
   readonly desktop: boolean;
   private readonly sink: ((c: WavChunk) => void) | null;
-  private readonly chunker = new SentenceChunker();
+  private readonly chunker: SentenceChunker;
   private readonly queue: string[] = [];
   private ended = false;
   private cancelled = false;
+  private readonly controller = new AbortController();
+  private readonly seen = new Set<SpeechStage>();
   private finished = false;
   private wake: (() => void) | null = null;
   private loop: Promise<void> | null = null;
   private readonly donePromise: Promise<void>;
   private resolveDone!: () => void;
   private readonly host: SpeechHost;
+  private readonly resumable: boolean;
+  private readonly conversational: boolean;
+  private remaining: string | null = null;
+  private synthesizing = "";
+  private stoppedAt?: number;
   readonly voice: string;
   readonly speed: number;
-  private readonly sinkChunkMs: number;
+  private readonly sinkChunkMs?: number;
   private readonly t0 = performance.now();
   // desktop playback bookkeeping
   private began = false;
@@ -88,9 +102,9 @@ export class SpeechImpl implements SpeechStream {
   readonly envelope: number[] = [];
   private envCarry: Float32Array | null = null;
   /** Spoken text timeline (ms of audio from the start) for echo suppression: one entry per sentence. */
-  readonly timeline: { startMs: number; endMs: number; text: string }[] = [];
+  readonly timeline: SpokenSpan[] = [];
   /** The timeline entry of the sentence being written, until its end. */
-  private openEntry: { startMs: number; endMs: number; text: string } | null = null;
+  private openEntry: SpokenSpan | null = null;
   /** Silence (samples) at the front of the next piece: the pause before a sentence, not the sentence. */
   private leadSamples = 0;
   /** The chunks (as given) that were spoken, in order: what "say that again" replays. */
@@ -107,12 +121,14 @@ export class SpeechImpl implements SpeechStream {
   constructor(host: SpeechHost, opts: SpeechOptions) {
     this.host = host;
     this.desktop = opts.target === "desktop";
+    this.resumable = this.desktop && opts.resumable === true;
+    this.conversational = this.resumable || opts.conversational === true;
+    this.chunker = new SentenceChunker({ conversational: this.conversational, firstLong: 72, firstTail: 24 });
     this.sink = typeof opts.target === "function" ? opts.target : null;
     this.voice = opts.voice || host.defaultVoice();
     const sp = opts.speed ?? host.defaultSpeed();
     this.speed = Math.max(0.5, Math.min(2, Number.isFinite(sp) ? sp : 1));
-    const ms = opts.chunkMs ?? SINK_CHUNK_MS;
-    this.sinkChunkMs = Math.max(100, Math.min(1000, Number.isFinite(ms) ? ms : SINK_CHUNK_MS));
+    if (opts.chunkMs !== undefined && Number.isFinite(opts.chunkMs)) this.sinkChunkMs = Math.max(100, Math.min(1000, opts.chunkMs));
     this.donePromise = new Promise((r) => (this.resolveDone = r));
   }
 
@@ -144,16 +160,38 @@ export class SpeechImpl implements SpeechStream {
 
   cancel(): void {
     if (this.cancelled || this.finished) return;
+    this.stoppedAt = this.positionMs();
     this.cancelled = true;
     this.ended = true;
-    this.queue.length = 0;
+    this.sinkBuf = [];
+    this.sinkLen = 0;
     if (this.desktop && this.began) {
       try {
         this.host.audioOut.stop();
       } catch {}
     }
-    this.kick();
-    if (!this.loop) this.finish();
+    this.stage("cancel");
+    this.controller.abort();
+    this.wake?.();
+    if (this.resumable) {
+      this.remaining = resumeRemainder(this.stoppedAt, this.speed, this.timeline, this.openEntry, this.synthesizing, this.queue, this.chunker.pendingText());
+    }
+    this.queue.length = 0;
+    // A stuck engine or playback acknowledgement must never pin the host's playback slot.
+    this.finish();
+  }
+
+  /** Only ordinary desktop chat can offer its interrupted words for a local "carry on". */
+  resumeText(): string | null {
+    return this.remaining;
+  }
+
+  private stage(name: SpeechStage): void {
+    if (this.seen.has(name)) return;
+    this.seen.add(name);
+    try {
+      this.host.onSpeechStage?.(this, name);
+    } catch {} // Instrumentation must not delay a stop.
   }
 
   isCancelled = (): boolean => this.cancelled;
@@ -174,6 +212,7 @@ export class SpeechImpl implements SpeechStream {
    * break. Never past what was written: while the speakers wait for the next sentence, it stays at the end.
    */
   positionMs(): number {
+    if (this.stoppedAt !== undefined) return this.stoppedAt;
     return this.began ? Math.max(0, Math.min(performance.now() - this.playStart, this.writtenMs())) : 0;
   }
   /** Speaking level 0..1 at the current playback position. */
@@ -184,6 +223,7 @@ export class SpeechImpl implements SpeechStream {
   }
 
   private enqueue(chunk: string): void {
+    this.stage("chunk");
     this.queue.push(chunk);
     // Have the voice start on a sentence that is waiting its turn, so it is ready when the one before ends: only the
     // next PREFETCH_AHEAD, so a reply cut short (a barge-in, "stop") hasn't fetched (and been billed for) the rest.
@@ -199,7 +239,7 @@ export class SpeechImpl implements SpeechStream {
     try {
       const v = resolveVoice(this.voice);
       const text = prepareChunk(raw, { british: v.accent === "gb", keepWords: true });
-      if (text) tts.prefetch(text, v.id, this.speed);
+      if (text) tts.prefetch(text, v.id, this.speed, this.controller.signal);
     } catch {}
   }
 
@@ -221,6 +261,7 @@ export class SpeechImpl implements SpeechStream {
     for (;;) {
       if (this.cancelled) return;
       const raw = this.queue.shift();
+      this.synthesizing = raw ?? "";
       // The sentence that just moved into the window is fetched while this one plays.
       const entering = this.queue[PREFETCH_AHEAD - 1];
       if (raw !== undefined && entering !== undefined) this.prefetch(entering);
@@ -232,7 +273,7 @@ export class SpeechImpl implements SpeechStream {
       let tts = this.host.pickTts(this);
       if (!tts) {
         this.host.log.warn("tts: no voice to speak with, dropping speech");
-        this.cancelled = true;
+        this.cancel();
         return;
       }
       let text: string;
@@ -248,7 +289,7 @@ export class SpeechImpl implements SpeechStream {
       for (;;) {
         tried.add(tts);
         const r = await this.say(tts, raw, text, v.id);
-        if (r.ok === "cancelled") return;
+        if (r.ok === "cancelled" || this.cancelled) return;
         if (r.ok) {
           this.spoken.push(raw);
           this.metrics.synthMs += r.ms;
@@ -284,28 +325,49 @@ export class SpeechImpl implements SpeechStream {
     // Each sentence starts and ends with its own (varying) silence: trim it as the audio
     // streams in, and put a steady pause between sentences instead, chosen by how the previous one ended.
     // Another PC's voice arrives trimmed: trimming it again would only hold the audio back.
-    const trim = tts.remote ? { push: (x: Float32Array) => x, end: () => new Float32Array(0) } : new StreamTrimmer(sr);
+    const trim = tts.remote ? { push: (x: Float32Array) => x, end: () => new Float32Array(0) } : new StreamTrimmer(sr, { streamVoiced: true });
+    const stress = this.conversational ? openingStress(raw, sr, this.speed) : null;
+    const playout = new Playout(tts, this.controller.signal, this.conversational && this.desktop && (!this.began || this.positionMs() >= this.writtenMs()));
+    const connected = !this.spoken.length && this.chunker.openingContinues;
+    const pause = this.conversational ? phrasePause(connected ? "," : raw, this.speed) : pauseAfter(raw);
     let voiced = false;
     let out = Promise.resolve();
     const play = (x: Float32Array, end: boolean) => {
       if (!x.length && !end) return;
+      if (stress) x = stress(x);
       if (x.length && !voiced) {
+        this.stage("trimmed");
         voiced = true;
         x = this.withPause(x, sr);
       }
       const last = end && this.ended && this.queue.length === 0;
-      out = out.then(() => this.output(x, sr, text, end, last));
+      const hold = playout.beforeOutput(x.length * 1000 / sr, end);
+      if (hold) out = out.then(() => hold);
+      const chunkMs = this.sinkChunkMs ?? (this.conversational ? playout.sinkMs() : SINK_CHUNK_MS);
+      // A provider may keep streaming long after a sink has gone away.
+      out = out.then(() => this.output(x, sr, text, end, last, chunkMs)).catch((err) => {
+        if (this.cancelled) return;
+        this.host.log.warn("tts output failed", { err });
+        this.cancel();
+      });
     };
     let res;
     try {
-      res = await tts.synth(tts.remote ? raw : text, voiceId, this.speed, this.isCancelled, (piece) => play(trim.push(piece), false));
+      this.stage("synth");
+      res = await tts.synth(tts.remote ? raw : text, voiceId, this.speed, this.isCancelled, (piece) => {
+        if (this.cancelled || !piece.length) return;
+        this.stage("pcm");
+        playout.packet(piece.length * 1000 / sr, performance.now());
+        play(trim.push(piece), false);
+      }, this.controller.signal);
       // Another PC that answers with no audio at all couldn't speak it.
       if (res && !this.cancelled && tts.remote && !res.samples.length) throw new Error("The other PC sent no audio for that sentence.");
     } catch (e) {
+      if (this.cancelled) return { ok: "cancelled" };
       if (voiced) {
         play(trim.end(), true);
         await out;
-        this.pendingPauseMs = pauseAfter(raw);
+        this.pendingPauseMs = pause;
       }
       return { ok: false, err: e, heard: voiced };
     }
@@ -315,13 +377,15 @@ export class SpeechImpl implements SpeechStream {
     }
     play(trim.end(), true);
     await out;
-    if (voiced) this.pendingPauseMs = pauseAfter(raw);
+    if (voiced) this.pendingPauseMs = pause;
     return { ok: true, ms: res.ms };
   }
 
   /** The owed pause in front of a sentence's first audio. */
   private withPause(x: Float32Array, sr: number): Float32Array {
-    const pad = Math.round((this.pendingPauseMs * sr) / 1000);
+    // A slow sentence or a tool may already have supplied the whole pause.
+    const gap = this.conversational && this.began ? Math.max(0, performance.now() - this.playStart - this.writtenMs()) : 0;
+    const pad = Math.round(((this.pendingPauseMs - gap) * sr) / 1000);
     this.leadSamples = Math.max(0, pad);
     if (pad <= 0) return x;
     const m = new Float32Array(pad + x.length);
@@ -330,6 +394,7 @@ export class SpeechImpl implements SpeechStream {
   }
 
   private sendWav(pcm: Int16Array, sr: number, final: boolean): void {
+    if (pcm.length) this.stage("output");
     this.lastSentFinal = final;
     try {
       this.sink!({ seq: this.seq++, final, sampleRate: sr, wav: wavFromInt16(pcm, sr) });
@@ -338,31 +403,40 @@ export class SpeechImpl implements SpeechStream {
     }
   }
 
+  /** Keep the first conversational WAV short even when synthesis returns the whole line at once.
+   * Respect explicitly requested batching and the old defaults for previews and other callers. */
+  private writeWav(samples: Float32Array, sr: number, end: boolean, last: boolean, chunkMs: number): void {
+    const adaptive = this.conversational && this.sinkChunkMs === undefined;
+    let offset = 0;
+    do {
+      const limit = Math.max(1, Math.round(sr * chunkMs / 1000));
+      const take = adaptive ? Math.min(samples.length - offset, Math.max(0, limit - this.sinkLen)) : samples.length;
+      if (take) {
+        this.sinkBuf.push(samples.subarray(offset, offset + take));
+        this.sinkLen += take;
+        offset += take;
+      }
+      if (!this.sinkLen || (!end && this.sinkLen < limit)) return;
+      const all = new Float32Array(this.sinkLen);
+      let at = 0;
+      for (const b of this.sinkBuf) {
+        all.set(b, at);
+        at += b.length;
+      }
+      this.sinkBuf = [];
+      this.sinkLen = 0;
+      this.sendWav(floatToInt16(all), sr, last && offset === samples.length);
+    } while (offset < samples.length && !this.cancelled);
+  }
+
   /** Pass on a piece of a sentence; endOfSentence with the last piece (possibly empty). */
-  private async output(samples: Float32Array, sr: number, text: string, endOfSentence: boolean, isLast: boolean): Promise<void> {
+  private async output(samples: Float32Array, sr: number, text: string, endOfSentence: boolean, isLast: boolean, chunkMs: number): Promise<void> {
     if (this.cancelled) return;
     if (samples.length) {
       if (this.metrics.firstAudioMs === undefined) this.metrics.firstAudioMs = performance.now() - this.t0;
       this.metrics.audioMs += (samples.length / sr) * 1000;
     }
-    if (this.sink) {
-      if (samples.length) {
-        this.sinkBuf.push(samples);
-        this.sinkLen += samples.length;
-      }
-      if (this.sinkLen && (endOfSentence || this.sinkLen >= (sr * this.sinkChunkMs) / 1000)) {
-        const all = new Float32Array(this.sinkLen);
-        let o = 0;
-        for (const b of this.sinkBuf) {
-          all.set(b, o);
-          o += b.length;
-        }
-        this.sinkBuf = [];
-        this.sinkLen = 0;
-        this.sendWav(floatToInt16(all), sr, isLast);
-      }
-      return;
-    }
+    if (this.sink) return this.writeWav(samples, sr, endOfSentence, isLast, chunkMs);
     if (!this.desktop) return;
     if (samples.length) {
       if (!this.began) {
@@ -385,6 +459,7 @@ export class SpeechImpl implements SpeechStream {
       const endMs = ((this.playedSamples + samples.length) / sr) * 1000;
       if (this.openEntry) this.openEntry.endMs = endMs;
       else {
+        this.synthesizing = "";
         this.openEntry = { startMs, endMs, text };
         this.timeline.push(this.openEntry);
       }
@@ -394,6 +469,7 @@ export class SpeechImpl implements SpeechStream {
       const piece = Math.floor(sr / 10);
       for (let i = 0; i < pcm.length; i += piece) {
         if (this.cancelled) return;
+        if (i === 0) this.stage("output");
         this.host.audioOut.write(this.id, int16ToBuffer(pcm.subarray(i, Math.min(pcm.length, i + piece))));
       }
       this.playedSamples += pcm.length;

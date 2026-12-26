@@ -26,6 +26,53 @@ use super::{device_name, find_device, is_benign_stream_error, rms_to_level, Audi
 const RING_SECONDS: usize = 4;
 const IDLE_PAUSE: Duration = Duration::from_secs(3);
 
+// A single command per device callback. The newest wins if a decision arrives before
+// the hardware can render even one attenuated frame.
+const DUCK_NONE: u32 = 0;
+const DUCK_ON: u32 = 1;
+const DUCK_OFF: u32 = 2;
+const DUCK_RESET: u32 = 3;
+const DUCK_GAIN: f32 = 0.16;
+
+/// Apply the gain after the speaker ring, so even pre-buffered audio responds immediately.
+/// The one-second limit uses the device clock and still works if the socket task stalls.
+struct DuckEnvelope {
+    gain: f32,
+    attack: f32,
+    release: f32,
+    rate: u32,
+    remaining: u32,
+}
+
+impl DuckEnvelope {
+    fn new(rate: u32) -> Self {
+        let step = (1.0 - DUCK_GAIN) / rate.max(1) as f32;
+        Self { gain: 1.0, attack: step / 0.012, release: step / 0.065, rate, remaining: 0 }
+    }
+
+    fn command(&mut self, command: u32) {
+        match command {
+            DUCK_ON => self.remaining = self.rate,
+            DUCK_OFF => self.remaining = 0,
+            DUCK_RESET => {
+                self.remaining = 0;
+                self.gain = 1.0;
+            }
+            _ => {}
+        }
+    }
+
+    fn next_gain(&mut self) -> f32 {
+        if self.remaining > 0 {
+            self.remaining -= 1;
+            self.gain = (self.gain - self.attack).max(DUCK_GAIN);
+        } else if self.gain < 1.0 {
+            self.gain = (self.gain + self.release).min(1.0);
+        }
+        self.gain
+    }
+}
+
 enum PlayCmd {
     Wake,
     SetDevice(Option<String>),
@@ -43,6 +90,7 @@ pub struct Playback {
     consumed: Arc<AtomicU64>,
     flush_upto: Arc<AtomicU64>,
     flush_req: Arc<AtomicU32>,
+    duck_cmd: Arc<AtomicU32>,
     running: AtomicBool,
 }
 
@@ -64,6 +112,7 @@ impl Playback {
             consumed: Arc::new(AtomicU64::new(0)),
             flush_upto: Arc::new(AtomicU64::new(0)),
             flush_req: Arc::new(AtomicU32::new(0)),
+            duck_cmd: Arc::new(AtomicU32::new(DUCK_NONE)),
             running: AtomicBool::new(false),
         });
         let runner = pb.clone();
@@ -118,9 +167,18 @@ impl Playback {
         n
     }
 
+    pub fn duck(&self, on: bool) {
+        self.duck_cmd.store(if on { DUCK_ON } else { DUCK_OFF }, Ordering::Release);
+    }
+
+    pub fn reset_duck(&self) {
+        self.duck_cmd.store(DUCK_RESET, Ordering::Release);
+    }
+
     /// Drops everything queued so far (barge-in). Takes effect on the next device callback.
     pub fn flush(&self) {
         let _guard = self.prod.lock();
+        self.reset_duck();
         self.flush_upto.store(self.pushed.load(Ordering::Acquire), Ordering::Release);
         self.flush_req.fetch_add(1, Ordering::AcqRel);
     }
@@ -264,6 +322,8 @@ impl Playback {
             consumed: self.consumed.clone(),
             flush_upto: self.flush_upto.clone(),
             flush_req: self.flush_req.clone(),
+            duck_cmd: self.duck_cmd.clone(),
+            duck: DuckEnvelope::new(rate),
             shared: self.shared.clone(),
         };
         let err_tx = self
@@ -312,6 +372,8 @@ struct CallbackCtx {
     consumed: Arc<AtomicU64>,
     flush_upto: Arc<AtomicU64>,
     flush_req: Arc<AtomicU32>,
+    duck_cmd: Arc<AtomicU32>,
+    duck: DuckEnvelope,
     shared: Arc<AudioShared>,
 }
 
@@ -338,6 +400,7 @@ where
                 }
                 ctx.seen_flush = req;
             }
+            ctx.duck.command(ctx.duck_cmd.swap(DUCK_NONE, Ordering::AcqRel));
             let mut sum = 0f32;
             let mut frames = 0usize;
             for frame in data.chunks_mut(ctx.channels) {
@@ -348,6 +411,7 @@ where
                     }
                     None => 0.0,
                 };
+                let v = v * ctx.duck.next_gain();
                 sum += v * v;
                 frames += 1;
                 let s = T::from_sample(v);
@@ -368,4 +432,46 @@ where
         None,
     )
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duck_ramps_on_device_time_and_expires_without_a_restore() {
+        for rate in [16_000, 44_100, 48_000, 96_000] {
+            let mut env = DuckEnvelope::new(rate);
+            env.command(DUCK_ON);
+            assert!((DUCK_GAIN..1.0).contains(&env.next_gain()));
+            for _ in 1..rate * 13 / 1000 {
+                env.next_gain();
+            }
+            assert_eq!(env.gain, DUCK_GAIN);
+            for _ in 0..rate {
+                env.next_gain();
+            }
+            assert!(env.gain > DUCK_GAIN && env.gain < 1.0);
+            for _ in 0..rate / 15 {
+                env.next_gain();
+            }
+            assert_eq!(env.gain, 1.0);
+        }
+    }
+
+    #[test]
+    fn rejected_interrupt_fades_back_but_flush_starts_fresh() {
+        let mut env = DuckEnvelope::new(48_000);
+        env.command(DUCK_ON);
+        for _ in 0..2000 {
+            env.next_gain();
+        }
+        env.command(DUCK_OFF);
+        let gain = env.next_gain();
+        assert!(gain > DUCK_GAIN && gain < 1.0);
+        env.command(DUCK_ON);
+        assert!(env.next_gain() < gain);
+        env.command(DUCK_RESET);
+        assert_eq!(env.next_gain(), 1.0);
+    }
 }

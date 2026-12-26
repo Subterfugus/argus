@@ -45,6 +45,22 @@ test("aec: playback lands on the mic clock, back to back, and a stop cuts what's
   assert.ok(ref.writeEnd <= ref.micAt(1010) + 1300);
 });
 
+test("aec: realigns after a suspended mic and a long idle period", () => {
+  const ref = new EchoReference();
+  const tone = new Int16Array(1600).fill(8192);
+  ref.onMic(320, 20);
+  ref.write(tone, 20, SR);
+  ref.onMic(320, 60_040);
+  assert.equal(ref.micAt(60_040), 640);
+  assert.ok(ref.read(320, 320).every((v) => v === 0));
+  ref.write(tone, 60_040, SR);
+  assert.equal(ref.read(640, 1)[0], 0.25);
+  ref.onMic(SR * 3600, 3_660_040);
+  ref.write(tone, 3_660_040, SR);
+  assert.equal(ref.runStart, ref.micTotalSamples());
+  assert.deepEqual([...ref.read(ref.runStart - 1, 2)], [0, 0.25]);
+});
+
 test("aec: nothing playing → the mic passes through unchanged (one block late)", () => {
   const aec = new EchoCanceller();
   const x = Int16Array.from({ length: 3200 }, (_, i) => Math.round(3000 * Math.sin(i / 7)));

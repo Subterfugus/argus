@@ -1,5 +1,4 @@
-/* Eclipse: an optional look (Settings → Appearance → Look). Every rule here is for <html data-look="eclipse">; Classic
-   must never change because of this file. The scene itself is Stage.tsx + scene.ts. */
+/* The main window uses Eclipse. Keep its styles out of the popup and setup wizard. */
 @font-face {
   font-family: "Argus Folio";
   src: url(./fonts/folio-roman.woff2) format("woff2");
@@ -47,7 +46,7 @@
   height: 200px;
   border-radius: 50%;
   background: #030305;
-  box-shadow: 0 0 0 1.5px #f4f2ff;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--orb) 70%, white);
 }
 [data-look="eclipse"] .ecl-flat::before {
   content: "";
@@ -55,8 +54,14 @@
   inset: -170px;
   z-index: -1;
   border-radius: 50%;
-  background: radial-gradient(closest-side, transparent 36.4%, #fff 36.8%, rgb(214 214 255 / 0.5) 39%, rgb(160 165 240 / 0.2) 52%, transparent 96%);
+  background: radial-gradient(closest-side, transparent 36.4%, var(--orb) 36.8%, rgba(var(--orb-rgb), 0.55) 39%, rgba(var(--orb-rgb), 0.2) 52%, transparent 96%);
   opacity: var(--ecl-level, 0.6);
+}
+[data-look="eclipse"] .ecl-original .ecl-flat {
+  box-shadow: 0 0 0 1.5px #f4f2ff;
+}
+[data-look="eclipse"] .ecl-original .ecl-flat::before {
+  background: radial-gradient(closest-side, transparent 36.4%, #fff 36.8%, rgb(214 214 255 / 0.5) 39%, rgb(160 165 240 / 0.2) 52%, transparent 96%);
 }
 [data-look="eclipse"] .ecl-flat.is-warm {
   box-shadow: 0 0 0 1.5px #ffc59b;
@@ -145,9 +150,6 @@
 }
 [data-look="eclipse"] .shell {
   position: relative;
-}
-[data-look="eclipse"] .shell::before {
-  content: none;
 }
 [data-look="eclipse"] .titlebar {
   height: var(--bar);
@@ -312,10 +314,6 @@
   font-family: "Argus Folio", Georgia, serif;
   font-size: 44px;
 }
-[data-look="eclipse"] .look-invite h2 {
-  font-size: 23px;
-  line-height: 1.15;
-}
 [data-look="eclipse"] .btn {
   font-weight: 600;
 }
@@ -456,7 +454,7 @@
   border-color: transparent;
   background: #dad7f8;
 }
-[data-look="eclipse"] .home__ring {
+[data-look="eclipse"] .ecl-original .home__ring {
   stroke: #fff;
 }
 
@@ -713,9 +711,6 @@
 [data-look="eclipse"] .page > * {
   max-width: clamp(960px, 62vw, 1200px);
   margin-left: 0;
-}
-[data-look="eclipse"] .orb-swatches {
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
 }
 [data-look="eclipse"] .money {
   width: calc(100% - 2 * var(--margin));

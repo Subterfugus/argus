@@ -23,8 +23,8 @@ Press ? in the PC app for this list at any time. The two keys that work everywhe
 
 ## On Home
 
-- **Shift+Enter** on the sphere: always listening on or off.
-- **Space** on the sphere: press to talk or stop; hold for always listening.
+- **Shift+Enter** switches always listening on or off when the eclipse or popup sphere has focus.
+- On the same button, press **Space** to talk or stop. Hold it for always listening.
 
 ## In a chat
 

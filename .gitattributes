@@ -12,3 +12,5 @@
 # Left out of the public copy (git archive; see info.md, The public repo)
 info.md export-ignore
 CLAUDE.md export-ignore
+AGENTS.md export-ignore
+scripts/private-release export-ignore

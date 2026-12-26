@@ -135,6 +135,7 @@ data class ChatMessage(
     val error: String? = null,
     /** ADDITIVE (1.3): files/images attached to a user message (metadata only). */
     val attachments: List<Attachment>? = null,
+    val modelLabel: String? = null,
 )
 
 /** ADDITIVE (1.3): one attachment on a user message. */
@@ -581,7 +582,12 @@ data class ChatSendResult(
 )
 
 @Serializable
-data class ConversationDetail(val conversation: ConversationSummary, val messages: List<ChatMessage> = emptyList())
+data class ConversationDetail(
+    val conversation: ConversationSummary,
+    val messages: List<ChatMessage> = emptyList(),
+    val syncToken: String? = null,
+    val appended: Boolean = false,
+)
 
 @Serializable
 data class BriefingResult(val conversationId: String)

@@ -19,6 +19,7 @@ import type { Logger } from "../util/log.ts";
 import type { SpeechEngine, VoiceInfo } from "./types.ts";
 import { StreamTrimmer, int16FromWav, int16ToFloat, resampleLinear } from "./audio.ts";
 import { prepareChunk } from "./text.ts";
+import { SentenceRequests } from "./requests.ts";
 
 const ENDPOINT = "https://texttospeech.googleapis.com/v1";
 const SAMPLE_RATE = 24000;
@@ -270,7 +271,7 @@ export class GoogleTts implements SpeechEngine {
   onAllowance: ((w: AllowanceWarning) => void) | null = null;
   private readonly cache = new Lru<Float32Array>(CACHE_ENTRIES, (s) => s.byteLength, CACHE_BYTES);
   /** Requests in flight by cache key, so a prefetch and the real request share one. */
-  private readonly inflight = new Map<string, Promise<Float32Array>>();
+  private readonly inflight = new SentenceRequests();
   /** The last refusal from Google (bad key, API disabled), cleared by a success or a new key. */
   private lastError: string | null = null;
   private speedOk = true;
@@ -451,49 +452,36 @@ export class GoogleTts implements SpeechEngine {
   }
 
   /** Start fetching a sentence that is coming up, so it's ready when its turn comes. Never throws. */
-  prefetch(text: string, voiceId: string, speed: number): void {
+  prefetch(text: string, voiceId: string, speed: number, signal?: AbortSignal): void {
     const v = resolveVoice(voiceId);
     const k = this.cacheKey(text, v, speed);
-    if (!text.trim() || this.cache.get(k) || this.inflight.has(k) || !this.usable() || this.held()) return;
-    void this.fetchAudio(text, v, speed, k).catch(() => {});
+    if (!text.trim() || this.cache.get(k) || !this.usable() || this.held()) return;
+    void this.fetchAudio(text, v, speed, k, signal).catch(() => {});
   }
 
   /** One sentence. onPiece receives the audio once it arrives; the result is the whole sentence. Null when cancelled. */
-  async synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void): Promise<SynthResult | null> {
-    if (isCancelled()) return null;
+  async synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void, signal?: AbortSignal): Promise<SynthResult | null> {
+    if (signal?.aborted || isCancelled()) return null;
     const v = resolveVoice(voiceId);
     const k = this.cacheKey(text, v, speed);
     const t0 = performance.now();
-    let samples = this.cache.get(k);
-    if (!samples) {
-      const p = this.inflight.get(k) ?? this.fetchAudio(text, v, speed, k);
-      // A cancel doesn't wait for Google; the audio still lands in the cache.
-      samples = await new Promise<Float32Array | undefined>((resolve, reject) => {
-        const poll = setInterval(() => isCancelled() && (clearInterval(poll), resolve(undefined)), 25);
-        p.then(
-          (x) => (clearInterval(poll), resolve(x)),
-          (e) => (clearInterval(poll), reject(e)),
-        );
-      });
-      if (!samples) return null;
-    }
-    if (isCancelled()) return null;
-    onPiece?.(samples);
+    const cached = this.cache.get(k);
+    const samples = cached ?? await this.fetchAudio(text, v, speed, k, signal, isCancelled, onPiece);
+    if (!samples || signal?.aborted || isCancelled()) return null;
+    if (cached) onPiece?.(samples);
     return { samples, sampleRate: SAMPLE_RATE, ms: performance.now() - t0 };
   }
 
-  private fetchAudio(text: string, v: GoogleVoice, speed: number, k: string): Promise<Float32Array> {
-    const p = this.request(text, v, speed)
-      .then((s) => {
-        this.cache.set(k, s);
-        return s;
-      })
-      .finally(() => this.inflight.delete(k));
-    this.inflight.set(k, p);
-    return p;
+  private fetchAudio(text: string, v: GoogleVoice, speed: number, k: string, signal?: AbortSignal, isCancelled?: () => boolean, onPiece?: (samples: Float32Array) => void) {
+    return this.inflight.run(k, async (shared, emit) => {
+      const samples = await this.request(text, v, speed, shared, emit);
+      shared.throwIfAborted();
+      this.cache.set(k, samples);
+      return samples;
+    }, signal, isCancelled, onPiece);
   }
 
-  private async request(text: string, v: GoogleVoice, speed: number): Promise<Float32Array> {
+  private async request(text: string, v: GoogleVoice, speed: number, signal: AbortSignal, emit: (pcm: Float32Array) => void): Promise<Float32Array> {
     const key = this.key;
     if (!key) throw new GoogleVoiceError("No Google Text-to-Speech key is set (Settings → Voice).", "no-key");
     if (this.overCap()) throw new GoogleVoiceError(this.capReason(), "cap");
@@ -509,24 +497,31 @@ export class GoogleTts implements SpeechEngine {
       counted = true;
     };
     for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
       const audioConfig: Record<string, unknown> = { audioEncoding: "LINEAR16", sampleRateHertz: SAMPLE_RATE };
       if (this.speedOk && Math.abs(rate - 1) > 0.01) audioConfig.speakingRate = rate;
       const body = { input: { text }, voice: { languageCode: v.google.slice(0, 5), name: v.google }, audioConfig };
       let res: Response;
-      let j: { audioContent?: string };
+      let wav: ReturnType<typeof int16FromWav> = null;
       try {
         res = await this.fetchImpl(`${ENDPOINT}/text:synthesize`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
         });
         if (res.ok) {
           count();
-          j = (await res.json()) as { audioContent?: string };
-        } else j = {};
+          wav = await readAudio(res, emit);
+        }
       } catch (e) {
-        if (connectFailed(e)) {
+        // A deliberate stop may have reached Google. Count conservatively, but never put the
+        // voice on a network hold, or issue a retry for a cancelled sentence.
+        if (signal.aborted) {
+          if (!connectFailed(e)) count();
+          throw e;
+        }
+        if (!counted && connectFailed(e)) {
           // Nothing was sent: try once more straight away.
           if (attempt < 1) continue;
           this.stalledAt = Date.now();
@@ -542,7 +537,6 @@ export class GoogleTts implements SpeechEngine {
         throw new GoogleVoiceError(`The connection to Google Text-to-Speech dropped: ${netReason(e)}`, "network");
       }
       if (res.ok) {
-        const wav = int16FromWav(Buffer.from(j.audioContent ?? "", "base64"));
         if (!wav) throw new GoogleVoiceError("Google Text-to-Speech sent audio Argus can't read.", "bad-audio");
         this.lastError = null;
         if (sentAt >= this.stalledAt) this.stalledUntil = 0;
@@ -550,6 +544,7 @@ export class GoogleTts implements SpeechEngine {
         return wav.sampleRate === SAMPLE_RATE ? f : resampleLinear(f, wav.sampleRate, SAMPLE_RATE);
       }
       const why = await googleError(res);
+      signal.throwIfAborted();
       // A voice that doesn't take a speaking rate: say it at its own pace from now on.
       if (res.status === 400 && audioConfig.speakingRate && /speaking.?rate|pace/i.test(why)) {
         this.log.warn("google voice: speaking rate not supported; using the voice's own pace", { why });
@@ -565,6 +560,70 @@ export class GoogleTts implements SpeechEngine {
       throw new GoogleVoiceError(why, kind);
     }
   }
+}
+
+/**
+ * text:synthesize returns a single JSON object. For a standard 24 kHz WAV, release aligned PCM as
+ * the base64 string arrives. A short reply, alternate JSON layout, resampling or extra WAV headers
+ * take the whole-file path. Only a complete, parsed reply is eligible for the sentence cache.
+ */
+async function readAudio(res: Response, emit: (pcm: Float32Array) => void) {
+  const reader = res.body?.getReader();
+  if (!reader) return null;
+  const parts: string[] = [];
+  const decoder = new TextDecoder();
+  let pending = "";
+  let remaining: number | undefined;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const part = decoder.decode(value, { stream: true });
+    parts.push(part);
+    if (remaining === 0) continue;
+    pending += part;
+    // Coalesce tiny packets. Eight base64 characters encode three complete PCM16 samples.
+    if (pending.length < 2048) continue;
+    if (remaining === undefined) {
+      const prefix = /^\s*\{\s*"audioContent"\s*:\s*"/.exec(pending);
+      if (!prefix) {
+        remaining = 0;
+        continue;
+      }
+      pending = pending.slice(prefix[0].length);
+    }
+    if (!/^[a-zA-Z0-9+/]+$/.test(pending)) {
+      remaining = 0;
+      continue;
+    }
+    const cut = pending.length - (pending.length % 8);
+    let bytes = Buffer.from(pending.slice(0, cut), "base64");
+    pending = pending.slice(cut);
+    if (remaining === undefined) {
+      if (!standardHeader(bytes) || int16FromWav(bytes.subarray(0, 44))?.sampleRate !== SAMPLE_RATE) {
+        remaining = 0;
+        continue;
+      }
+      remaining = Math.floor(bytes.readUInt32LE(40) / 2) * 2;
+      bytes = bytes.subarray(44);
+    }
+    const n = Math.min(bytes.length, remaining);
+    if (n <= 0) continue;
+    emit(int16ToFloat(new Int16Array(bytes.buffer, bytes.byteOffset, n / 2)));
+    remaining -= n;
+  }
+  const json = JSON.parse(parts.join("") + decoder.decode()) as { audioContent?: string };
+  const wav = Buffer.from(json.audioContent ?? "", "base64");
+  if (standardHeader(wav)) {
+    const size = wav.readUInt32LE(40);
+    // Some encoders use a sentinel length for a streamed WAV. A known length must be complete.
+    if (size < 0x7fffffff && size > wav.length - 44) return null;
+  }
+  return int16FromWav(wav);
+}
+
+function standardHeader(b: Buffer): boolean {
+  return b.length >= 44 && b.toString("ascii", 12, 16) === "fmt " && b.readUInt32LE(16) === 16 &&
+    b.toString("ascii", 36, 40) === "data";
 }
 
 /** Errors (by code) that mean the request never left this PC. */

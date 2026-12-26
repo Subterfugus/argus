@@ -1,3 +1,4 @@
+import { requestNewReminder, newReminderAsked, clearReminderRequest } from "@/lib/openers";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlarmClock,
@@ -88,7 +89,7 @@ export function ActivityView() {
   const loadingSlowly = useLongWait();
   useEffect(() => {
     const show = () => {
-      newReminderAsked = false;
+      clearReminderRequest();
       setCreating(true);
       setSelected("Reminders");
     };
@@ -151,13 +152,6 @@ export function ActivityView() {
 }
 
 // ───────────────────────── Coming up ─────────────────────────
-
-/** Set by "Add a reminder" (Ctrl+K) just before Activity opens: Coming up starts with its form open. */
-let newReminderAsked = false;
-export function requestNewReminder() {
-  newReminderAsked = true;
-  window.dispatchEvent(new Event("jarvis:new-reminder"));
-}
 
 /** Waiting this long for core before the skeletons give way to a plain "waiting for Argus" line. */
 const WAIT_NOTE_MS = 5000;

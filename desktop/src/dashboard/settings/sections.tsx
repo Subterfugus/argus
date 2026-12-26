@@ -22,6 +22,7 @@ import { isCallCable } from "@/lib/microphone";
 import { patchSettings, rpc, rpcSafe, toast, useJarvis } from "@/lib/store";
 import { setAlwaysOn } from "@/lib/alwayson";
 import { Group, Row } from "./Settings";
+import { VoiceHealth } from "./VoiceHealth";
 import { RoleGroupBody, isSatellite, pcName, useMainPc, useSatellite } from "../Satellite";
 
 const presetInfo = (id: string) => PERSONA_PRESETS.find((p) => p.id === id);
@@ -546,7 +547,7 @@ export function VoiceSection() {
         <Row
           label="Always listening"
           hint={`Everything said near this PC goes to ${assistant} until you switch it off.`}
-          more={`Hold the sphere or say “keep listening” and “stop listening”. ${assistant} drops what doesn't sound meant for it (a TV, other people talking), but it can be wrong. Speech is turned into text on this PC and the audio isn't kept. What's taken goes to the chat like any request. While ${assistant} talks it doesn't listen, unless Talk over Argus is on. It's off again after a restart and when quiet hours start.`}
+          more={`Hold the eclipse or say “keep listening” and “stop listening”. ${assistant} drops what doesn't sound meant for it (a TV, other people talking), but it can be wrong. Speech is turned into text on this PC and the audio isn't kept. What's taken goes to the chat like any request. While ${assistant} talks it doesn't listen, unless Talk over Argus is on. It's off again after a restart and when quiet hours start.`}
         >
           <Switch checked={alwaysOn} disabled={!v.enabled || !connected} onChange={(on) => void setAlwaysOn(on)} label="Always listening" />
         </Row>
@@ -578,7 +579,7 @@ export function VoiceSection() {
         <Row label="Echo cancellation" hint={`Keep ${assistant} from hearing its own voice through speakers. Runs on this PC.`}>
           <Switch checked={v.echoCancel === true} disabled={!v.enabled} onChange={(echoCancel) => void patchSettings({ voice: { echoCancel } })} label="Echo cancellation" />
         </Row>
-        <Row label="Talk over Argus" hint="Start speaking to interrupt a reply without the wake word. Requires echo cancellation.">
+        <Row label="Talk over Argus" hint="Interrupt while Argus is thinking or speaking. Say “stop” or start your next request. Requires echo cancellation.">
           <Switch
             checked={v.talkOver === true}
             disabled={!v.enabled || v.echoCancel !== true}
@@ -593,6 +594,7 @@ export function VoiceSection() {
         >
           <Switch checked={v.factCheck === true} disabled={!v.enabled} onChange={(factCheck) => void patchSettings({ voice: { factCheck } })} label="Live fact-check" />
         </Row>
+        <VoiceHealth connected={connected} enabled={v.enabled} />
         <GoogleVoiceGroup {...localVoice} />
         {main && <GoogleVoiceGroup {...mainVoice} />}
       </details>

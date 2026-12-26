@@ -65,6 +65,10 @@ class ChatStore(
 ) {
     private var owner = client.owner
     private var historyRevision = 0L
+    // A cursor belongs to exactly the PC snapshot which issued it. Never use
+    // a disk cache, the live stream or a held phone reply as the base.
+    private data class Snapshot(val token: String, val messages: List<ChatMessage>)
+    private val snapshots = mutableMapOf<String, Snapshot>()
 
     private val _conversations = MutableStateFlow<List<ConversationSummary>>(emptyList())
     val conversations: StateFlow<List<ConversationSummary>> = _conversations.asStateFlow()
@@ -201,6 +205,7 @@ class ChatStore(
         _conversationsLoaded.value = false
         _currentId.value = null
         _threads.value = emptyMap()
+        snapshots.clear()
         _queues.value = emptyMap()
         _confirms.value = emptyList()
         _providers.value = emptyList()
@@ -287,6 +292,7 @@ class ChatStore(
                         _queues.update { it.filterKeys(keep::contains) }
                         _cachedThreads.update { it.intersect(keep) }
                         loaded.retainAll(keep)
+                        snapshots.keys.retainAll(keep)
                         synchronized(opened) { opened.retainAll(keep) }
                         if (_currentId.value !in keep) _currentId.value = null
                     }
@@ -451,12 +457,28 @@ class ChatStore(
     }
 
     private suspend fun fetchThread(id: String, session: ConnState.Connected): List<ChatMessage>? = runCatching {
-        val revision = synchronized(this) { historyRevision }
-        val res = client.rpc(Methods.CONVERSATIONS_GET, buildJsonObject { put("id", id) }, session = session) ?: return null
+        val (revision, previous) = synchronized(this) {
+            resetIfChanged()
+            if (client.connected !== session || owner != session.owner) return null
+            historyRevision to snapshots[id]
+        }
+        val params = buildJsonObject { put("id", id); put("syncToken", previous?.token.orEmpty()) }
+        val res = client.rpc(Methods.CONVERSATIONS_GET, params, session = session) ?: return null
         val detail = WireJson.decodeFromJsonElement(ConversationDetail.serializer(), res)
-        val server = detail.messages.sortedBy { m -> m.createdAt }
+        val prefix = if (detail.appended) previous?.messages ?: return null else emptyList()
+        // Core orders the batch by time and insertion order. A PC clock change
+        // can still place an appended message before the last saved one.
+        val server = when {
+            prefix.isEmpty() -> detail.messages
+            detail.messages.isEmpty() -> prefix
+            prefix.last().createdAt <= detail.messages.first().createdAt -> prefix + detail.messages
+            else -> (prefix + detail.messages).sortedBy { it.createdAt }
+        }
         withSession(session) {
             if (historyRevision != revision && _conversations.value.none { it.id == id }) return null
+            if (snapshots[id] !== previous) return null // a newer response or edit won
+            if (detail.syncToken == null) snapshots.remove(id)
+            else snapshots[id] = Snapshot(detail.syncToken, server)
             _threads.update { it + (id to OfflineRouting.merge(server, it[id])) }
             _cachedThreads.update { it - id }
             loaded += id
@@ -472,6 +494,7 @@ class ChatStore(
     }
 
     /** Lets go of the least recently used chats beyond the limit; never the open one or the phone's own messages. */
+    @Synchronized
     private fun trim() {
         val map = _threads.value
         if (map.size <= ThreadLru.MAX) return
@@ -482,6 +505,7 @@ class ChatStore(
         if (victims.isEmpty()) return
         _threads.update { it - victims }
         loaded.removeAll(victims)
+        snapshots.keys.removeAll(victims)
     }
 
     // ── Waiting messages (chat.queue) ──
@@ -526,7 +550,9 @@ class ChatStore(
         withSession(session) { forgetThread(id) }
     }
 
+    @Synchronized
     private fun forgetThread(id: String) {
+        snapshots.remove(id)
         historyRevision++
         _queues.update { it - id }
         _cachedThreads.update { it - id }
@@ -608,7 +634,7 @@ class ChatStore(
                 val d = WireJson.decodeFromJsonElement(MessageDelta.serializer(), it)
                 _threads.update { map ->
                     val list = map[d.conversationId].orEmpty()
-                    val idx = list.indexOfFirst { m -> m.id == d.messageId }
+                    val idx = list.indexOfLast { m -> m.id == d.messageId }
                     val next = if (idx >= 0) {
                         list.toMutableList().also { l -> l[idx] = l[idx].copy(text = l[idx].text + d.delta) }
                     } else {
@@ -621,7 +647,7 @@ class ChatStore(
                 val u = WireJson.decodeFromJsonElement(ToolUpdate.serializer(), it)
                 _threads.update { map ->
                     val list = map[u.conversationId].orEmpty()
-                    val idx = list.indexOfFirst { m -> m.id == u.messageId }
+                    val idx = list.indexOfLast { m -> m.id == u.messageId }
                     val base = if (idx >= 0) list[idx] else ChatMessage(u.messageId, u.conversationId, "assistant", "", System.currentTimeMillis())
                     val calls = base.toolCalls.orEmpty()
                     val ci = calls.indexOfFirst { c -> c.id == u.call.id }
@@ -641,9 +667,14 @@ class ChatStore(
             }
             Events.CONVERSATION_UPDATED -> data?.let { upsertSummary(WireJson.decodeFromJsonElement(ConversationSummary.serializer(), it)) }
             Events.SETTINGS_UPDATED -> data?.let { _settings.value = WireJson.decodeFromJsonElement(Settings.serializer(), it) }
-            Events.MESSAGE_UPDATED -> data?.let { upsertMessage(WireJson.decodeFromJsonElement(ChatMessage.serializer(), it)) }
+            Events.MESSAGE_UPDATED -> data?.let {
+                val message = WireJson.decodeFromJsonElement(ChatMessage.serializer(), it)
+                if (message.role == "user") synchronized(this) { snapshots.remove(message.conversationId) }
+                upsertMessage(message)
+            }
             Events.MESSAGES_REMOVED -> data?.let {
                 val r = WireJson.decodeFromJsonElement(MessagesRemoved.serializer(), it)
+                synchronized(this) { snapshots.remove(r.conversationId) }
                 val gone = r.messageIds.toSet()
                 _threads.update { map ->
                     val list = map[r.conversationId] ?: return@update map
@@ -686,14 +717,14 @@ class ChatStore(
     private fun upsertMessage(m: ChatMessage) {
         _threads.update { map ->
             val list = map[m.conversationId].orEmpty()
-            val idx = list.indexOfFirst { it.id == m.id }
+            val idx = list.indexOfLast { it.id == m.id }
             val next = if (idx >= 0) {
                 // Keep streamed tool calls (and attachments) if the final message omits them.
                 list.toMutableList().also { l ->
                     l[idx] = m.copy(toolCalls = m.toolCalls ?: l[idx].toolCalls, attachments = m.attachments ?: l[idx].attachments)
                 }
             } else {
-                (list + m).sortedBy { it.createdAt }
+                if (list.isEmpty() || list.last().createdAt <= m.createdAt) list + m else (list + m).sortedBy { it.createdAt }
             }
             map + (m.conversationId to next)
         }

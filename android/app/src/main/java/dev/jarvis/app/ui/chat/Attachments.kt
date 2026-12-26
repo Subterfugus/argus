@@ -2,6 +2,7 @@ package dev.jarvis.app.ui.chat
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,9 +79,20 @@ private fun fileDetail(a: Attachment): String = buildList {
     if (a.kind != "image" && a.chars == 0) add("no text found")
 }.joinToString(" · ")
 
+// Reuse original-resolution thumbnails while scrolling. Include both encoded
+// and decoded bytes in the bound. No disk copy or full-size images.
+private val thumbnails = object : LruCache<String, ImageBitmap>(4 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = key.length * 2 + value.width * value.height * 4
+}
+
 @Composable
 private fun ImageThumb(a: Attachment, sizeDp: Int) {
-    val bitmap by produceState<ImageBitmap?>(null, a.thumb) { value = withContext(Dispatchers.Default) { decodeDataUrl(a.thumb) } }
+    val key = a.thumb ?: return
+    val bitmap by produceState(thumbnails.get(key), key) {
+        value = thumbnails.get(key) ?: withContext(Dispatchers.Default) {
+            decodeDataUrl(key)?.also { thumbnails.put(key, it) }
+        }
+    }
     Box(
         Modifier
             .size(sizeDp.dp)

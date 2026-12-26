@@ -54,6 +54,10 @@ export interface TurnInput {
    *  doesn't invalidate caches (e.g. prefixed to the latest user message). */
   context: string;
   history: HistoryTurn[];
+  /** Cloud sessions only need the transcript on a fresh start or reconnect. */
+  loadHistory?: () => HistoryTurn[];
+  /** A task rule explicitly chose the effort, including for a browser subtask. */
+  taskEffort?: boolean;
   user: { text: string; images?: string[] };
   tools: ToolSpec[];
   voice: boolean;
@@ -73,7 +77,7 @@ export interface TurnInput {
 }
 
 /** What a turn that hasn't been asked yet will most likely look like (see Provider.prewarm). */
-export type PrewarmInput = Pick<TurnInput, "conversationId" | "model" | "system" | "tools" | "voice" | "effort" | "builtinWeb" | "session">;
+export type PrewarmInput = Pick<TurnInput, "conversationId" | "model" | "system" | "tools" | "voice" | "effort" | "taskEffort" | "builtinWeb" | "session">;
 
 export interface TurnHooks {
   onDelta(text: string): void;
@@ -125,6 +129,7 @@ export interface BrainNotice {
 }
 
 export interface Provider {
+  readonly lazyHistory?: boolean;
   id: ProviderId;
   info(force?: boolean): Promise<ProviderInfo>;
   runTurn(input: TurnInput, hooks: TurnHooks): Promise<TurnOutput>;

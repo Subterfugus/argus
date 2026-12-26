@@ -55,8 +55,10 @@ export function tokens(s: string): Set<string> {
 }
 
 export function jaccard(a: string, b: string): number {
-  const A = tokens(a);
-  const B = tokens(b);
+  return overlap(tokens(a), tokens(b));
+}
+
+function overlap(A: Set<string>, B: Set<string>): number {
   if (!A.size || !B.size) return 0;
   let inter = 0;
   for (const x of A) if (B.has(x)) inter++;
@@ -144,7 +146,7 @@ export interface AddOptions {
 }
 
 export class MemoryStore {
-  private cache: (Row & { vec: Float32Array | null })[] | null = null;
+  private cache: (Row & { vec: Float32Array | null; words?: Set<string> })[] | null = null;
   /** Set by core: the small model deciding whether a near memory replaces an old one. Without it both are kept. */
   supersede?: Supersede;
   private warmedAt = 0;
@@ -179,8 +181,13 @@ export class MemoryStore {
   }
 
   /** Each memory's most recently replaced text. */
-  private lastReplaced(): Map<string, string> {
+  private lastReplaced(ids?: string[]): Map<string, string> {
     try {
+      if (ids && ids.length <= 256) {
+        if (!ids.length) return new Map();
+        const sql = "SELECT memory_id, text FROM memory_history WHERE memory_id IN (" + ids.map(() => "?").join(",") + ") ORDER BY replaced_at ASC, rowid ASC";
+        return new Map(this.db.all<{ memory_id: string; text: string }>(sql, ...ids).map(r => [r.memory_id, r.text]));
+      }
       return new Map(this.db.all<{ memory_id: string; text: string }>("SELECT memory_id, text FROM memory_history ORDER BY replaced_at ASC").map((r) => [r.memory_id, r.text]));
     } catch {
       return new Map();
@@ -389,11 +396,14 @@ export class MemoryStore {
         ? await embedding
         : await Promise.race([embedding, new Promise<null[]>((r) => (timer = setTimeout(() => r(queries.map(() => null)), opts.waitMs)))]).finally(() => clearTimeout(timer));
     const semantic = qs.some((q) => q);
+    const queryWords = queries.map(tokens);
     const scored = rows.map((r) => {
+      // Words live exactly as long as this snapshot of the memory.
+      const words = r.words ??= tokens(r.text);
       let score = 0;
-      queries.forEach((text, i) => {
+      queryWords.forEach((query, i) => {
         const q = qs[i];
-        const lex = jaccard(text, r.text);
+        const lex = overlap(query, words);
         score = Math.max(score, semantic && q && r.vec ? Math.max(cosine(q, r.vec), lex * 0.9) : lex);
       });
       return { r, score };
@@ -405,10 +415,13 @@ export class MemoryStore {
       .slice(0, k);
     if (hits.length) {
       const now = Date.now();
-      for (const h of hits) this.db.run("UPDATE memories SET last_used_at = ? WHERE id = ?", now, h.r.id);
+      for (let start = 0; start < hits.length; start += 256) {
+        const ids = hits.slice(start, start + 256).map(h => h.r.id);
+        this.db.run("UPDATE memories SET last_used_at = ? WHERE id IN (" + ids.map(() => "?").join(",") + ")", now, ...ids);
+      }
       for (const h of hits) h.r.last_used_at = now;
     }
-    const replaced = this.lastReplaced();
+    const replaced = this.lastReplaced(hits.map(h => h.r.id));
     return hits.map((h) => ({ ...toItem(h.r, replaced.get(h.r.id)), score: h.score }));
   }
 

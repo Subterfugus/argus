@@ -454,3 +454,11 @@ test("always-on: can't start without speech recognition", async () => {
     await svc.dispose();
   }
 });
+
+test("a resumable reply admits only matching controls after the conversation window closes", () => {
+  for (const words of ["continue", "resume", "Carry on."]) {
+    assert.equal(alwaysOnVerdict(words, ctx({ resumable: true })).why, "resume");
+  }
+  assert.ok(!alwaysOnVerdict("continue", ctx()).take);
+  for (const words of ["yes", "next", "cancel"]) assert.ok(!alwaysOnVerdict(words, ctx({ resumable: true })).take);
+});

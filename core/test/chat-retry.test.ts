@@ -4,6 +4,8 @@ import { strToU8, zipSync } from "fflate";
 import { ChatEngine, BUSY_ERROR, prepareFiles, modelTurnText, type ChatDeps } from "../src/chat.ts";
 import { Db } from "../src/db.ts";
 import type { TurnInput } from "../src/providers/types.ts";
+import { planTranscript, VoiceLatency } from "../src/voice/realtime.ts";
+import type { VoiceService } from "../src/voice/types.ts";
 import { historyTranscript } from "../src/providers/types.ts";
 
 function stub<T = never>(o: object): T {
@@ -11,7 +13,7 @@ function stub<T = never>(o: object): T {
 }
 
 /** A provider that answers "reply N" and records what it was given; `hold` keeps a turn open. */
-function engine() {
+function engine(voice: VoiceService | null = null) {
   const db = new Db(":memory:");
   const inputs: TurnInput[] = [];
   const events: { ev: string; data: any }[] = [];
@@ -36,7 +38,7 @@ function engine() {
     settings: stub({ get: () => ({ provider: "claude", autonomy: "confirm-risky", voice: { speakReplies: false }, persona: { name: "Argus", preset: "butler", userName: "", honorific: "" } }) as never }),
     providers: { claude: provider } as never,
     defaultModel: () => "claude-opus-5-5",
-    voice: () => null,
+    voice: () => voice,
     devices: () => [],
     memory: stub({ pinned: () => [], search: async () => [] }),
     extractor: stub({}),
@@ -177,4 +179,118 @@ test("retry and edit refuse while a turn is streaming", async () => {
   await e.chat.turnDone(r.conversationId);
   assert.throws(() => e.chat.retry({ conversationId: "cv_missing" }, null), /not found/);
   e.db.close();
+});
+
+test("newest page and earlier messages exactly reconstruct the chat including timestamp ties and files", async t => {
+  const e = engine();
+  t.after(() => e.db.close());
+  const { conversationId } = await e.chat.submit({ text: "first", files: [{ name: "first.md", mime: "text/markdown", dataBase64: b64("hello") }] }, null);
+  await e.chat.turnDone(conversationId);
+  await e.chat.submit({ conversationId, text: "second", files: [{ name: "second.jpg", mime: "image/jpeg", dataBase64: b64(JPEG) }] }, null);
+  await e.chat.turnDone(conversationId);
+  e.db.run("UPDATE messages SET created_at = 100 WHERE conversation_id = ?", conversationId);
+  const recent = e.chat.get(conversationId, 2);
+  assert.equal(recent.more, true);
+  assert.equal(recent.messages[0].attachments?.[0].name, "second.jpg");
+  const earlier = e.chat.get(conversationId, undefined, recent.messages[0].id);
+  assert.equal(earlier.messages[0].attachments?.[0].name, "first.md");
+  assert.deepEqual([...earlier.messages, ...recent.messages], e.chat.get(conversationId).messages);
+});
+
+test("a phone cursor sends only appended messages and expires on edits, retries and restarts", async t => {
+  const e = engine();
+  t.after(() => e.db.close());
+  const { conversationId } = e.chat.send({ text: "one" }, null);
+  await e.chat.turnDone(conversationId);
+  const get = (token = "") => e.chat.get(conversationId, undefined, undefined, token);
+  const full = get();
+  assert.equal(full.appended, false);
+  assert.ok(full.syncToken);
+  assert.deepEqual(get(full.syncToken).messages, []);
+  e.chat.send({ conversationId, text: "two" }, null);
+  await e.chat.turnDone(conversationId);
+  const delta = get(full.syncToken);
+  assert.equal(delta.appended, true);
+  assert.deepEqual([...full.messages, ...delta.messages], e.chat.get(conversationId).messages);
+  e.chat.retry({ conversationId }, null);
+  await e.chat.turnDone(conversationId);
+  const reset = get(delta.syncToken);
+  assert.equal(reset.appended, false);
+  assert.equal(reset.messages.length, 4);
+  e.chat.edit({ conversationId, messageId: full.messages[0].id, text: "edited" }, null);
+  await e.chat.turnDone(conversationId);
+  const edited = get(reset.syncToken);
+  assert.equal(edited.appended, false);
+  assert.equal(edited.messages[0].text, "edited");
+  assert.equal(get("unknown").appended, false);
+});
+
+function gate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+test("voice planning and telemetry do not change the model input or start a second request", async () => {
+  const text = "What time is it?";
+  const bare = engine(), live = engine();
+  const stages: string[] = [];
+  for (const e of [bare, live]) {
+    const opts = e === bare ? {} : {
+      latency: new VoiceLatency(1, event => stages.push(event.stage)),
+      voicePlan: planTranscript(text),
+    };
+    const r = e.chat.send({ text, source: "desktop-voice" }, null, opts);
+    await e.chat.turnDone(r.conversationId);
+    assert.equal(e.inputs.length, 1);
+    e.db.close();
+  }
+  const prompt = ({ user, tools, history, system, context }: TurnInput) => ({ user, tools, history, system, context });
+  assert.deepEqual(prompt(live.inputs[0]), prompt(bare.inputs[0]));
+  assert.deepEqual(stages, ["capture", "dispatch", "recall", "recalled", "model", "delta", "modelDone"]);
+});
+
+test("aborted voice replies drop provider text and sessions that arrive after cancellation", async () => {
+  const e = engine();
+  const hold = gate();
+  e.hold(hold.promise);
+  const { conversationId } = e.chat.send({ text: "tell me a story", source: "desktop-voice" }, null);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(e.inputs.length, 1);
+  e.chat.cancel(conversationId);
+  assert.ok(e.inputs[0].signal.aborted);
+  hold.resolve();
+  const message = await e.chat.turnDone(conversationId);
+  assert.equal(message?.text, "(stopped)");
+  assert.ok(!e.events.some(x => x.ev === "message.delta"));
+  assert.equal(e.db.get<{ session_json: string | null }>("SELECT session_json FROM conversations WHERE id = ?", conversationId)?.session_json, null);
+  e.db.close();
+});
+
+test("cancelling by request id or disconnecting stops draining phone speech without re-running the text", async () => {
+  for (const disconnect of [false, true]) {
+    const done = gate();
+    let stops = 0;
+    const e = engine(stub<VoiceService>({
+      canSpeak: () => true,
+      createSpeech: () => ({
+        id: "spoken", push() {}, commit() {}, end: () => done.promise,
+        cancel() { stops++; done.resolve(); },
+      }),
+    }));
+    const params = { text: "What's next?", source: "phone-voice" as const, wantAudio: true, clientTurnId: "turn_sample01" };
+    const r = e.chat.send(params, stub({ id: "a" }));
+    const settled = e.chat.turnDone(r.conversationId);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(e.chat.isBusy(r.conversationId), false, "the text has already finished");
+    e.chat.clientAudioGone("b");
+    assert.equal(stops, 0);
+    if (disconnect) e.chat.clientAudioGone("a");
+    else e.chat.cancelClientTurn(params.clientTurnId);
+    assert.equal(stops, 1);
+    await settled;
+    assert.deepEqual(e.chat.send(params, null), r);
+    assert.equal(e.inputs.length, 1);
+    e.db.close();
+  }
 });

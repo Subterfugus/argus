@@ -1,8 +1,8 @@
 //! WebSocket clients for core's /audio/in and /audio/out endpoints.
 //!
 //! Both tasks connect only while core is ready/external (port watch), read the local token fresh
-//! on every attempt and reconnect with backoff (0.5 s → 5 s). Everything is event-driven; the only
-//! timer is a 20 ms tick that runs while TTS audio is queued or awaiting its `played` report.
+//! on every attempt and reconnect with backoff (0.5 s → 5 s). A 20 ms tick runs while TTS
+//! audio is queued or awaiting its `played` report. Stalled writes have a deadline.
 
 use std::{
     collections::VecDeque,
@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{stream::SplitSink, SinkExt, StreamExt};
 use tokio::{
     net::TcpStream,
     sync::{mpsc, watch},
@@ -26,6 +26,13 @@ type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 pub(super) const BACKOFF_MIN: Duration = Duration::from_millis(500);
 pub(super) const BACKOFF_MAX: Duration = Duration::from_secs(5);
 const DEFAULT_TTS_RATE: u32 = 24_000;
+// Don't let a blocked write pin the entire task through a disconnect. One second also
+// fills the 50-frame mic channel. On failure drop the socket and any queued old frames.
+const WRITE_LIMIT: Duration = Duration::from_secs(1);
+
+async fn send(sink: &mut SplitSink<Ws, Message>, message: Message) -> bool {
+    matches!(timeout(WRITE_LIMIT, sink.send(message)).await, Ok(Ok(())))
+}
 
 pub enum OutCtrl {
     Stop,
@@ -108,7 +115,10 @@ pub async fn audio_in_task(
         while frames.try_recv().is_ok() {}
         let name = device_name.lock().ok().and_then(|n| n.clone());
         let hello = serde_json::json!({ "t": "mic", "device": name }).to_string();
-        if sink.send(Message::text(hello)).await.is_err() {
+        if !send(&mut sink, Message::text(hello)).await {
+            if !backoff_sleep(&mut port_rx, BACKOFF_MIN).await {
+                return;
+            }
             continue;
         }
         shared.in_connected.store(true, Ordering::Relaxed);
@@ -118,13 +128,13 @@ pub async fn audio_in_task(
             tokio::select! {
                 f = frames.recv() => match f {
                     Some(bytes) => {
-                        if sink.send(Message::binary(bytes)).await.is_err() { break false; }
+                        if !send(&mut sink, Message::binary(bytes)).await { break false; }
                     }
                     None => break true,
                 },
                 c = ctrl.recv() => match c {
                     Some(text) => {
-                        if sink.send(Message::text(text)).await.is_err() { break false; }
+                        if !send(&mut sink, Message::text(text)).await { break false; }
                     }
                     None => break true,
                 },
@@ -140,7 +150,7 @@ pub async fn audio_in_task(
         };
         shared.in_connected.store(false, Ordering::Relaxed);
         shared.update_status(|s| s.input = "disconnected");
-        let _ = sink.close().await;
+        let _ = timeout(WRITE_LIMIT, sink.close()).await;
         log::info!("audio/in disconnected");
         if exiting {
             return;
@@ -154,6 +164,8 @@ pub async fn audio_in_task(
 // ───────────────────────────── /audio/out ─────────────────────────────
 
 struct OutState {
+    // Binary frames have no id. After a local stop, discard any in-flight tail until the next begin.
+    receiving: Option<String>,
     in_rate: u32,
     rs: Option<Resampler>,
     backlog: VecDeque<f32>,
@@ -167,6 +179,7 @@ struct OutState {
 impl OutState {
     fn new() -> Self {
         Self {
+            receiving: None,
             in_rate: DEFAULT_TTS_RATE,
             rs: None,
             backlog: VecDeque::new(),
@@ -179,6 +192,11 @@ impl OutState {
 
     fn busy(&self, pb: &Playback) -> bool {
         !self.backlog.is_empty() || !self.pending.is_empty() || pb.pushed() > pb.consumed()
+    }
+
+    /// An end frame only finishes reception. The ring may still be playing this id.
+    fn playback_id(&self) -> Option<&str> {
+        self.receiving.as_deref().or_else(|| self.pending.back().map(|(id, _)| id.as_str()))
     }
 
     fn resampler(&mut self, dev_rate: u32) -> &mut Resampler {
@@ -194,6 +212,9 @@ impl OutState {
     }
 
     fn handle_pcm(&mut self, bytes: &[u8], pb: &Playback) {
+        if self.receiving.is_none() {
+            return;
+        }
         pb.wake();
         self.pcm.clear();
         self.pcm.extend(
@@ -216,6 +237,10 @@ impl OutState {
     }
 
     fn end(&mut self, id: String, pb: &Playback) {
+        if self.receiving.as_ref() != Some(&id) {
+            return;
+        }
+        self.receiving = None;
         if let Some(rs) = self.rs.as_mut() {
             let mut tail = Vec::new();
             rs.flush(&mut tail);
@@ -227,6 +252,8 @@ impl OutState {
     }
 
     fn stop(&mut self, pb: &Playback) {
+        self.receiving = None;
+        self.no_device_since = None;
         self.backlog.clear();
         self.pending.clear();
         if let Some(rs) = self.rs.as_mut() {
@@ -309,7 +336,7 @@ pub async fn audio_out_task(
         shared.update_status(|s| s.out = "connected");
         let (mut sink, mut stream) = ws.split();
 
-        let exiting = loop {
+        let exiting = 'connected: loop {
             let busy = st.busy(&pb);
             tokio::select! {
                 m = stream.next() => match m {
@@ -324,8 +351,11 @@ pub async fn audio_out_task(
                 },
                 _ = sleep(Duration::from_millis(20)), if busy => {
                     for id in st.tick(&pb) {
+                        if st.playback_id().is_none() {
+                            pb.reset_duck();
+                        }
                         let msg = serde_json::json!({ "t": "played", "id": id }).to_string();
-                        if sink.send(Message::text(msg)).await.is_err() { break; }
+                        if !send(&mut sink, Message::text(msg)).await { break 'connected false; }
                     }
                 },
                 r = port_rx.changed() => {
@@ -338,7 +368,7 @@ pub async fn audio_out_task(
         st.stop(&pb);
         shared.set_out_active(false);
         shared.update_status(|s| s.out = "disconnected");
-        let _ = sink.close().await;
+        let _ = timeout(WRITE_LIMIT, sink.close()).await;
         log::info!("audio/out disconnected");
         if exiting {
             return;
@@ -357,6 +387,8 @@ fn handle_text(text: &str, st: &mut OutState, pb: &Playback, shared: &Arc<AudioS
     let str_field = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
     match v.get("t").and_then(|t| t.as_str()) {
         Some("begin") => {
+            pb.reset_duck();
+            st.receiving = str_field("id");
             let rate = v
                 .get("sampleRate")
                 .and_then(|r| r.as_u64())
@@ -374,6 +406,13 @@ fn handle_text(text: &str, st: &mut OutState, pb: &Playback, shared: &Arc<AudioS
             let id = str_field("id").unwrap_or_default();
             st.end(id, pb);
         }
+        Some("duck") => {
+            if let (Some(id), Some(on)) = (v["id"].as_str(), v["on"].as_bool()) {
+                if st.playback_id() == Some(id) {
+                    pb.duck(on);
+                }
+            }
+        }
         Some("stop") => st.stop(pb),
         Some("overlay") => {
             let reason = str_field("reason").unwrap_or_else(|| "notify".to_string());
@@ -386,5 +425,24 @@ fn handle_text(text: &str, st: &mut OutState, pb: &Playback, shared: &Arc<AudioS
             crate::notify(&shared.app, &title, &body);
         }
         other => log::debug!("audio/out: unknown message type {other:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OutState;
+
+    #[test]
+    fn duck_follows_the_latest_begin_until_played() {
+        let mut st = OutState::new();
+        assert_eq!(st.playback_id(), None);
+        st.pending.push_back(("earcon".into(), 2));
+        st.receiving = Some("speech".into());
+        assert_eq!(st.playback_id(), Some("speech"));
+        st.receiving = None;
+        st.pending.push_back(("speech".into(), 10));
+        assert_eq!(st.playback_id(), Some("speech"));
+        st.pending.clear();
+        assert_eq!(st.playback_id(), None);
     }
 }

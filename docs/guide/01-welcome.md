@@ -18,13 +18,9 @@ This guide covers everything it can do. You don't need to read it in order. Pick
 
 ## The PC app at a glance
 
-Open **Sections** at the top left to switch pages. If you switch often, choose **Pin navigation rail** in that menu. The icons stay on the left whenever you leave Home. Choose **Unpin navigation rail** to hide them again.
+Click a page name along the top to open it. A light marks the page you're on.
 
-Click the name at the top to return Home. The magnifying glass opens search and commands, just like Ctrl+K.
-
-In the [Eclipse look](guide:welcome#two-looks) there is no Sections menu. The pages are a line of words along the top right.
-
-- **Home** shows a sphere of moving dots and a box to type in. Click the sphere to talk. Open **Sections** at the top left to switch pages or see the local model controls.
+- **Home** shows an eclipse over a moving landscape and a box to type in. Click the eclipse to talk.
 - **Conversations** holds every chat, including the ones Argus starts itself (research results, calls, texts).
 - **Activity** opens on **History**. Search recent actions or choose a filter, then expand a row for details and any available **Undo** or **Open chat** action. **Show older** searches further back. Reminders and Lists have their own tabs. Open **More** for Errands, Watchers, Goals and Automations.
 - At the top of History, **Needs attention** can show a microphone problem or a recent [coding agent request](guide:coding) on the main PC. Choose **View request** to check that the agent is still waiting and read its latest message before replying.
@@ -32,14 +28,7 @@ In the [Eclipse look](guide:welcome#two-looks) there is no Sections menu. The pa
 - In **Guide**, open a chapter group or search across all chapters. The arrows above the chapter turn the page.
 - **Settings** is where everything is switched on, off, or changed. Open a group to see its sections. Press Ctrl+F in Settings or Ctrl+K anywhere to find a control, even inside a closed group.
 
-## Two looks
-
-The main window comes in two looks. You choose in [Settings → Appearance](settings:appearance/Look), and you can switch back at any time.
-
-- **Classic** is the default. It keeps the sphere on Home and lets you choose a theme.
-- **Eclipse** puts a moving landscape behind the window. Click the eclipse on Home to talk. It reacts to your voice, hangs over today in Calendar, and marks events along its edge in Activity.
-
-In Eclipse every page is a word along the top right, with a light under the one you're on. After the words come small icons:
+Small icons beside the page names give you a few more controls.
 
 - The magnifying glass opens search and commands.
 - The chip shows whether a local model is loaded and lets you unload it. It appears only if this PC has a local model.
@@ -48,9 +37,13 @@ In Eclipse every page is a word along the top right, with a light under the one 
 
 On every page but Home, the top left says when Argus is listening, thinking, speaking or offline. A small dot by **Browser** means Argus is working there. Drag the window by any empty part of the top.
 
-Eclipse has its own colours. Your theme, and the navigation rail if you pinned it, return when you switch back to Classic.
+## Eclipse themes
 
-Eclipse moves as smoothly as your screen allows while you use Argus. It slows down behind other windows, on battery and when you step away, and it stops when the window is hidden. If your graphics card can't keep up it draws less detail, and then a simpler glow. It respects the Windows reduced motion setting. Your choice applies only to this PC’s main window. The popup, phone and other PCs stay as they are.
+**Original Eclipse** is the default. The silver and lavender glow draws into a blue ring as Argus listens. Rays spread out as it answers, and waves travel across the mountains. The light turns warm when Argus needs your approval.
+
+To change the colours, choose a **Theme** in [Settings → Appearance](settings:appearance/Theme) or press Ctrl+K and type its name. You can switch while you're talking. The seven colour themes also set the sphere colour in the popup and on your phone. Choose **Original Eclipse** to bring back the original lighting on this PC and leave those colours as they are.
+
+The eclipse hangs over today in Calendar and marks events along its edge in Activity. It moves as smoothly as your screen allows while you use Argus. It slows down behind other windows, on battery and when you step away, and it stops when the window is hidden. If your graphics card can't keep up it draws less detail, and then a simpler glow. It respects the Windows reduced motion setting.
 
 ## Three things worth knowing first
 

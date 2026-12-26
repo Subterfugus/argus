@@ -21,8 +21,12 @@ const ABBREV_CAN_END = new Set(["etc", "inc", "ltd", "co", "corp"]);
 const CLOSERS = `"'”’)]}»`;
 
 export interface ChunkerOptions {
+  /** Conversational reply: release a substantial opening phrase as the next one forms. */
+  conversational?: boolean;
   /** The first chunk is one sentence; it is cut at a clause only past this many characters (default 160). */
   firstLong?: number;
+  /** Wait for this much text after an early clause, to avoid a separate request for a tiny suffix. */
+  firstTail?: number;
   /** Later chunks group whole sentences up to this many characters (default 220). */
   groupMax?: number;
   /** Later chunks group at most this many sentences (default 2). */
@@ -52,14 +56,20 @@ export class SentenceChunker {
   private text = ""; // fence-free text awaiting segmentation
   private inFence = false;
   private emitted = 0;
+  private readonly conversational: boolean;
+  private splitOpening = false;
+  private joinedOpening = false;
   private readonly firstLong: number;
+  private readonly firstTail: number;
   private readonly groupMax: number;
   private readonly maxSentences: number;
   private readonly laterLong: number;
   private readonly maxLen: number;
 
   constructor(opts: ChunkerOptions = {}) {
+    this.conversational = opts.conversational === true;
     this.firstLong = opts.firstLong ?? 160;
+    this.firstTail = opts.firstTail ?? 0;
     this.groupMax = opts.groupMax ?? 220;
     this.maxSentences = Math.max(1, opts.maxSentences ?? 2);
     this.laterLong = opts.laterLong ?? 220;
@@ -71,6 +81,16 @@ export class SentenceChunker {
     this.raw += delta;
     this.defence(false);
     return this.drain(false);
+  }
+
+  /** The undecided, fence-free tail. Reading it never forces another synthesis request. */
+  pendingText(): string {
+    return this.text;
+  }
+
+  /** A phrase split at a conjunction needs a clause pause, without adding punctuation to the voice's input. */
+  get openingContinues(): boolean {
+    return this.joinedOpening;
   }
 
   /**
@@ -136,9 +156,11 @@ export class SentenceChunker {
       const t = this.text;
       const first = this.scan(t, 0, final, commit);
       if (!first) {
-        // No complete sentence yet: only a very long one is cut early.
-        const c = this.longCut(t);
+        // A complete reply that arrived all at once needs no extra trip to the voice.
+        const opening = this.conversational && this.emitted === 0;
+        const c = opening ? this.openingCut(t) : this.longCut(t);
         if (c > 0) {
+          if (opening) this.splitOpening = true;
           emit(c);
           continue;
         }
@@ -161,7 +183,10 @@ export class SentenceChunker {
           if (final) {
             // Unterminated tail ("… and that's it"): keep it with this chunk when it fits.
             if (hasSpeakable(rest) && !rest.includes("\n") && t.trim().length <= this.groupMax) cut = t.length;
-          } else if (!commit && t.trim().length <= this.groupMax) waiting = true; // next sentence still streaming
+          } else if (!commit && t.trim().length <= this.groupMax && !(this.splitOpening && this.emitted === 1)) {
+            // Do not leave a short opening waiting on a third phrase to finish before fetching its continuation.
+            waiting = true;
+          }
           break;
         }
         if (waiting) break;
@@ -172,11 +197,38 @@ export class SentenceChunker {
     return out;
   }
 
+  /** One early break at a natural pause. Never cut a fixed number of words: a unit, a
+   * negation or a name might be about to follow. Require a real continuation, too. */
+  private openingCut(t: string): number {
+    if (t.length >= this.maxLen) return this.longCut(t);
+    if (t.length < 22 || /[.!?…]["'”’)}\]]*\s*$/.test(t)) return -1;
+    // A comma, colon or dash needs a following space (prices, times, ranges). Without
+    // punctuation only break before a new clause, not "bread and butter" or "one and a half".
+    const pauses = /[,;:—–](?=\s)| (?=because |which (?:is|means|gives|lets|will) |(?:and|so) (?:you|it|there|we|they|i) )/gi;
+    for (const match of t.matchAll(pauses)) {
+      const joined = match[0] === " ";
+      const end = match.index + (joined ? 0 : 1);
+      const head = t.slice(0, end).trimStart();
+      if (head.length < (joined ? 28 : 16) || head.split(/\s+/).length < (joined ? 6 : 4)) continue;
+      // Avoid a cut inside markup, a link, quoted text or a parenthetical aside.
+      if (/[`*_|<>()\[\]{}"“”]|:\/\//.test(head)) continue;
+      const tail = t.slice(end).trimStart();
+      const clearLink = !joined && /^(?:and|because|so|which|including|meaning|making|followed)\s+\p{L}{2}/iu.test(tail);
+      if (!clearLink && !/^\p{L}\S*\s+\S+\s+\S/u.test(tail)) continue;
+      // Keep a correction, qualification or exception attached to the claim it changes.
+      if (/^(?:actually|although|but|except|however|if|instead|not|or|unless|until|yet)\b/i.test(tail)) continue;
+      if (joined && (endsMidThought(head) || /\b(?:is|are|were|was|can|will|would|should|could|be|not)$/i.test(head))) continue;
+      this.joinedOpening = joined;
+      return end;
+    }
+    return -1;
+  }
+
   /** Cut point for a very long sentence (clause boundary, else a space), or -1. */
   private longCut(t: string): number {
     const long = this.emitted === 0 ? this.firstLong : this.laterLong;
     if (t.trim().length < long) return -1;
-    const lim = Math.min(t.length, this.maxLen);
+    const lim = Math.min(t.length - (this.emitted === 0 ? this.firstTail : 0), this.maxLen);
     let clause = -1;
     for (let i = 0; i < lim; i++) {
       const c = t[i];
@@ -221,7 +273,11 @@ export class SentenceChunker {
           continue; // "3.5", "node.js", "e.g" inner dots
         }
         // A period's meaning can depend on the next word ("J. R. R.", "etc. The"): wait for it.
-        if (c === "." && !final && !/\S/.test(t.slice(j))) return null;
+        if (c === "." && !final && !/\S/.test(t.slice(j))) {
+          // Once whitespace arrived, a decimal or hostname can no longer follow. An
+          // initial still needs the next word, as do contextual abbreviations below.
+          if (!this.conversational || this.emitted !== 0 || /\b[A-Z]$/.test(t.slice(0, i))) return null;
+        }
         if (c === "." && j === i + 1 && !this.periodEndsSentence(t, i, j)) continue;
         return { end: j, hard: false };
       }

@@ -39,6 +39,7 @@ export function findCodex(): { cmd: string; pre: string[] } | null {
 const tomlStr = (s: string) => JSON.stringify(s); // TOML basic strings accept JSON escapes
 
 export class CodexProvider implements Provider {
+  readonly lazyHistory = true;
   readonly id = "codex" as const;
   private status: { at: number; ok: boolean; detail: string } | null = null;
   private checking: Promise<{ ok: boolean; detail: string }> | null = null;
@@ -135,12 +136,13 @@ export class CodexProvider implements Provider {
 
   async info(force = false): Promise<ProviderInfo> {
     const st = await this.checkStatus(force);
+    const plan = st.ok ? this.plan() : undefined;
     return {
       id: "codex",
       label: "Codex",
       available: st.ok,
       detail: st.detail,
-      ...(st.ok && this.plan() ? { plan: this.plan() } : {}),
+      ...(plan ? { plan } : {}),
       models: this.models().map((m) => ({ id: m.id, label: m.label, tier: modelTier("codex", m.id) })),
     };
   }
@@ -164,7 +166,7 @@ export class CodexProvider implements Provider {
       // Argus tools carry their own autonomy/confirmation policy (ToolRunner), so Codex must not gate
       // them again — with approval_policy=never it would otherwise refuse every non-read-only call.
       `mcp_servers.jarvis.default_tools_approval_mode="approve"`,
-      `model_reasoning_effort=${tomlStr(process.env.JARVIS_CODEX_EFFORT || input.effort || (input.voice ? "low" : "medium"))}`,
+      `model_reasoning_effort=${tomlStr((input.taskEffort && input.effort) || process.env.JARVIS_CODEX_EFFORT || input.effort || (input.voice ? "low" : "medium"))}`,
       `developer_instructions=${tomlStr(input.system)}`,
       `approval_policy="never"`,
       `sandbox_mode="read-only"`,
@@ -190,7 +192,7 @@ export class CodexProvider implements Provider {
       args.push("-i", f);
     }
     args.push("-"); // prompt on stdin
-    const seed = threadId ? "" : historyTranscript(input.history); // fresh thread: carry the conversation over
+    const seed = threadId ? "" : historyTranscript(input.loadHistory?.() ?? input.history); // fresh thread: carry the conversation over
     const prompt = seed + (input.context ? `<context>\n${input.context}\n</context>\n\n${input.user.text}` : input.user.text);
 
     let text = "";

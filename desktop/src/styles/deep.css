@@ -25,7 +25,7 @@ body:not(.is-overlay) {
   background: var(--scene-void);
 }
 
-/* ── rail and main pane: one plane on the void; the theme's own backdrop is the only light ── */
+/* ── main pane: one plane on the void; the theme's own backdrop is the only light ── */
 .shell:not(.shell--home) .main {
   background: var(--scene-backdrop), var(--scene-void);
 }

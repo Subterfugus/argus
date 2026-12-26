@@ -34,16 +34,19 @@ export function useOrbColor(): OrbColor {
 /**
  * Mirrors the chosen sphere colour into CSS. --orb/--orb-rgb drive the dial and glows; --accent/--accent-rgb
  * make every page, button and highlight follow the sphere too (a red sphere with a blue app read as two
- * products). Inline on <html>, so it wins over the theme's own accent. `fixed`: a look with a colour of its own.
+ * products). Eclipse can keep its fixed controls while the disc follows the sphere.
  */
-export function useOrbCssVars(fixed?: OrbPalette["accent"]): void {
+export function useOrbCssVars(fixedAccent?: OrbPalette["accent"], themedOrb = false): void {
   const color = useOrbColor();
   useEffect(() => {
-    const [r, g, b] = (fixed ?? orbPalette(color).accent).map((v) => Math.round(v * 255));
+    const rgb = (accent: OrbPalette["accent"]) => accent.map((v) => Math.round(v * 255)).join(", ");
+    const chosen = rgb(orbPalette(color).accent);
+    const accent = fixedAccent ? rgb(fixedAccent) : chosen;
+    const orb = themedOrb ? chosen : accent;
     const root = document.documentElement.style;
-    root.setProperty("--orb", `rgb(${r}, ${g}, ${b})`);
-    root.setProperty("--orb-rgb", `${r}, ${g}, ${b}`);
-    root.setProperty("--accent", `rgb(${r}, ${g}, ${b})`);
-    root.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
-  }, [color, fixed]);
+    root.setProperty("--orb", `rgb(${orb})`);
+    root.setProperty("--orb-rgb", orb);
+    root.setProperty("--accent", `rgb(${accent})`);
+    root.setProperty("--accent-rgb", accent);
+  }, [color, fixedAccent, themedOrb]);
 }

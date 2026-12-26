@@ -49,6 +49,7 @@ export class SttEngine {
   private failedAt: number | null = null;
   private lastUse = 0;
   private busy = 0;
+  private scratch = new Float32Array(0);
   private readonly holds = new Set<string | symbol>();
   private idleTimer: NodeJS.Timeout | null = null;
   private readonly q = new Serial();
@@ -144,6 +145,7 @@ export class SttEngine {
 
   /** Drop the model now (voice off, shutting down, idle). The next transcribe loads it again. */
   unload(why = "asked"): void {
+    this.scratch = new Float32Array(0);
     this.gen++;
     this.loading = null;
     if (this.idleTimer) clearTimeout(this.idleTimer);
@@ -184,19 +186,29 @@ export class SttEngine {
   }
 
   /** 16 kHz mono float samples → text. Waits for the model to load when it isn't in memory. */
-  transcribe(samples: Float32Array): Promise<{ text: string; ms: number }> {
+  transcribe(samples: Float32Array, obsolete?: () => boolean, onDecode?: () => void): Promise<{ text: string; ms: number }> {
     this.busy++;
     // Start loading at once, not when the queue gets to this one.
     const loading = this.rec ? null : this.ensure("transcribe");
     loading?.catch(() => {});
     return this.q
       .run(async () => {
+        // A cancelled capture queued while resident must not restart a child just unloaded by voice-off.
+        if (obsolete?.()) return { text: "", ms: 0 };
         const rec = this.rec ?? (await (loading ?? this.ensure("transcribe")));
+        // A pending partial can become stale while queued behind a final decode or a cold load.
+        if (obsolete?.()) return { text: "", ms: 0 };
+        onDecode?.();
         const t0 = performance.now();
         // Parakeet benefits from a little trailing silence.
-        const padded = new Float32Array(samples.length + 4800);
-        padded.set(samples, 0);
-        const text = await rec.decode(padded).catch((e: unknown) => {
+        // Serial keeps this buffer private to one decode until the child replies.
+        // Cap retained space at 32 seconds and send exactly 300 ms of silence.
+        const length = samples.length + 4800;
+        if (length > this.scratch.length && length <= 512_000)
+          this.scratch = new Float32Array(Math.min(512_000, Math.ceil(length / 32_000) * 32_000));
+        const padded = length <= this.scratch.length ? this.scratch.subarray(0, length) : new Float32Array(length);
+        padded.set(samples);
+        const text = await rec.decode(padded).finally(() => padded.fill(0)).catch((e: unknown) => {
           // The child died (crashed, killed): drop it, so the next request loads a new one.
           if (this.rec === rec) this.unload("failed");
           throw e;

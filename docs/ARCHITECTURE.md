@@ -339,11 +339,30 @@ sources disagree or are thin; web tools put title, outlet and URL first so citin
 ## Voice (desktop)
 
 Tauri captures mic with `cpal` → resample to 16 kHz mono s16 → `ws /audio/in`. Core runs:
-wake word (always on when enabled; target <2% CPU) → Silero VAD endpointing → STT (CPU) → chat →
-sentence-chunked TTS (Google Cloud Text-to-Speech, Chirp 3: HD voices, one request per sentence with the next one fetched ahead; no GPU) → `ws /audio/out` → Tauri plays. Barge-in: wake word or PTT during speaking stops
+wake word → Silero VAD with a local noise estimate → rolling Parakeet transcripts on CPU → chat →
+streaming TTS → `ws /audio/out` → Tauri playback. The first clause can start while the model writes the rest.
+The Google Chirp REST client reads standard LINEAR16 WAV data progressively and prefetches the next chunk.
+Other formats and Windows voices can return a complete chunk. Wake word or PTT during speaking stops
 playback. Push-to-talk hotkey (default Ctrl+Alt+Space, hold) works even if wake word disabled.
 Overlay hotkey (default Alt+J) toggles the overlay with text input focused. Voice states stream as
 `voice.state` with a 0..1 `level` (~15 Hz) to drive the orb animation.
+
+The desktop keeps recording during recognition. A tentative endpoint starts a full decode during the
+pause. Resumed speech invalidates that snapshot. Local partials use overlapping windows up to five
+seconds long and can prepare task routing. Only an exact match on the final text can reuse the plan.
+A partial can pass a task category to connection prewarming once per capture. Only a final
+utterance starts a chat, tool or synthesis request. Speech pace and decoder time adjust the
+pause guard and partial interval in memory. Quick voice questions use a local clock or the
+existing calculator through the tool runner. The title fallback also skips inference.
+
+With echo cancellation and talk-over enabled, the desktop microphone remains live during
+playback. A rise in residual speech can send a reversible `duck` for the active stream ID.
+The native callback applies gain after the ring. The core mirrors it in the echo reference.
+A local transcript check can then stop the stream and abort its turn. An interrupted spoken
+chat reply can retain up to 4,096 characters of generated text for two minutes in memory.
+The optional speaker filter operates locally on pitch and spectral features. It confers no
+permissions. Both `voice.speaker` and `voice.diagnostics` require a local desktop client.
+See [voice replay](voice-replay.md) for stage timings and the two offline benchmarks.
 
 A PC paired to a main PC ("Connect to my main PC") that has no Google key of its own speaks with the main
 PC's: its speech pipeline sends each sentence there as `voice.speak` and plays the `tts.chunk` audio that
@@ -357,8 +376,9 @@ service taps what it writes to `/audio/out` as the far-end reference, puts it on
 (24→16 kHz), finds the speaker→mic delay with GCC-PHAT, and cancels with a partitioned frequency-domain
 adaptive filter (MDF, 256-sample blocks, 128 ms tail) plus a double-talk detector, a residual-echo suppressor
 and an echo-only gate. Every mic frame passes through it before the wake word, VAD and STT. As a fallback, a
-transcript that matches what Argus said in the last 10 s (`isEchoOf`) is dropped. With `voice.talkOver`,
-700 ms of the user's speech while Argus talks becomes a barge-in (two words or more, not an echo).
+transcript that matches what Argus said in the last 10 s (`isEchoOf`) is dropped. With both switches on,
+`voice.talkOver` checks overlapping speech while thinking or speaking. Verified requests and short
+controls such as “stop” flush the speakers and cancel the reply. Echo and common backchannels are ignored.
 
 **Always-on listening** (1.14, `voice/alwayson.ts` + `VoiceService.setAlwaysOn`, a runtime state off after a
 restart; RPC `voice.alwaysOn`, `alwaysOn` on `voice.state`): every VAD speech start while idle or thinking opens a

@@ -3,7 +3,7 @@
  * Arguments are validated against `parameters` (see validate.ts) BEFORE `run` is called, and coerced
  * where safe ("5" → 5 for numbers, "true" → true), so `run` can trust the declared types.
  */
-import type { AutonomyMode, ChatMessage, JsonSchema, MemoryItem, Risk, Settings, ToolSpec, Visual } from "@jarvis/protocol";
+import type { AutonomyMode, ChatMessage, JsonSchema, MemoryItem, Risk, Settings, TaskModel, TaskEffort, ToolSpec, Visual } from "@jarvis/protocol";
 import type { Logger } from "../util/log.ts";
 
 export interface ToolImage {
@@ -69,6 +69,8 @@ export interface StoredListItem {
 }
 
 export interface ToolContext {
+  /** Set by the core, never by model arguments. Inherited by nested browser jobs and recipes. */
+  taskModel?: TaskModel & { effort: TaskEffort };
   conversationId: string;
   callId: string;
   signal: AbortSignal;

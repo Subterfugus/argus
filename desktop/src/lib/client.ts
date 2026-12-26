@@ -74,6 +74,31 @@ export class CoreClient {
     private readonly handlers: ClientHandlers,
   ) {}
 
+  // Coalesce only adjacent pieces of the same reply. Flush before every other
+  // message, including RPC snapshots. The timer also runs in hidden webviews.
+  private delta?: Extract<EventMsg, { ev: "message.delta" }>;
+  private frame?: number;
+  private deadline?: ReturnType<typeof setTimeout>;
+  private flush = () => {
+    if (!this.delta) return;
+    const event = this.delta;
+    this.delta = undefined;
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame);
+    clearTimeout(this.deadline);
+    this.handlers.onEvent(event);
+  };
+
+  private enqueue(event: Extract<EventMsg, { ev: "message.delta" }>) {
+    if (this.delta && this.delta.data.messageId === event.data.messageId && this.delta.data.conversationId === event.data.conversationId) {
+      this.delta.data.delta += event.data.delta;
+      return;
+    }
+    this.flush();
+    this.delta = event;
+    if (typeof requestAnimationFrame === "function") this.frame = requestAnimationFrame(this.flush);
+    this.deadline = setTimeout(this.flush, 24);
+  }
+
   /** Start (or restart) connecting. Safe to call repeatedly. */
   start(port?: number) {
     this.stopped = false;
@@ -103,6 +128,7 @@ export class CoreClient {
 
   /** Detach and close the current socket; its callbacks become no-ops. */
   private drop() {
+    this.flush();
     this.gen++;
     const ws = this.ws;
     this.ws = null;
@@ -182,6 +208,8 @@ export class CoreClient {
       } catch {
         return;
       }
+      if (msg.t === "ev" && msg.ev === "message.delta") return this.enqueue(msg);
+      this.flush();
       switch (msg.t) {
         case "welcome":
           welcomed = true;
@@ -208,6 +236,7 @@ export class CoreClient {
 
     ws.onclose = (ev) => {
       if (!live()) return; // a replaced/stopped socket: the newer connection owns state and pending
+      this.flush();
       this.ws = null;
       this.rejectPending("Lost the connection to Argus");
       if (ev.code === 4401) {

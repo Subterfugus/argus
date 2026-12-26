@@ -28,6 +28,7 @@ import { gamingMode, llmState, type LlmState } from "@/lib/compat";
 import { formatBytes } from "@/lib/format";
 import { native } from "@/lib/native";
 import { patchSettings, rpcSafe, useJarvis } from "@/lib/store";
+import { TaskModels } from "./TaskModels";
 import { Group, Row } from "./Settings";
 import { useMainPc } from "../Satellite";
 
@@ -56,7 +57,7 @@ export function ModelsSection() {
         </Row>
         <Row
           label="Thinking effort"
-          hint="How long Claude and Codex think before a typed reply." more="Higher answers better but slower, and uses more of your plan. Voice replies stay on low so they come back fast."
+          hint="How long Claude and Codex think before a typed reply." more="Higher answers better but slower, and uses more of your plan. Voice replies use low unless a task rule sets the effort."
           htmlFor="claude-effort"
         >
           <Select
@@ -98,6 +99,8 @@ export function ModelsSection() {
           </Row>
         )}
       </Group>
+
+      <TaskModels />
 
       <Group title="Performance" description={main ? `For the local model on ${main}.` : undefined}>
         <Row

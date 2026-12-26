@@ -27,13 +27,44 @@ class ChatStorePairingTest {
         override val welcome = MutableStateFlow<WelcomeMsg?>(null)
         var firstPage = buildJsonArray { add(summaryJson) }
         var late: CompletableDeferred<JsonElement>? = null
+        var detail = detailJson
+        var lastParams: JsonObject? = null
         override suspend fun rpc(method: String, params: JsonObject, timeoutMs: Long, session: ConnState.Connected?): JsonElement? {
             assertSame(connected, session)
             return when (method) {
                 Methods.CONVERSATIONS_LIST -> firstPage
-                Methods.CONVERSATIONS_GET -> late?.await() ?: detailJson
+                Methods.CONVERSATIONS_GET -> {
+                    lastParams = params
+                    late?.await() ?: detail
+                }
                 else -> null
             }
+        }
+    }
+
+    @Test
+    fun `only append to the exact snapshot and replace it on an edit or older PC`() = runBlocking {
+        val client = Client()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val store = ChatStore(client, scope = scope)
+            val first = ChatMessage("a", summary.id, "user", "check my email", 100)
+            val reply = ChatMessage("b", summary.id, "assistant", "Done", 101, modelLabel = "Terra · Email")
+            fun snapshot(messages: List<ChatMessage>, token: String?, appended: Boolean = false) =
+                WireJson.encodeToJsonElement(ConversationDetail.serializer(), ConversationDetail(summary, messages, token, appended))
+            client.detail = snapshot(listOf(first), "one")
+            assertEquals(listOf(first), store.fetchThread(summary.id))
+            client.detail = snapshot(listOf(reply), "two", true)
+            assertEquals(listOf(first, reply), store.fetchThread(summary.id))
+            assertEquals(kotlinx.serialization.json.JsonPrimitive("one"), client.lastParams?.get("syncToken"))
+            client.detail = snapshot(emptyList(), "two", true)
+            assertEquals(listOf(first, reply), store.fetchThread(summary.id))
+            val edited = first.copy(text = "new task")
+            client.detail = snapshot(listOf(edited), null)
+            assertEquals(listOf(edited), store.fetchThread(summary.id))
+            assertEquals(listOf(edited), store.threads.value[summary.id])
+        } finally {
+            scope.cancel()
         }
     }
 

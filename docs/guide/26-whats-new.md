@@ -4,6 +4,17 @@ group: Under the hood
 summary: What each version added, newest first.
 ---
 
+## 1.24.0
+
+- **Eclipse is now the main window.** Switch pages along the top. Keep **Original Eclipse** or pick one of seven colours for the ring, glow and voice waves in [Settings → Appearance](settings:appearance/Theme).
+- **[Talking over Argus](guide:voice#talking-over-argus)** works while Argus is thinking or speaking. Turn on **Echo cancellation** and **Talk over Argus** in [Settings → Voice](settings:voice), then say “stop” or start your next request. Argus also listens for pauses and corrections as you speak.
+- **“Carry on”** resumes the part of a spoken chat reply that was ready when you interrupted. Argus turns its volume down as you speak and adapts to your pauses. You can also [set up a speaker profile](guide:voice#speaker-profile) and [check voice timings](guide:voice#voice-diagnostics) on each PC.
+- **[Quick spoken answers](guide:talking#quick-commands)** cover the local time, date, simple maths, percentages and unit conversions without asking a model.
+- **Earlier spoken replies.** Argus starts reading a clear phrase while the rest of the answer is coming in. If you’re waiting more than two seconds, the PC can [let you know it’s thinking](guide:voice#sounds). Try “Turn off the desk lamp” or “Add apples to my shopping list” for two new voice shortcuts.
+- **[Models by task](guide:models#models-by-task)** lets you choose a model, effort and backup for five kinds of work. Try an example or type your own in [Settings → Models](settings:models). Turn the switch on when you’re ready to use your rules.
+- **Faster chats.** Long conversations open on the latest messages. Scroll up to load older ones. After reconnecting, the phone can fetch only new replies when the earlier messages are unchanged.
+- **A lighter Home screen.** Argus loads other sections as you need them. Eclipse prepares the terrain in the background.
+
 ## 1.23.0
 
 - **[Saved logins](guide:passwords), without Proton Pass.** Sign in to a site in the built-in browser and press **Save**, or add a login in [Settings → Passwords](settings:passwords). After that, “log me in to…” works with nothing else to set up, one-time codes included. Argus still asks first, and the AI never sees the password.
@@ -17,14 +28,14 @@ summary: What each version added, newest first.
 ## 1.22.1
 
 - **Eclipse is sharper and smoother.** The land, light and sky are cleaner, without the swirls and hazy patches. It now moves at your screen's full speed while you use Argus, and slows down when you don't.
-- **Eclipse has its own top bar.** Every page is a word along the top right, one click away, with a light under the one you're on. Search, this guide and the keyboard shortcuts are small icons beside them. If this PC has a local model, a chip icon shows it and unloads it. The pages line up around the eclipse, with bigger titles and more room. Classic hasn't changed. See [Two looks](guide:welcome#two-looks).
+- **Eclipse has its own top bar.** Every page is a word along the top right, one click away, with a light under the one you're on. Search, this guide and the keyboard shortcuts are small icons beside them. If this PC has a local model, a chip icon shows it and unloads it. The pages line up around the eclipse, with bigger titles and more room. Classic hasn't changed. See [Eclipse themes](guide:welcome#eclipse-themes).
 
 ## 1.22.0
 
 - **More room on PC.** Open **Sections** on any page to switch, or pin the navigation rail for one-click access. Hide the chat list to focus on a conversation. Settings and Guide open one group at a time, and search still covers every group.
 - **Activity, Calendar and Money.** Reminders are grouped by day. Look under **More** for Errands, Watchers, Goals and Automations. The layers icon opens Linked calendars. In Money, review flagged charges for the month or open **…** to import a statement or review all months.
 - **Memory, Coding and Devices.** Browse memories by type, see coding threads that need you first and expand **System resources** when you want to check this PC. In Browser, open an Ask chat in Conversations.
-- **Eclipse.** Choose a voice-reactive 3D landscape in [Settings → Appearance](settings:appearance/Look). Classic stays on by default. You can also try Eclipse from a one-time invitation in the main window. See [Two looks](guide:welcome#two-looks).
+- **Eclipse.** Choose a voice-reactive 3D landscape in [Settings → Appearance](settings:appearance/Theme). Classic stays on by default. You can also try Eclipse from a one-time invitation in the main window. See [Eclipse themes](guide:welcome#eclipse-themes).
 - **Home on PC.** The dots in the sphere move with your voice and Argus’s reply. Hold the waveform button to talk, or type in the box. Open **Sections** at the top left to see or unload a local model.
 
 ## 1.21.1

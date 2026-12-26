@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { matchTask } from "@jarvis/protocol";
 import type {
   FactCheckState,
   ReadAloudState,
@@ -83,8 +84,23 @@ function saveDrafts({ drafts, chatSource }: JarvisState) {
 export function getDraft(key: string): Draft {
   return get().drafts[key] ?? EMPTY_DRAFT;
 }
+// Only the category leaves the composer. Warming is best-effort on same-PC connections.
+let lastWarm = "", lastWarmAt = -Infinity;
+export function warmChat(id?: string | null, text = "") {
+  const state = get();
+  if (state.conn !== "connected" || state.satellite?.mode === "satellite") return;
+  const task = state.settings?.taskRouting?.enabled ? matchTask(text.slice(0, 1000)).kind : undefined;
+  const key = [state.chatSource, id, task].join("/");
+  const now = performance.now();
+  if (now - lastWarmAt < (key === lastWarm ? 45_000 : 1_000)) return;
+  lastWarmAt = now;
+  lastWarm = key;
+  void rpc("chat.prewarm", { conversationId: id ?? undefined, task }).catch(() => {});
+}
+
 let draftRev = 0;
 export function setDraftText(key: string, text: string) {
+  if (text && (!getDraft(key).text || /\s$/.test(text))) warmChat(key === NEW_CHAT_DRAFT || key === "home" ? undefined : key, text);
   setDraft(key, (d) => ({ ...d, text, rev: ++draftRev }));
 }
 export function setDraft(key: string, fn: (d: Draft) => Draft) {
@@ -134,8 +150,8 @@ interface JarvisState {
   /** More (older) chats exist beyond the loaded pages. */
   conversationsMore: boolean;
   messages: Record<string, ChatMessage[]>;
-  /** Only a successful conversations.get marks history loaded. A live event can create a partial list. */
-  historyLoaded: Record<string, true>;
+  /** Absent until fetched. true means complete, a message id is the cursor for the next older page. */
+  historyLoaded: Record<string, true | string>;
   /** messageIds currently streaming */
   streaming: Record<string, true>;
   /** Most recent conversation with activity from any desktop source (overlay follows it). */
@@ -213,11 +229,12 @@ const get = useJarvis.getState;
 
 function upsertMessage(list: ChatMessage[] | undefined, msg: ChatMessage): ChatMessage[] {
   const arr = list ? [...list] : [];
-  const i = arr.findIndex((m) => m.id === msg.id);
+  const i = arr.at(-1)?.id === msg.id ? arr.length - 1 : arr.findIndex((m) => m.id === msg.id);
   if (i >= 0) arr[i] = { ...arr[i], ...msg };
   else {
+    const prev = arr.at(-1);
     arr.push(msg);
-    arr.sort((a, b) => a.createdAt - b.createdAt);
+    if (prev && prev.createdAt > msg.createdAt) arr.sort((a, b) => a.createdAt - b.createdAt);
   }
   return arr;
 }
@@ -308,7 +325,7 @@ function handleEvent(e: EventMsg) {
       const { conversationId, messageId, delta } = e.data;
       set((s) => {
         const list = s.messages[conversationId] ?? [];
-        const existing = list.find((m) => m.id === messageId);
+        const existing = list.at(-1)?.id === messageId ? list.at(-1) : list.find((m) => m.id === messageId);
         const next: ChatMessage = existing
           ? { ...existing, text: existing.text + delta }
           : { id: messageId, conversationId, role: "assistant", text: delta, createdAt: Date.now() };
@@ -703,22 +720,29 @@ async function refreshAfterConnect() {
   const before = get();
   const cached = new Set([...before.conversations.map((c) => c.id), ...Object.keys(before.messages), ...loadingConversations.keys()]);
   refreshChanges = new Map();
+  // Account checks can launch a CLI. Display chat, reminders and setup independently,
+  // and never overwrite a newer event from the core with a late response.
+  void rpc("setup.status", {}).then(setup => {
+    if (generation === chatGeneration && get().setup === before.setup) set({ setup });
+  }).catch(() => {});
+  void rpc("providers.list", {}).then(providers => {
+    if (generation === chatGeneration && get().providers === before.providers) set({ providers });
+  }).catch(() => {});
+  const dashboard = currentWindowKind() === "dashboard";
   const results = await Promise.allSettled([
-    rpc("setup.status", {}),
-    rpc("providers.list", {}),
     rpc("conversations.list", { limit: CONV_PAGE }),
-    rpc("devices.list", {}),
-    rpc("timers.list", {}),
+    dashboard ? rpc("devices.list", {}) : before.devices,
+    dashboard ? rpc("timers.list", {}) : before.timers,
     rpc("chat.queue", {}),
-    rpc("lists.list", {}),
-    rpc("call.current", {}),
-    rpc("factcheck.status", {}),
-    rpc("readaloud.status", {}),
+    dashboard ? rpc("lists.list", {}) : before.lists,
+    dashboard ? rpc("call.current", {}) : before.call,
+    dashboard ? rpc("factcheck.status", {}) : before.factCheck,
+    dashboard ? rpc("readaloud.status", {}) : before.readAloud,
     // Pinned chats of any age (they're listed at the top even when older than the first page).
-    rpc("conversations.list", { pinnedOnly: true }),
+    dashboard ? rpc("conversations.list", { pinnedOnly: true }) : [],
   ]);
   if (generation !== chatGeneration) return;
-  const [setup, providers, convs, devices, timers, queue, lists, call, factCheck, readAloud, pins] = results;
+  const [convs, devices, timers, queue, lists, call, factCheck, readAloud, pins] = results;
   const changes = refreshChanges;
   refreshChanges = null;
   const page = convs.status === "fulfilled" ? firstPage(get(), convs.value) : {};
@@ -732,8 +756,6 @@ async function refreshAfterConnect() {
   const listed = new Set(conversations.map((c) => c.id));
   const deleted = complete ? [...cached].filter((id) => !listed.has(id)) : [];
   set({
-    setup: setup.status === "fulfilled" ? setup.value : get().setup,
-    providers: providers.status === "fulfilled" ? providers.value : get().providers,
     ...page,
     conversations,
     conversationsLoaded: true,
@@ -832,14 +854,17 @@ export async function rpcSafe<M extends keyof RpcMethods>(
 type HistoryLoad = { promise: Promise<RpcMethods["conversations.get"]["result"]>; removed: Set<string> };
 const loadingConversations = new Map<string, HistoryLoad>();
 /** Fetch a conversation's messages into the cache (one request at a time per conversation). */
-export function loadConversation(id: string, resync = false) {
+export function loadConversation(id: string, resync = false, older?: "page" | "all") {
   const inFlight = loadingConversations.get(id);
   if (inFlight) return inFlight.promise;
   const before = new Set(get().messages[id]);
-  const replace = resync || get().historyLoaded[id];
+  const cached = get().historyLoaded[id];
+  const beforeId = !resync && older && typeof cached === "string" ? cached : undefined;
+  const replace = !beforeId && (resync || !!cached);
   const summary = get().conversations.find((c) => c.id === id);
   const removed = new Set<string>();
-  const p = rpc("conversations.get", { id })
+  const limit = beforeId ? (older === "all" ? undefined : 80) : older !== "all" && !replace && (summary?.messageCount ?? 0) > 80 ? 40 : undefined;
+  const p = rpc("conversations.get", { id, ...(limit ? { limit } : {}), ...(beforeId ? { beforeId } : {}) })
     .then((res) => {
       if (loadingConversations.get(id)?.promise !== p) return res;
       lastTouch.set(id, ++touchSeq);
@@ -857,7 +882,7 @@ export function loadConversation(id: string, resync = false) {
         const messages = [...merged.values()].sort((a, b) => a.createdAt - b.createdAt);
         return {
           messages: { ...s.messages, [id]: messages },
-          historyLoaded: { ...s.historyLoaded, [id]: true },
+          historyLoaded: { ...s.historyLoaded, [id]: res.more && res.messages.length ? res.messages[0]!.id : true },
           conversations: s.conversations.find((c) => c.id === id) === summary ? upsertConversation(s.conversations, res.conversation) : s.conversations,
         };
       });
@@ -870,6 +895,28 @@ export function loadConversation(id: string, resync = false) {
     });
   loadingConversations.set(id, { promise: p, removed });
   return p;
+}
+
+/** A search hit or whole-chat copy needs earlier messages even without scrolling.
+ * A page already in flight is allowed to finish before fetching its remaining prefix. */
+export async function completeConversation(id: string, action: "jump" | "copy") {
+  const source = get().chatSource;
+  const pending = loadingConversations.get(id);
+  if (pending) await pending.promise;
+  if (get().chatSource !== source) throw new Error("The connected PC changed.");
+  const cursor = get().historyLoaded[id];
+  if (action === "copy" && typeof cursor === "string") {
+    // Copy a snapshot without mounting thousands of offscreen rows or moving
+    // the reader. A concurrent edit that removes the boundary invalidates it.
+    const tail = get().messages[id] ?? [];
+    const { messages } = await rpc("conversations.get", { id, beforeId: cursor });
+    if (get().chatSource !== source || !get().messages[id]?.some(m => m.id === cursor) || messages.some(m => m.id === cursor))
+      throw new Error("The conversation changed. Try again.");
+    return messages.concat(tail);
+  }
+  if (cursor !== true) await loadConversation(id, false, "all");
+  if (get().chatSource !== source || get().historyLoaded[id] !== true) throw new Error("The conversation changed. Try again.");
+  return get().messages[id] ?? [];
 }
 
 /** settings.set calls not answered yet, oldest first. */

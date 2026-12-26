@@ -132,7 +132,40 @@ export class Hub {
     this.handlers.set(method, h as RpcHandler);
   }
 
-  send(c: Client, msg: CoreMsg): boolean {
+  // Send the first token immediately. Subsequent bursts for a visible phone
+  // share a frame, reducing socket writes, JSON parses and UI list copies.
+  private phoneStreams = new WeakMap<Client, {
+    id: string; next: number; pending?: Extract<EventMsg, { ev: "message.delta" }>; timer?: NodeJS.Timeout;
+  }>();
+
+  private flushPhone(c: Client) {
+    const stream = this.phoneStreams.get(c);
+    if (!stream?.pending) return;
+    clearTimeout(stream.timer);
+    const msg = stream.pending;
+    stream.pending = undefined;
+    stream.next = performance.now() + 16;
+    this.send(c, msg);
+  }
+
+  private queuePhone(c: Client, msg: Extract<EventMsg, { ev: "message.delta" }>): boolean {
+    const now = performance.now();
+    const stream = this.phoneStreams.get(c);
+    if (!stream || stream.id !== msg.data.messageId || now >= stream.next) {
+      this.flushPhone(c);
+      this.phoneStreams.set(c, { id: msg.data.messageId, next: now + 16 });
+      return false;
+    }
+    if (stream.pending) stream.pending.data.delta += msg.data.delta;
+    else {
+      stream.pending = { ...msg, data: { ...msg.data } };
+      stream.timer = setTimeout(() => this.flushPhone(c), Math.ceil(stream.next - now));
+    }
+    return true;
+  }
+
+  send(c: Client, msg: CoreMsg, encode?: () => string): boolean {
+    if (c.device.kind === "android") this.flushPhone(c);
     if (c.ws.readyState !== WebSocket.OPEN) return false;
     if (msg.t === "ev" && DROPPABLE.has(msg.ev) && c.ws.bufferedAmount > MAX_BUFFERED / 8) return false;
     if (c.ws.bufferedAmount > MAX_BUFFERED) {
@@ -141,7 +174,7 @@ export class Hub {
       return false;
     }
     try {
-      c.ws.send(JSON.stringify(msg));
+      c.ws.send(encode ? encode() : JSON.stringify(msg));
       return true;
     } catch {
       return false;
@@ -151,11 +184,15 @@ export class Hub {
   emit<E extends EvName>(ev: E, data: EvData<E>, filter?: (c: Client) => boolean): void {
     const msg = { t: "ev", ev, data } as EventMsg;
     this.trackLive(msg);
+    // Encode once, and only if a subscribed client can accept the event.
+    let wire: string | undefined;
+    const encode = () => wire ??= JSON.stringify(msg);
     const chat = msg.ev === "message.delta" ? msg.data.conversationId : null;
     for (const c of this.clients.values()) {
       if (filter && !filter(c)) continue;
       if (chat !== null && !wantsDelta(c, chat)) continue;
-      this.send(c, msg);
+      if (msg.ev === "message.delta" && c.view && c.device.kind === "android" && this.queuePhone(c, msg)) continue;
+      this.send(c, msg, encode);
     }
   }
 
@@ -186,6 +223,10 @@ export class Hub {
       background: p.background === true,
     };
     const prev = c.view;
+    if (prev?.background !== next.background || prev?.conversationId !== next.conversationId) {
+      this.flushPhone(c);
+      this.phoneStreams.delete(c);
+    }
     c.view = next;
     // Shown now and not before (or another chat): the keep-alive probe repeats the same view, which isn't news.
     if (!next.background && (!prev || prev.background || prev.conversationId !== next.conversationId)) {
@@ -468,35 +509,97 @@ export class Hub {
 
 // ───────────────────────────── Audio sockets ─────────────────────────────
 
+// Local PCM can arrive in bursts, but a backlog this large is over ten seconds of 24 kHz speech.
+// Discard a stalled connection instead of letting an interrupt sit behind its entire queue.
+const AUDIO_BACKLOG_BYTES = 512 * 1024;
+const AUDIO_PING_MS = 5000;
+
 export class AudioBridge {
   private outs = new Set<WebSocket>();
+  private input: WebSocket | null = null;
+  // Binary frames carry no id or sample rate. Only the peers that received this begin may
+  // receive its PCM, end or acknowledge it. A replacement joins at the next begin.
+  private playback: { id: string; listeners: Set<WebSocket>; ended: boolean } | null = null;
   private playedCbs = new Set<(id: string) => void>();
   onMic: (pcm: Int16Array) => void = () => {};
   onControl: (msg: { t: string; [k: string]: unknown }) => void = () => {};
+  onDisconnect: (direction: "in" | "out") => void = () => {};
   private firePlayed(id: string) {
     for (const cb of this.playedCbs) cb(id);
   }
 
   constructor(private log: Logger) {}
 
+  /** Heartbeats also detect half-open sockets (sleep, a stalled desktop). Tauri reconnects on close. */
+  private watch(ws: WebSocket) {
+    setMaxPayload(ws, 64 * 1024); // inbound: mic frames (~640 B), controls and played reports
+    ws.on("error", () => {});
+    let alive = true;
+    ws.on("pong", () => { alive = true; });
+    const timer = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (!alive) return ws.terminate();
+      alive = false;
+      try {
+        ws.ping();
+      } catch {
+        ws.terminate();
+      }
+    }, AUDIO_PING_MS);
+    timer.unref?.();
+    ws.on("close", () => clearInterval(timer));
+  }
+
   connected(): boolean {
     for (const o of this.outs) if (o.readyState === WebSocket.OPEN) return true;
     return false;
   }
+  private send(ws: WebSocket, frame: string | Buffer) {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > AUDIO_BACKLOG_BYTES) {
+      this.log.warn("audio out stalled; dropping connection");
+      return ws.terminate();
+    }
+    try {
+      ws.send(frame);
+    } catch {
+      ws.terminate();
+    }
+  }
   private sendText(o: object) {
     const s = JSON.stringify(o);
-    for (const ws of this.outs) if (ws.readyState === WebSocket.OPEN) ws.send(s);
+    for (const ws of this.outs) this.send(ws, s);
   }
   begin(id: string, sampleRate: number) {
+    const listeners = new Set([...this.outs].filter((ws) => ws.readyState === WebSocket.OPEN));
+    this.playback = { id, listeners, ended: false };
     this.sendText({ t: "begin", id, sampleRate });
   }
-  write(_id: string, pcm: Buffer) {
-    for (const ws of this.outs) if (ws.readyState === WebSocket.OPEN) ws.send(pcm, { binary: true });
+  write(id: string, pcm: Buffer) {
+    const p = this.playback;
+    if (!p || p.ended || p.id !== id) return;
+    for (const ws of p.listeners) this.send(ws, pcm);
+  }
+  /** End means all PCM was sent. The speakers can still have seconds queued until played. */
+  duck(id: string, on: boolean) {
+    const p = this.playback;
+    if (!p || p.id !== id) return;
+    const frame = JSON.stringify({ t: "duck", id, on });
+    for (const ws of p.listeners) this.send(ws, frame);
   }
   end(id: string) {
-    this.sendText({ t: "end", id });
+    const p = this.playback;
+    if (!p || p.ended || p.id !== id) return;
+    if (!p.listeners.size) {
+      this.playback = null; // no played report to wait for
+      return;
+    }
+    p.ended = true;
+    const s = JSON.stringify({ t: "end", id });
+    for (const ws of p.listeners) this.send(ws, s);
   }
   stop() {
+    this.playback = null;
     this.sendText({ t: "stop" });
   }
   onPlayedCb(cb: (id: string) => void): () => void {
@@ -520,17 +623,22 @@ export class AudioBridge {
     this.sendText({ t: "toast", title, body });
   }
 
-  private ins = new Set<WebSocket>();
-
   acceptIn(ws: WebSocket): void {
-    this.ins.add(ws);
-    ws.on("close", () => this.ins.delete(ws));
+    this.watch(ws);
+    // There is one microphone timeline. A quick reconnect may beat the old close event.
+    const previous = this.input;
+    this.input = ws;
+    if (previous) {
+      previous.terminate();
+      this.onDisconnect("in");
+    }
     this.log.info("audio in connected");
     ws.on("message", (raw: RawData, isBinary: boolean) => {
+      if (this.input !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (isBinary) {
         const b = raw as Buffer;
         const n = b.byteLength >> 1;
-        if (!n) return;
+        if (!n || b.byteLength % 2) return;
         // Copy into an aligned Int16Array (Buffer slices may be unaligned).
         const pcm = new Int16Array(n);
         Buffer.from(pcm.buffer).set(b.subarray(0, n * 2));
@@ -541,37 +649,57 @@ export class AudioBridge {
         this.onControl(JSON.parse(raw.toString()));
       } catch {}
     });
-    ws.on("error", () => {});
-    ws.on("close", () => this.log.info("audio in disconnected"));
+    ws.on("close", () => {
+      if (this.input !== ws) return;
+      this.input = null;
+      this.onDisconnect("in");
+      this.log.info("audio in disconnected");
+    });
   }
 
   acceptOut(ws: WebSocket): void {
+    this.watch(ws);
+    // Synthesis started with no speakers. Never wait for played from a peer that missed begin.
+    if (this.playback?.listeners.size === 0) {
+      this.playback = null;
+      this.onDisconnect("out");
+    }
     this.outs.add(ws);
     this.log.info("audio out connected");
     const now = Date.now();
-    for (const x of this.toastsWaiting.splice(0)) if (now - x.at < 10 * 60_000 && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "toast", title: x.title, body: x.body }));
+    for (const x of this.toastsWaiting.splice(0)) if (now - x.at < 10 * 60_000) this.send(ws, JSON.stringify({ t: "toast", title: x.title, body: x.body }));
     ws.on("message", (raw: RawData, isBinary: boolean) => {
-      if (isBinary) return;
+      const p = this.playback;
+      if (isBinary || !p?.ended || !p.listeners.has(ws) || ws.readyState !== WebSocket.OPEN) return;
       try {
         const m = JSON.parse(raw.toString());
-        if (m.t === "played" && typeof m.id === "string") this.firePlayed(m.id);
+        if (m.t === "played" && m.id === p.id) {
+          this.playback = null;
+          this.firePlayed(m.id);
+        }
       } catch {}
     });
-    ws.on("error", () => {});
     ws.on("close", () => {
       this.outs.delete(ws);
+      const p = this.playback;
+      if (p ? p.listeners.delete(ws) && !p.listeners.size : !this.outs.size) {
+        this.playback = null;
+        this.onDisconnect("out");
+      }
       this.log.info("audio out disconnected");
     });
   }
 
   closeAll(): void {
-    for (const ws of [...this.outs, ...this.ins]) {
+    const sockets = [...this.outs];
+    if (this.input) sockets.push(this.input);
+    for (const ws of sockets) {
       try {
         ws.close(1001);
       } catch {}
     }
     const t = setTimeout(() => {
-      for (const ws of [...this.outs, ...this.ins]) ws.terminate();
+      for (const ws of sockets) if (ws.readyState !== WebSocket.CLOSED) ws.terminate();
     }, 1000);
     t.unref?.();
   }
@@ -583,6 +711,7 @@ export function audioOutOf(b: AudioBridge): AudioOut {
     connected: () => b.connected(),
     begin: (id, sr) => b.begin(id, sr),
     write: (id, pcm) => b.write(id, pcm),
+    duck: (id, on) => b.duck(id, on),
     end: (id) => b.end(id),
     stop: () => b.stop(),
     onPlayed: (cb) => b.onPlayedCb(cb),

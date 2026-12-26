@@ -24,7 +24,7 @@ for (const name of ["sessionStorage", "localStorage"]) {
 }
 const { CoreClient } = await import("../src/lib/client.ts");
 const {
-  useJarvis, startJarvis, setDraft, setDraftText, getDraft, loadConversation, watchConversation,
+  useJarvis, startJarvis, setDraft, setDraftText, getDraft, loadConversation, completeConversation, watchConversation,
   loadMoreConversations, patchSettings, dismissToast, NEW_CHAT_DRAFT,
 } = await import("../src/lib/store.ts");
 const { sendDraft } = await import("../src/lib/sendDraft.ts");
@@ -37,6 +37,7 @@ const summary = (id, updatedAt = 1) => ({ id, title: id, updatedAt });
 const message = (id, createdAt, role = "user") => ({ id, createdAt, role, text: id, conversationId: "chat" });
 let handlers;
 let rpc;
+const connect = CoreClient.prototype.start;
 CoreClient.prototype.start = function () { handlers = this.handlers; };
 CoreClient.prototype.rpc = async (method, params) => rpc(method, params);
 startJarvis();
@@ -49,6 +50,36 @@ beforeEach(async () => {
 });
 afterEach(() => {
   for (const t of state().toasts) dismissToast(t.id);
+});
+
+test("desktop streaming merges adjacent fragments and flushes before other events, snapshots and disconnects", async (t) => {
+  const original = globalThis.WebSocket;
+  let socket;
+  globalThis.WebSocket = class {
+    constructor() { socket = this; }
+    close() {}
+  };
+  const seen = [];
+  const client = new CoreClient("dashboard", { onState() {}, onEvent: e => seen.push(e.data.delta ?? e.ev) });
+  t.after(() => { client.stop(); globalThis.WebSocket = original; });
+  connect.call(client);
+  await flush();
+  const send = msg => socket.onmessage({ data: JSON.stringify(msg) });
+  const delta = (messageId, delta) => send({ t: "ev", ev: "message.delta", data: { conversationId: "chat", messageId, delta } });
+  delta("a", "first");
+  delta("a", " part");
+  assert.deepEqual(seen, []);
+  delta("b", "other");
+  assert.deepEqual(seen, ["first part"]);
+  send({ t: "ev", ev: "tool.update", data: {} });
+  assert.deepEqual(seen, ["first part", "other", "tool.update"]);
+  delta("b", "next");
+  send({ t: "rpc.result", id: "snapshot", ok: true });
+  assert.equal(seen.at(-1), "next");
+  delta("b", "last");
+  client.stop();
+  delta("b", "stale");
+  assert.deepEqual(seen, ["first part", "other", "tool.update", "next", "last"]);
 });
 
 function file(key, upload = Promise.resolve({ name: "note.txt", mime: "text/plain", dataBase64: "aGVsbG8=" })) {
@@ -299,4 +330,48 @@ test("Guide search opens a matching heading before incidental mentions in a long
   assert.equal(results[0].chapter.title, "Research");
   assert.equal(results[0].headings[0], "The never-open list");
   assert.equal(results.length, 2);
+});
+
+test("long chats show recent replies while the prefix loads and preserve intervening edits and deletions", async () => {
+  const first = message("1", 1), second = message("2", 2), third = message("3", 3);
+  const chat = { ...summary("chat"), messageCount: 500 };
+  useJarvis.setState({ conversations: [chat] });
+  const older = Promise.withResolvers();
+  rpc = async (method, params) => {
+    assert.equal(method, "conversations.get");
+    if (!params.beforeId) return { conversation: chat, messages: [second, third], more: true };
+    assert.equal(params.beforeId, second.id);
+    return older.promise;
+  };
+  await loadConversation("chat");
+  assert.deepEqual(state().messages.chat, [second, third]);
+  assert.equal(state().historyLoaded.chat, second.id);
+  const loaded = loadConversation("chat", false, "page");
+  emit("message.updated", { ...second, text: "edited" });
+  emit("messages.removed", { conversationId: "chat", messageIds: ["3"] });
+  older.resolve({ conversation: chat, messages: [first] });
+  await loaded;
+  assert.deepEqual(state().messages.chat.map(m => m.text), ["1", "edited"]);
+  assert.ok(state().historyLoaded.chat);
+});
+
+test("copy includes the entire prefix without mounting it, while jumping to a hit loads it", async () => {
+  const chat = { ...summary("chat"), messageCount: 300 };
+  const rows = Array.from({ length: 300 }, (_, i) => message(String(i), i));
+  useJarvis.setState({ conversations: [chat] });
+  rpc = async (_, params) => {
+    if (!params.beforeId) {
+      assert.equal(params.limit, 40);
+      return { conversation: chat, messages: rows.slice(-40), more: true };
+    }
+    assert.equal(params.beforeId, "260");
+    assert.equal(params.limit, undefined);
+    return { conversation: chat, messages: rows.slice(0, -40) };
+  };
+  await loadConversation("chat");
+  assert.deepEqual(await completeConversation("chat", "copy"), rows);
+  assert.equal(state().messages.chat.length, 40);
+  assert.deepEqual(await completeConversation("chat", "jump"), rows);
+  assert.equal(state().messages.chat.length, 300);
+  assert.equal(state().historyLoaded.chat, true);
 });

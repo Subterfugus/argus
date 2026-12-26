@@ -1,13 +1,11 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AppWindow, BookOpen, Brain, CalendarClock, CalendarDays, Check, ChevronDown, Code2, Copy, Keyboard, LayoutGrid, MessageSquare, Minus, Orbit, Pin, PinOff, Search, Settings2, Smartphone, Square, Wallet, X } from "lucide-react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { Brain, CalendarClock, CalendarDays, Code2, Copy, MessageSquare, Minus, Orbit, Settings2, Smartphone, Square, Wallet, X } from "lucide-react";
 import { create } from "zustand";
-import { Orb, describe } from "@/orb/Orb";
 import { useOrbCssVars } from "@/orb/palettes";
 import { useSceneAttr } from "@/scenes/scenes";
-import { ModelLoad } from "@/components/ModelLoad";
 import { CoreBanner, Toasts } from "@/components/shell";
 import { CommandPalette } from "@/components/Palette";
-import { ShortcutsOverlay, openShortcuts } from "@/components/Shortcuts";
+import { ShortcutsOverlay } from "@/components/Shortcuts";
 import { OneTimeWarnings } from "@/components/Warnings";
 import { ConfirmCard } from "@/components/chat";
 import { CallBanner } from "@/components/CallBanner";
@@ -16,28 +14,44 @@ import { cx } from "@/components/ui";
 import { windowControls } from "@/lib/native";
 import { useJarvis } from "@/lib/store";
 import { GO_EVENT, takeOpenView, useBrowsesElsewhere } from "@/lib/appBrowser";
-import BrowserPage from "@/browser/Browser";
-import { startBrowser, useBrowser } from "@/browser/state";
+import { startBrowser } from "@/browser/state";
 import { useAsk } from "@/browser/askStore";
 import { takePendingOpen } from "@/lib/away";
 import { startHotkeyStatus } from "@/lib/hotkeys";
 import { startChecklist } from "@/lib/setupChecklist";
 import { useGuide } from "@/lib/guide";
-import { ChatView } from "./Chat";
 import { HomeView } from "./Home";
-import { MemoryView } from "./Memory";
-import { ActivityView } from "./Activity";
-import { CalendarView } from "./Calendar";
-import { CodingView } from "./Coding";
-import { DevicesView } from "./Devices";
-import { MoneyView } from "./Money";
-import { SettingsView } from "./settings/Settings";
-import { GuideView } from "./Guide";
-import { openJarvisBrowser } from "./settings/Browser";
-import { Onboarding } from "@/onboarding/Onboarding";
-import { useLook } from "@/looks/look";
-import { LookInvite } from "@/looks/LookInvite";
+import { useThemedEclipse } from "@/looks/look";
 import { TopBar } from "@/looks/eclipse/TopBar";
+
+// Keep Home independent of the larger editors and settings panels. Hover and
+// keyboard focus start the same import that React will use on navigation.
+const loaders = {
+  browser: () => import("@/browser/Browser"),
+  chat: () => import("./Chat").then(m => ({ default: m.ChatView })),
+  memory: () => import("./Memory").then(m => ({ default: m.MemoryView })),
+  activity: () => import("./Activity").then(m => ({ default: m.ActivityView })),
+  calendar: () => import("./Calendar").then(m => ({ default: m.CalendarView })),
+  coding: () => import("./Coding").then(m => ({ default: m.CodingView })),
+  devices: () => import("./Devices").then(m => ({ default: m.DevicesView })),
+  money: () => import("./Money").then(m => ({ default: m.MoneyView })),
+  settings: () => import("./settings/Settings").then(m => ({ default: m.SettingsView })),
+  guide: () => import("./Guide").then(m => ({ default: m.GuideView })),
+};
+export function preloadView(view: ViewId) {
+  if (view !== "home") void loaders[view]().catch(() => {});
+}
+const BrowserPage = lazy(loaders.browser);
+const ChatView = lazy(loaders.chat);
+const MemoryView = lazy(loaders.memory);
+const ActivityView = lazy(loaders.activity);
+const CalendarView = lazy(loaders.calendar);
+const CodingView = lazy(loaders.coding);
+const DevicesView = lazy(loaders.devices);
+const MoneyView = lazy(loaders.money);
+const SettingsView = lazy(loaders.settings);
+const GuideView = lazy(loaders.guide);
+const Onboarding = lazy(() => import("@/onboarding/Onboarding").then(m => ({ default: m.Onboarding })));
 
 const EclipseStage = lazy(() => import("@/looks/eclipse/Stage"));
 const ECLIPSE_ACCENT: [number, number, number] = [0.8, 0.84, 1];
@@ -57,7 +71,7 @@ export const NAV: { id: ViewId; label: string; icon: typeof Brain }[] = [
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
-/** The dashboard always opens on Home (the sphere); `?view=` is for deep links and screenshots. */
+/** The dashboard always opens on Home; `?view=` is for deep links and screenshots. */
 function initialView(): ViewId {
   const q = new URLSearchParams(location.search).get("view");
   if (q && (q === "guide" || q === "browser" || NAV.some((n) => n.id === q))) return q as ViewId;
@@ -109,9 +123,10 @@ export default function Dashboard() {
   const setup = useJarvis((s) => s.setup);
   const forceOnboarding = new URLSearchParams(location.search).get("onboarding") === "1";
   const onboarding = forceOnboarding || (setup != null && !setup.onboarded);
-  // Eclipse (Settings → Appearance → Look) has its own colours, whatever the theme and sphere colour are.
-  const eclipse = useLook() === "eclipse" && !onboarding;
-  useOrbCssVars(eclipse ? ECLIPSE_ACCENT : undefined);
+  // Eclipse keeps its dark backdrop and controls, even when the sphere colour lights the disc.
+  const eclipse = !onboarding;
+  const themed = useThemedEclipse();
+  useOrbCssVars(eclipse ? ECLIPSE_ACCENT : undefined, themed);
   useSceneAttr(eclipse ? "void" : undefined);
   useLayoutEffect(() => {
     if (eclipse) document.documentElement.dataset.look = "eclipse";
@@ -119,13 +134,13 @@ export default function Dashboard() {
   }, [eclipse]);
   const view = useNav((s) => s.view);
   return (
-    <div className={cx("dash", onboarding && "dash--onboarding")}>
+    <div className={cx("dash", onboarding && "dash--onboarding", eclipse && !themed && "ecl-original")}>
       {eclipse && (
         <Suspense fallback={null}>
-          <EclipseStage view={view} />
+          <EclipseStage view={view} themed={themed} />
         </Suspense>
       )}
-      {onboarding ? <Onboarding /> : <Shell />}
+      {onboarding ? <Suspense fallback={null}><Onboarding /></Suspense> : <Shell />}
       {/* After the page in the DOM (it's drawn on top anyway), so Tab reaches the page before minimize/close. */}
       <Titlebar />
       <Toasts />
@@ -166,7 +181,6 @@ function Titlebar() {
 function Shell() {
   const view = useNav((s) => s.view);
   const go = useNav((s) => s.go);
-  const eclipse = useLook() === "eclipse";
 
   useEffect(() => {
     startChecklist();
@@ -254,177 +268,21 @@ function Shell() {
 
   return (
     <div className={cx("shell", view === "home" && "shell--home")} data-view={view}>
-      {eclipse ? <TopBar view={view} go={go} /> : <Navigation view={view} go={go} />}
+      <TopBar view={view} go={go} />
       <main className="main" aria-label={NAV.find((n) => n.id === view)?.label ?? (view === "browser" ? "Browser" : "Guide")}>
         <CoreBanner />
         <CallBanner />
         <FactCheckBanner />
         <ReadAloudBanner />
         <div className="main__view" key={view}>
-          {content}
+          <Suspense fallback={<div role="status" className="view-loading">Opening…</div>}>{content}</Suspense>
         </div>
         <ConfirmDock view={view} />
       </main>
       <CommandPalette />
       <ShortcutsOverlay />
       <OneTimeWarnings />
-      <LookInvite paused={view === "browser"} />
     </div>
-  );
-}
-
-const RAIL_KEY = "jarvis.navigation.pinned";
-
-/** Classic's way around. Eclipse has a bar of its own (looks/eclipse/TopBar.tsx). */
-function Navigation({ view, go }: { view: ViewId; go: (v: ViewId) => void }) {
-  const [pinned, setPinned] = useState(() => {
-    try {
-      return localStorage.getItem(RAIL_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const container = useRef<HTMLDivElement>(null);
-  const home = view === "home";
-  const name = useJarvis((s) => s.settings?.persona.name || "Argus");
-  const state = useJarvis((s) => s.conn === "connected" ? s.voiceState : "disconnected");
-  const status = capitalize(describe(state));
-  const noBrowser = !!useBrowsesElsewhere();
-  const browsing = useBrowser().agent.active && !noBrowser;
-
-  useEffect(() => setOpen(false), [view]);
-  useEffect(() => {
-    if (!open) return;
-    container.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
-    const dismiss = (e: Event) => {
-      if (!container.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Escape should not clear a Home draft or cancel the current chat.
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      trigger.current?.focus();
-    };
-    const blur = () => setOpen(false);
-    window.addEventListener("blur", blur);
-    window.addEventListener("pointerdown", dismiss, true);
-    window.addEventListener("focusin", dismiss, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("blur", blur);
-      window.removeEventListener("pointerdown", dismiss, true);
-      window.removeEventListener("focusin", dismiss, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
-
-  const toggleRail = () => {
-    setPinned(!pinned);
-    try {
-      localStorage.setItem(RAIL_KEY, pinned ? "0" : "1");
-    } catch {
-      // Still usable in this window when storage is unavailable.
-    }
-  };
-
-  // Browser and Guide don't take a numbered shortcut. Browser can also open an external window.
-  const items = NAV.map((item, i) => ({ ...item, keys: "Ctrl+" + (i + 1) }));
-  if (!noBrowser) items.splice(2, 0, { id: "browser", label: "Browser", icon: AppWindow, keys: "" });
-  items.push({ id: "guide", label: "Guide", icon: BookOpen, keys: "F1" });
-  const links = (menu: boolean) => items.map(({ id, label, icon: Icon, keys }) => {
-    const working = id === "browser" && browsing;
-    const title = working ? `Browser · ${name} is working` : keys ? `${label} (${keys})` : label;
-    return (
-      <button
-        key={id}
-        role={menu ? "menuitem" : undefined}
-        aria-current={view === id ? "page" : undefined}
-        aria-label={working ? title : label}
-        title={title}
-        className={cx("rail__item", view === id && "is-active")}
-        onClick={() => {
-          setOpen(false);
-          if (id === "browser") void openJarvisBrowser();
-          else go(id);
-        }}
-      >
-        <Icon size={menu ? 16 : 18} strokeWidth={1.65} />
-        {menu && <span>{label}</span>}
-        {working && <i className="rail__dot" />}
-        {menu && id === view && <Check size={14} />}
-      </button>
-    );
-  });
-
-  return (
-    <>
-      <div className="sections" ref={container}>
-        <button
-          ref={trigger}
-          className="sections__trigger"
-          aria-label="Sections"
-          title={browsing ? `Sections · ${name} is working in Browser` : "Sections"}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setOpen(true);
-            }
-          }}
-        >
-          <LayoutGrid size={16} strokeWidth={1.6} />
-          {!home && <>Sections <ChevronDown size={12} /></>}
-          {browsing && (!pinned || home) && <i className="sections__dot" />}
-        </button>
-        {open && (
-          <>
-            <div
-              className="sections__menu"
-              role="menu"
-              aria-label="Sections"
-              onKeyDown={(e) => {
-                if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
-                e.preventDefault();
-                const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
-                const index = buttons.indexOf(e.target as HTMLButtonElement);
-                const next = e.key === "Home" ? 0 : e.key === "End" ? buttons.length - 1 : index + (e.key === "ArrowDown" ? 1 : -1);
-                buttons[(next + buttons.length) % buttons.length]?.focus();
-              }}
-            >
-              {links(true)}
-              <button role="menuitem" className="rail__item" title="Keyboard shortcuts (?)" onClick={() => { setOpen(false); openShortcuts(); }}>
-                <Keyboard size={16} /> Keyboard shortcuts
-              </button>
-              <div className="sections__divider" />
-              <button role="menuitem" className="rail__item" onClick={() => { toggleRail(); setOpen(false); trigger.current?.focus(); }}>
-                {pinned ? <PinOff size={16} /> : <Pin size={16} />}
-                {pinned ? "Unpin navigation rail" : "Pin navigation rail"}
-              </button>
-            </div>
-            {home && <ModelLoad className="home__model" />}
-          </>
-        )}
-      </div>
-      {!home && (
-        <>
-          <button className="dash-brand" onClick={() => go("home")} aria-label={`Home · ${name} · ${status}`} title={`${name} · ${status}`}>
-            <Orb size={30} className="dash-brand__orb" />
-            <span>{name}</span>
-            {state !== "idle" && <small className={state === "disconnected" ? "warm" : "accent"}>{status}</small>}
-          </button>
-          <button className="dash-search" aria-label="Search and commands" title="Search and commands (Ctrl+K)" onClick={() => window.dispatchEvent(new Event("jarvis:palette"))}>
-            <Search size={16} />
-          </button>
-          {pinned && <nav className="rail" aria-label="Sections">{links(false)}</nav>}
-        </>
-      )}
-    </>
   );
 }
 
@@ -455,7 +313,7 @@ function ConfirmDock({ view }: { view: ViewId }) {
   );
 }
 
-/** Another window asked for a page (the tray's "Open the browser" from the popup), or this window did (the rail,
+/** Another window asked for a page (the tray's "Open the browser" from the popup), or this window did (the top bar,
  *  Ctrl+K, Settings: `openBrowserWindow`). */
 function usePageRequests(go: (v: ViewId) => void) {
   useEffect(() => {
@@ -494,8 +352,4 @@ function BrowserView() {
       </div>
     );
   return <BrowserPage />;
-}
-
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }

@@ -161,8 +161,8 @@ export function ShortcutsSection() {
         </div>
       )}
     </Group>
-    <Group title="The sphere" description="On Home and in the popup, while the sphere has focus.">
-      <Row label="Always listening" hint="Switches it on or off. Holding the sphere with the mouse, or holding Space on it, does the same.">
+    <Group title="Talk button" description="When the eclipse on Home or the sphere in the popup has focus.">
+      <Row label="Always listening" hint="Switches it on or off. Holding the button with the mouse, or holding Space on it, does the same.">
         <Kbd combo="Shift+Enter" />
       </Row>
     </Group>

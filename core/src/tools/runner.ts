@@ -256,6 +256,7 @@ export class ToolRegistry {
 }
 
 export interface TurnToolState {
+  taskModel?: ToolContext["taskModel"];
   conversationId: string;
   /** ADDITIVE (calls): the user's message for this turn. */
   userText?: string;
@@ -358,6 +359,7 @@ export class ToolRunner {
         routeError = e instanceof ToolError ? e.message : `${humanize(name)} failed: ${errMsg(e)}`;
       }
     }
+    if (turn.taskModel && name === "ask_frontier") routeError = "Use the model chosen for this task.";
     if (nested?.allow && tool && !nested.allow.has(name)) {
       routeError = `${name} isn't one of the tools allowed here (${[...nested.allow].join(", ")}).`;
     }
@@ -413,6 +415,7 @@ export class ToolRunner {
     const onAbort = () => ac.abort();
     turn.signal.addEventListener("abort", onAbort, { once: true });
     const ctx: ToolContext = {
+      ...(turn.taskModel ? { taskModel: turn.taskModel } : {}),
       conversationId: turn.conversationId,
       callId,
       signal: ac.signal,

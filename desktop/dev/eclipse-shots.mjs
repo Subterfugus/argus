@@ -4,7 +4,7 @@
  * the real graphics card (the headless shell's software rendering is refused by the scene, on purpose).
  *   npx vite --port 1801 --strictPort --host 127.0.0.1
  *   node dev/mock-core.mjs --port 8101
- * Then: node dev/eclipse-shots.mjs [name,name...]     Env: APP, PORT, CHROME, SIZES=1440x900,960x640  LOOK=classic
+ * Then: node dev/eclipse-shots.mjs [name,name...]     Env: APP, PORT, CHROME, SIZES=1440x900,960x640
  * PNGs in dev/shots/eclipse/. Also prints page errors, anything wider than the window, and (name "times", best alone) how
  * long one frame takes to draw at each step of quality.
  */
@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const APP = process.env.APP ?? "http://127.0.0.1:1801", PORT = process.env.PORT ?? "8101", LOOK = process.env.LOOK ?? "eclipse";
+const APP = process.env.APP ?? "http://127.0.0.1:1801", PORT = process.env.PORT ?? "8101";
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "shots", "eclipse");
 mkdirSync(OUT, { recursive: true });
 const only = process.argv[2]?.split(",");
@@ -35,7 +35,6 @@ const pages = ["home", "chat", "calendar", "activity", "memory", "coding", "devi
 const jobs = [
   ...pages.map((v) => ({ name: v, query: `view=${v}` })),
   { name: "appearance", query: "view=settings&section=appearance" },
-  { name: "invite", query: "view=home&look=classic&invite=look" },
   { name: "flat", query: "view=home&ecl=flat" },
   ...[0, 2, 5, 6].map((d) => ({ name: `calendar-day${d}`, query: "view=calendar", day: d })),
   { name: "low", query: "view=home&eclq=2" },
@@ -67,25 +66,25 @@ for (const size of (process.env.SIZES ?? "1440x900,960x640").split(",")) {
     page.on("pageerror", (e) => complain(`${j.name} ${size}: ${String(e).slice(0, 300)}`));
     page.on("console", (m) => /error|warning/.test(m.type()) && !/WebSocket|ERR_CONNECTION|GPU stall|GL Driver Message/.test(m.text()) && complain(`${j.name} ${size}: ${m.text().slice(0, 300)}`));
     if (j.day !== undefined) await page.clock.setFixedTime(new Date(2026, 11, 21 + j.day, 10));
-    await page.goto(`${APP}/?port=${PORT}&${/look=/.test(j.query) ? "" : `look=${LOOK}&`}${j.query}`);
+    await page.goto(`${APP}/?port=${PORT}&${j.query}`);
     await page.waitForSelector(".wc--close", { timeout: 20_000 });
-    if (LOOK === "eclipse" && !/ecl=flat|look=classic/.test(j.query)) await page.waitForSelector(".ecl canvas.is-up", { timeout: 25_000, state: "attached" }).catch(() => j.name === "browser" || complain(`${j.name}: the scene never came up`));
+    if (!/ecl=flat/.test(j.query)) await page.waitForSelector(".ecl canvas.is-up", { timeout: 25_000, state: "attached" }).catch(() => j.name === "browser" || complain(`${j.name}: the scene never came up`));
     await sleep(3600); // the way in (Stage.tsx ARRIVE)
     if (j.voice) {
       await mock(VOICE[j.voice]);
       await sleep(2600);
     }
     await j.act?.(page).catch((e) => complain(`${j.name}: ${e.message.split("\n")[0]}`));
-    await page.screenshot({ path: path.join(OUT, `${LOOK === "classic" ? "classic-" : ""}${j.name}-${width}.png`) });
+    await page.screenshot({ path: path.join(OUT, `${j.name}-${width}.png`) });
     const wide = await page.evaluate(() => [...document.querySelectorAll(".main *, .topbar *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest("svg, canvas, .thread__scroll, .leaflet-container")).slice(0, 3).map((e) => e.className || e.tagName));
     if (wide.length) complain(`${j.name} ${size}: past the right edge: ${wide.join(", ")}`);
     if (j.voice) await mock("/mock/voice?state=idle");
     await page.close();
     console.log(`ok ${j.name} ${size}`);
   };
-  if (LOOK === "eclipse" && (!only || only.includes("times"))) {
+  if (!only || only.includes("times")) {
     const page = await ctx.newPage();
-    await page.goto(`${APP}/?port=${PORT}&look=eclipse&view=home&eclq=0`);
+    await page.goto(`${APP}/?port=${PORT}&view=home&eclq=0`);
     await page.waitForSelector(".ecl canvas.is-up", { timeout: 25_000, state: "attached" });
     await sleep(1500);
     for (const q of [0, 1, 2, 3]) {

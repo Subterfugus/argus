@@ -100,10 +100,10 @@ export function computerWork(d: ComputerDeps): ComputerWork {
   const researchDef = researchBrowserTool(() => researchBrowser) as ToolDef;
 
   /** A model loop on browserAgentModel()'s first signed-in pick (Opus 5.5 medium); the local model can't run a loop inside its own turn. */
-  async function agentBrain(): Promise<ScreenBrain> {
+  async function agentBrain(choice?: AgentLoopModel): Promise<ScreenBrain> {
     let pick: AgentLoopModel | undefined;
     let wait = "The local model can't run a separate agent loop while it is answering.";
-    for (const c of browserAgentModel(d.settings())) {
+    for (const c of choice ? [choice] : browserAgentModel(d.settings())) {
       if (c.provider === "local" || c.provider === "ollama") continue;
       const info = await d.providers[c.provider].info().catch(() => null);
       if (info?.available) {
@@ -124,7 +124,7 @@ export function computerWork(d: ComputerDeps): ComputerWork {
         let text = "";
         try {
           const out = await p.runTurn(
-            { conversationId: id, model, effort, system: AGENT_SYSTEM, context: `Date: ${new Date().toString()}`, history: [], user: { text: r.prompt }, tools: r.tools, voice: false, signal: r.signal, builtinWeb: false },
+            { conversationId: id, model, effort, taskEffort: !!choice, system: AGENT_SYSTEM, context: `Date: ${new Date().toString()}`, history: [], user: { text: r.prompt }, tools: r.tools, voice: false, signal: r.signal, builtinWeb: false },
             { onDelta: (x) => (text += x), exec: (name, args) => r.exec(name, args) },
           );
           return out.text || text;
@@ -150,8 +150,8 @@ export function computerWork(d: ComputerDeps): ComputerWork {
     },
   };
   const macros = new MacroStore({ load: () => d.meta.get("macros") ?? null, save: (json) => d.meta.set("macros", json) });
-  const recipeBrain = async (): Promise<RecipeBrain> => {
-    const b = await agentBrain();
+  const recipeBrain = async (choice?: AgentLoopModel): Promise<RecipeBrain> => {
+    const b = await agentBrain(choice);
     if ("wait" in b) return b;
     return {
       label: b.label,

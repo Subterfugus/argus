@@ -1,15 +1,15 @@
 ---
 title: Talking and typing
 group: Start here
-summary: The wake word, the sphere, push to talk, always listening, and the chat box.
+summary: The wake word, the eclipse, push to talk, always listening, and the chat box.
 ---
 
-There are four ways to start: say the wake word, click the sphere, press a key, or type. They all reach the same Argus and the same chat.
+There are four ways to start: say the wake word, click the eclipse, press a key, or type. They all reach the same Argus and the same chat.
 
 ## Speaking
 
 - **The wake word.** Say “Hey Argus”, wait for the short rising tone, then say what you want. If you rename the assistant, the wake word follows the new name.
-- **The sphere.** Click it on Home and talk. Click again to stop.
+- **The eclipse.** Click it on Home and talk. Click again to stop.
 - **Push to talk.** Hold the waveform button on Home or in a chat while you speak, then release it to send. You can also use Ctrl+Alt+Space anywhere in Windows.
 - **The overlay.** Alt+J brings up a small Argus window over whatever you're doing, with the sphere and a box to type in.
 
@@ -17,13 +17,15 @@ Both keys can be changed in [Settings → Shortcuts](settings:shortcuts). If ano
 
 You don't have to wait for Argus to stop thinking. Say the wake word again and add to what you asked; it's taken as part of the same conversation. While it's speaking, the wake word interrupts it. “Stop”, “cancel” or “never mind” ends the reply.
 
+To interrupt without saying the wake word, turn on [Talk over Argus](guide:voice#talking-over-argus). You can say “stop” or start your next request while Argus is thinking or speaking.
+
 If you trail off on “and…” or “um”, Argus gives you another second before it takes what you said.
 
 ## After a reply
 
 When Argus answers out loud, the microphone stays open for about five seconds so you can follow up without the wake word. A bare “thanks” or “okay” in that window is ignored. Turn this off with Settings → Voice → Keep listening after a reply.
 
-“Say that again” repeats the last reply without asking the model again.
+“Say that again” repeats the last reply without asking the model again. If you interrupted a spoken chat reply on a PC, say “carry on” within two minutes to hear the part Argus had ready when you interrupted. It may repeat a few words.
 
 ## Quick commands
 
@@ -40,12 +42,16 @@ The reply is just what happened: “Lights off.”, “Timer set for 10 minutes.
 
 “Hey Argus”, “please” and “can you” are fine around them. Anything more than that, like “turn the lights off in an hour” or “remind me to call Sam” with no time, goes to the model as usual, so nothing you say is cut short. So does a question (“lights on?”), a reminder that should call you if you don't answer it, a reminder whose time without am or pm would fall in the middle of the night (“remind me at 4…” said at 5 pm), and an alarm said in the daytime without am or pm (“set an alarm for 6:30”), so the model can check which you meant. A quick command shows in the chat like any other reply, marked “Quick command”, and works typed or spoken, on the PC, the phone and a paired laptop.
 
+Some spoken questions also work without a model. Try “What time is it?”, “What day is it?”, “What’s fifteen percent of eighty?” or “Convert ninety minutes to hours.” The clock uses the PC running the chat. These shortcuts are unavailable on a locked phone or when Argus asks for approval before everything. Speech recognition and the selected speaking voice still need to be available.
+
+You can also say “Turn off the desk lamp” if exactly one light is named **Desk lamp**, or “Add apples to my shopping list” if you already have a **Shopping** list. The grocery shortcut handles one common item at a time. “Add milk to my list” works when Shopping is your only list. Argus sends longer requests or unclear names to the model as usual.
+
 ## Always listening
 
-For a real back-and-forth with no wake word at all, hold the sphere for a moment until a thin ring closes around it. Home then says “Always listening”. Other ways to switch it:
+For a real back-and-forth with no wake word at all, hold the eclipse on Home for a moment until a thin ring closes around it. Home then says “Always listening”. Other ways to switch it:
 
 - Say “keep listening” or “stay on”. To end it: “stop listening” or “go to sleep”.
-- Shift+Enter with the sphere focused, or hold Space.
+- Shift+Enter with the eclipse or popup sphere focused, or hold Space.
 - Ctrl+K, then “Keep listening”.
 - The tray icon's menu has an “Always listening” tick.
 
@@ -77,6 +83,6 @@ Argus starts some chats itself: a finished research job, a phone call it made, t
 
 - [Settings → Personality](settings:persona) sets the assistant's name, what it calls you, and how it talks.
 - [Settings → Voice](settings:voice) picks the speaking voice and its speed, and can turn spoken replies off altogether.
-- The small tones (listening started, listening ended, still working) can be switched off under Settings → Voice → Advanced voice settings → Sounds.
+- If a spoken answer on the PC takes more than two seconds, you may hear “I’m thinking about this one for a moment.” Turn off [Sounds](guide:voice#sounds) to silence this message and the listening tones.
 
 More on voices, the Google key and reading things aloud: [Voice in depth](guide:voice).

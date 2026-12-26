@@ -95,3 +95,19 @@ test("laptop voice: a confirmation answered elsewhere stops the wait for a spoke
     cleanup();
   }
 });
+
+test("a laptop revises only its own recent read-only question", async () => {
+  const { v } = fakeVoice();
+  v.canSpeakHere = () => false;
+  const { sat, cleanup } = satellite(v);
+  const mock = sat as unknown as { call: unknown };
+  mock.call = async () => ({ conversationId: "c1", assistantMessageId: "m1" });
+  try {
+    await sat.voiceUtterance("What's on my calendar today?");
+    assert.equal(sat.reviseVoiceQuestion("Tomorrow?"), "What's on my calendar Tomorrow?");
+    sat.stop();
+    assert.equal(sat.reviseVoiceQuestion("Tomorrow?"), "Tomorrow?");
+  } finally {
+    cleanup();
+  }
+});

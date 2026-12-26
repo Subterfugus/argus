@@ -29,13 +29,17 @@ export function toLatin1(src) {
       spans.push([c.pos, c.end, "comment"]);
     }
   };
-  const walk = (n) => {
+  // Minification can join thousands of expressions into one deep binary tree.
+  // Visit it iteratively. The spans are sorted by source position after traversal.
+  const pending = [sf];
+  const enqueue = (node) => { pending.push(node); };
+  while (pending.length) {
+    const n = pending.pop();
     addComments(ts.getLeadingCommentRanges(src, n.pos));
     addComments(ts.getTrailingCommentRanges(src, n.end));
     if (n.kind === ts.SyntaxKind.RegularExpressionLiteral) spans.push([n.getStart(sf), n.end, "regex"]);
-    ts.forEachChild(n, walk);
-  };
-  walk(sf);
+    ts.forEachChild(n, enqueue);
+  }
   addComments(ts.getLeadingCommentRanges(src, sf.endOfFileToken.pos));
   spans.sort((a, b) => a[0] - b[0]);
 

@@ -461,6 +461,7 @@ test("sign-in → device list, rooms, capabilities; password never persisted", a
   await r.a.waitFor(() => r.a.logins === 1);
   await r.b.waitFor(() => r.b.logins === 1);
   await until(async () => dev(await r.lights.status(), "bulb-a").online, 10_000, "bulb-a online");
+  await r.a.waitFor(() => r.a.messages.some((m) => m.msg.method === "getDevAttrReq"));
   const get = r.a.messages.find((m) => m.msg.method === "getDevAttrReq")!;
   assert.ok(get, "asks for the bulb's state after login");
   assert.equal(get.msg.payload.ascNumber, 8, "ascNumber = login ascNumber + 1");
@@ -711,8 +712,11 @@ test("discovery: off until signed in, off with no lights, finds bulbs by UDP (12
 
 test("a bulb that lost power (half-open socket, no answer) → the command is undone, reported, and the bulb redialled", async () => {
   const r = await rig({ bulb: { reconnectBaseMs: 50, reconnectMaxMs: 100, heartbeatMs: 60_000, connectTimeoutMs: 500, loginTimeoutMs: 500, answerTimeoutMs: 300 } });
+  // Finish the login exchange and answer each set only once. A delayed pong from
+  // the first set would otherwise count as a response after we mute the bulb.
+  r.a.silentPings = true;
   await r.lights.signIn(EMAIL, PASSWORD, "US");
-  await until(async () => dev(await r.lights.status(), "bulb-a").online, 10_000, "online");
+  await until(async () => dev(await r.lights.status(), "bulb-a").brightness === 42, 10_000, "initial state");
 
   // A bulb that answers isn't slowed down: the set returns as soon as its answer arrives.
   const t0 = Date.now();
@@ -732,7 +736,7 @@ test("a bulb that lost power (half-open socket, no answer) → the command is un
   // Power comes back: the redial logs in again and the light works.
   r.a.mute = false;
   await r.a.waitFor(() => r.a.logins >= 2, 10_000);
-  await until(async () => dev(await r.lights.status(), "bulb-a").online, 10_000, "back online");
+  await until(async () => dev(await r.lights.status(), "bulb-a").brightness === 42, 10_000, "state after redial");
   await r.lights.set({ id: "bulb-a", on: false });
 
   // A room where every bulb is dead: the room says so.

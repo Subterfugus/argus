@@ -50,10 +50,10 @@ async function step(name, fn) {
 }
 
 await step("home-idle", async () => {
-  // Home is only the sphere and the command line (no Next up, waiting or setup lines since 1.12.1).
+  // Home is only the eclipse and the command line (no Next up, waiting or setup lines since 1.12.1).
   await open("home");
   await page.waitForSelector(".home__command textarea", { timeout: 10_000 });
-  if (await page.locator(".home__waiting, .home__next, .home__starters").count()) throw new Error("Home shows more than the sphere and the command line");
+  if (await page.locator(".home__waiting, .home__next, .home__starters").count()) throw new Error("Home shows more than the eclipse and the command line");
   await shot("home-idle");
 });
 
@@ -192,7 +192,7 @@ await step("coding", async () => {
 
 await step("offline-composer", async () => {
   await page.goto(`${APP}/?port=1&view=chat`);
-  await page.waitForSelector(".sections__trigger", { timeout: 20_000 });
+  await page.waitForSelector(".topbar__pages", { timeout: 20_000 });
   await sleep(4000);
   const ta = page.locator(".composer textarea");
   if (await ta.isDisabled()) throw new Error("composer disabled while offline");

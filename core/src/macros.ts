@@ -20,7 +20,7 @@
  *  • Macros don't run or save macros (no loops).
  */
 import type { AutonomyMode, JsonSchema, Risk } from "@jarvis/protocol";
-import { defineTool, ToolError, type ToolDef, type ToolResult } from "./tools/types.ts";
+import { defineTool, ToolError, type ToolContext, type ToolDef, type ToolResult } from "./tools/types.ts";
 import { errMsg, shortId, truncate } from "./util/misc.ts";
 
 export interface MacroStep {
@@ -172,7 +172,7 @@ export type RecipeBrain = { label: string; run(r: { prompt: string; tools: strin
 
 export const RECIPE_MAX_CALLS = 30;
 
-export function macroTools(store: MacroStore, d: { tools: ToolLookup; recipeBrain: () => Promise<RecipeBrain> }): ToolDef[] {
+export function macroTools(store: MacroStore, d: { tools: ToolLookup; recipeBrain: (choice?: ToolContext["taskModel"]) => Promise<RecipeBrain> }): ToolDef[] {
   const stepSchema: JsonSchema = {
     type: "object",
     properties: {
@@ -255,7 +255,7 @@ export function macroTools(store: MacroStore, d: { tools: ToolLookup; recipeBrai
         }
         return { text: `Ran the macro "${hit.name}" (${hit.steps.length} steps).\n${done.join("\n")}`, summary: `Ran the macro ${hit.name}` };
       }
-      const brain = await d.recipeBrain();
+      const brain = await d.recipeBrain(ctx.taskModel);
       if ("wait" in brain) throw new ToolError(`Can't run the macro "${hit.name}" now: ${brain.wait}`);
       let calls = 0;
       const allow = new Set(hit.tools ?? []);

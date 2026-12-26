@@ -10,7 +10,7 @@ import type http from "node:http";
 import type https from "node:https";
 import type { WebSocket as WsSocket } from "ws";
 import type { CalendarAlert, ChatMessage, ClaudeAccountRef, DeepPartial, PairedDevice, PairingInfo, PersonaPreset, ProviderId, ProviderInfo, Repeat, RpcMethods, ScheduledCallKind, Settings, SystemStats, TimerInfo, VoiceState } from "@jarvis/protocol";
-import { PERSONA_PRESET_IDS, PORTS, wakeWordName } from "@jarvis/protocol";
+import { PERSONA_PRESET_IDS, PORTS, taskKinds, wakeWordName } from "@jarvis/protocol";
 import { Db, SCHEMA_VERSION } from "./db.ts";
 import { BackupService, registerBackupRpc } from "./backup.ts";
 import { Automations } from "./automations/index.ts";
@@ -87,9 +87,10 @@ import { SetupManager } from "./setup.ts";
 import { StatsSampler } from "./stats.ts";
 import { createVoiceService } from "./voice/index.ts";
 import { VoiceAssist } from "./voice/assist.ts";
+import { correctionBase, reviseQuestion, wantsResume } from "./voice/corrections.ts";
 import { isClosingWord } from "./voice/text.ts";
 import { alwaysOnCommand } from "./voice/alwayson.ts";
-import type { SpeechStream, VoiceService } from "./voice/types.ts";
+import type { SpeechStream, VoiceService, UtteranceMeta } from "./voice/types.ts";
 import { briefingPrefs, briefingTool, briefingTurnOptions, gatherBriefingFull, lastBriefingAt, registerBriefingSection, runBriefing, saveFeedback } from "./briefing.ts";
 import { WatcherService, briefingSection as watcherBriefing, ingestShippingText, watcherTools } from "./watchers/index.ts";
 import { MarketData } from "./markets/data.ts";
@@ -161,7 +162,7 @@ const CALL_MODEL = "claude-sonnet-5-5";
 const CALL_SLOW_MS = 6_000;
 /** Core-only phone tool: location permission + a fix ("status"), or save the parking spot ("park"). */
 const PLACE_TOOL = "phone_core_place";
-export const CORE_VERSION = "1.23.0";
+export const CORE_VERSION = "1.24.0";
 
 export interface CoreOptions {
   dataDir: string;
@@ -286,7 +287,7 @@ export class Core {
   /** Hooks into module-level registries (briefing sections, new-mail listeners), undone in dispose. */
   private unhook: (() => void)[] = [];
   private voiceState: VoiceState = "off";
-  private voiceConv: { id: string; at: number } | null = null;
+  private voiceConv: { id: string; at: number; question?: string } | null = null;
   private spokenConfirm: { confirmId: string; conversationId: string; attempts: number } | null = null;
   /** The voice preview being played (Settings). A new one replaces it. */
   private preview: SpeechStream | null = null;
@@ -939,7 +940,7 @@ export class Core {
       showOverlay: (r) => this.showOverlay(r),
       briefingOptions: () => briefingTurnOptions(this),
       heldTurn: (p) => this.heldTurn(p),
-      quickTurn: (text, info) => this.quickTurn(text, info.client),
+      quickTurn: (text, info) => this.quickTurn(text, info.client, !info.locked && !!info.source?.endsWith("-voice")),
       // An Ask-panel turn: the page in front, unless the app's browser can't be reached (after a restart, before the
       // desktop relays it again): then the turn runs without it.
       browserAskContext: (tab) => (this.appBrowser.available() ? this.appBrowser.askContext(tab) : null),
@@ -1138,6 +1139,7 @@ export class Core {
     if (this.settings.get().remoteAccess && !this.satellite.active()) await this.startRemote();
 
     // While Argus is on a phone call, the PC mic doesn't drive the assistant (the call is playing nearby).
+    this.audio.onDisconnect = (direction) => this.voice?.audioDisconnected?.(direction);
     this.audio.onMic = (pcm) => {
       if (!this.calls.active()) this.voice?.pushAudio(pcm);
     };
@@ -1168,9 +1170,15 @@ export class Core {
       if (!this.stopping) this.chat.resumeQueued();
     }, 3000).unref?.();
     this.fileIndex.start();
-    // Study cards due: one quiet reminder a day, in the evening, when enough are waiting (learning/briefing.ts).
+    // Share one wake-up for coarse maintenance. Calls, reminders, approvals and
+    // connection checks retain their independent, time-sensitive deadlines.
+    let maintenance = 0;
     this.intervals.push(
       setInterval(() => {
+        maintenance++;
+        if (maintenance % 48 === 0) this.activity.prune();
+        if (maintenance % 12 === 0 && !this.satellite.active()) this.money.tick();
+        // One quiet reminder for due study cards in the evening.
         try {
           const s = this.settings.get();
           if (inQuietHours(s) || this.satellite.active()) return;
@@ -1195,7 +1203,6 @@ export class Core {
       this.unhook.push(() => severe.dispose());
       this.mail.start();
       this.money.tick();
-      this.intervals.push(setInterval(() => this.money.tick(), 6 * 3600_000));
       this.computer.start();
       this.vault.start();
       // Coding agents that need the user, finished or failed (T3 Code), while the desktop app is open.
@@ -1216,7 +1223,6 @@ export class Core {
       this.incomingCalls.start();
     }
     this.activity.prune();
-    this.intervals.push(setInterval(() => this.activity.prune(), 24 * 3600_000));
     this.intervals.push(setInterval(() => this.hub.heartbeat(), 30_000));
     // Local LLM server: warm the stable prefix when ready; surface state in setup.status.
     this.llama.onReady = () => void this.warmLocal();
@@ -1284,6 +1290,21 @@ export class Core {
             this.showOverlay(reason);
             // The user is about to speak (a second or more of words, then recognition): start the brain meanwhile.
             if (!this.satellite.active()) this.chat.prewarm({ conversationId: this.recentVoiceConv(), voice: true });
+          },
+          onPrepareReply: async text => {
+            if (this.satellite.active() || this.spokenConfirm || this.assist.reader.status().active) return;
+            // The light status is a local snapshot. This does not contact a bulb or run a tool.
+            const plan = await this.quickTurn(text, null, true, true);
+            if (plan?.tool === "lights_set" && plan.kind === "lights" && typeof plan.args.on === "boolean")
+              return plan.reply(true, "Done.");
+          },
+          onPredict: (task) => {
+            if (this.satellite.active() || this.spokenConfirm || this.assist.reader.status().active) return;
+            // Only a routing category crosses this boundary. Provider.prewarm starts an idle
+            // connection, without the partial, an inference request, a tool or a user message.
+            const routed = this.settings.get().taskRouting?.enabled;
+            if (routed || this.voice?.captureReason?.() === "followup")
+              this.chat.prewarm({ conversationId: this.recentVoiceConv(), voice: true, task: routed ? task : undefined });
           },
           onUtterance: (text, meta) => this.onUtterance(text, meta),
           onBargeIn: () => this.onBargeIn(),
@@ -1450,7 +1471,10 @@ export class Core {
     if (c.auth === "device") this.emitDevices();
     if (change === "connected" && c.auth === "device") this.auth.touchDevice(c.device.id);
     // Nobody is left to hear what was being spoken to a client that went away.
-    if (change === "disconnected") for (const s of this.speaking.values()) if (s.clientId === c.id) s.stream.cancel();
+    if (change === "disconnected") {
+      this.chat.clientAudioGone(c.id);
+      for (const s of this.speaking.values()) if (s.clientId === c.id) s.stream.cancel();
+    }
     if (change === "disconnected") this.statsWatchers.delete(c.id);
     if (change === "disconnected") this.appBrowser.clientGone(c.id);
     this.updateStatsLoop();
@@ -1522,10 +1546,11 @@ export class Core {
     }
     const p = this.settings.get().provider;
     if (p === "claude" || p === "codex") {
+      const models = this.codex.models().filter(m => !this.settings.get().taskRouting?.enabled || !/astra/i.test(m.id));
       const cheap: [ProviderId, string][] = [
         ["claude", CLAUDE_MODELS.find((m) => /haiku/.test(m.id))?.id ?? CLAUDE_MODELS[0].id],
-        ["codex", this.codex.models().find((m) => /luna|mini/.test(m.id))?.id ?? this.codex.models()[0]?.id ?? "gpt-6.2-sol"],
       ];
+      if (models.length) cheap.push(["codex", models.find(m => /luna|mini/.test(m.id))?.id ?? models[0].id]);
       for (const [pid, model] of p === "codex" ? cheap.reverse() : cheap) {
         if (!(await this.providers[pid].info()).available) continue;
         const text = await this.oneShot(pid, model, json, user, AbortSignal.timeout(120_000));
@@ -1617,14 +1642,18 @@ export class Core {
    * A quick command (quick.ts) for this turn, or null for the model. Only safe tools, never in "ask before
    * everything" mode; a phone alarm only for a turn from a phone that can set one (its own clock app).
    */
-  private async quickTurn(text: string, client: Client | null): Promise<QuickPlan | null> {
+  private async quickTurn(text: string, client: Client | null, voiceQuestions: boolean, preparing = false): Promise<QuickPlan | null> {
     const s = this.settings.get();
     if (s.autonomy === "confirm-all" || text.length > 120) return null;
     let rooms: string[] = [];
-    if (/\blights?\b|brightness/i.test(text)) {
+    let devices: { id: string; name: string }[] | undefined;
+    if (/\blights?\b|brightness/i.test(text) || (voiceQuestions && /\blamp\b/i.test(text))) {
       try {
         const st = await this.ignoredLights.view().status();
-        if (st.signedIn) rooms = [...new Set(st.devices.map((d) => d.room).filter((r): r is string => !!r))];
+        if (st.signedIn) {
+          rooms = [...new Set(st.devices.map((d) => d.room).filter((r): r is string => !!r))];
+          devices = st.devices;
+        }
       } catch {}
     }
     const usable = (name: string) => this.registry.get(name)?.risk === "safe";
@@ -1635,8 +1664,20 @@ export class Core {
       if (device?.enum?.includes(client.device.name)) phoneAlarm = client.device.name;
       else if (!device && alarm.deviceId === client.device.id) phoneAlarm = "";
     }
-    const plan = quickCommand(text, { name: s.persona.name || "Argus", rooms, presets: this.lightPresets.list().map((p) => p.name), usable, phoneAlarm });
-    if (plan) this.log.info("quick command", { kind: plan.kind, tool: plan.tool });
+    const lists = voiceQuestions && /^add .+ list[.!]?$/i.test(text)
+      ? this.db.all<{ id: string; name: string }>("SELECT id, name FROM lists") : undefined;
+    const plan = quickCommand(text, {
+      name: s.persona.name || "Argus", rooms, devices, lists: lists?.map(l => l.name),
+      presets: this.lightPresets.list().map((p) => p.name), usable, phoneAlarm, voiceQuestions,
+    });
+    // ListStore rejects a stale ID. A name could recreate a deleted list or
+    // redirect an add to a list with a matching prefix while the turn queues.
+    if (plan?.tool === "list") {
+      const target = lists?.find(l => l.name === plan.args.list);
+      if (!target) return null;
+      plan.args.list = target.id;
+    }
+    if (plan && !preparing) this.log.info("quick command", { kind: plan.kind, tool: plan.tool });
     return plan;
   }
 
@@ -2090,7 +2131,7 @@ export class Core {
     this.hub.emit("overlay.show", { reason }, (c) => c.auth === "local");
   }
 
-  private onUtterance(text: string, meta: { reason: "wake" | "ptt" | "followup" | "always"; sttMs: number; audioMs: number; open?: boolean }): void {
+  private onUtterance(text: string, meta: UtteranceMeta): void {
     this.log.info("utterance", { chars: text.length, reason: meta.reason, sttMs: Math.round(meta.sttMs), audioMs: Math.round(meta.audioMs) });
     // Spoken answer to a pending confirmation?
     const sc = this.spokenConfirm;
@@ -2105,7 +2146,7 @@ export class Core {
       }
       if (sc.attempts < 1 && meta.reason === "followup") {
         sc.attempts++;
-        void this.voice?.speak("Sorry — yes or no?", { target: "desktop" }).then(() => this.voice?.listenForReply(7000));
+        void this.confirmPrompt(sc.confirmId, "Sorry — yes or no?", 7000);
         return;
       }
       // Not an answer: treat as a new request; the card stays up until it expires.
@@ -2124,10 +2165,23 @@ export class Core {
     }
     // "Pause", "keep going", "skip this" while something is being read aloud.
     if (this.assist.handleUtterance(clean)) return;
+    if (wantsResume(clean) && this.voice?.resumeReply?.()) return;
+    if (meta.interrupted && /^(?:wait|pause|quiet|enough|skip|hold on)[.!]?$/i.test(clean)) {
+      this.voice?.endTurn();
+      return;
+    }
     // The open window after a spoken answer: "thanks", "okay great" just close it (never after a question, where
     // "okay" is a yes: that window isn't open).
     // A lone word there is more likely the room (a TV, someone else) than a request: dropped too.
-    if (meta.open && (isClosingWord(clean) || clean.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length < 2)) {
+    const paired = this.satellite.active();
+    const recent = paired ? undefined : this.recentVoiceConv();
+    let question = clean;
+    if (meta.interrupted || meta.reason === "followup") {
+      if (paired) question = this.satellite.reviseVoiceQuestion(clean);
+      else if (recent && this.voiceConv && Date.now() - this.voiceConv.at < 90_000)
+        question = reviseQuestion(this.voiceConv.question, clean);
+    }
+    if (meta.open && question === clean && (isClosingWord(clean) || clean.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length < 2)) {
       this.voice?.endTurn();
       return;
     }
@@ -2139,20 +2193,19 @@ export class Core {
       this.voice?.endTurn();
       return;
     }
-    if (/^(never ?mind|cancel|stop|that's all|thank you,? that's all|nothing)\.?$/i.test(clean)) {
+    if (/^(never ?mind|cancel|stop(?: it| that)?|that's all|thank you,? that's all|nothing)[.!]?$/i.test(clean)) {
       // The wake word while Argus was thinking doesn't stop the turn by itself; "stop" or "cancel" said then does.
-      if (/^(never ?mind|cancel|stop)\.?$/i.test(clean)) this.onBargeIn();
+      if (!meta.interrupted && /^(never ?mind|cancel|stop(?: it| that)?)[.!]?$/i.test(clean)) this.onBargeIn();
       this.voice?.endTurn();
       return;
     }
-    if (this.satellite.active()) {
-      void this.satellite.voiceUtterance(clean); // the main PC thinks; this PC listens and speaks
+    if (paired) {
+      void this.satellite.voiceUtterance(question); // the main PC thinks; this PC listens and speaks
       return;
     }
-    const recent = this.recentVoiceConv();
     try {
-      const r = this.chat.send({ conversationId: recent, text: clean, source: "desktop-voice" }, null);
-      this.voiceConv = { id: r.conversationId, at: Date.now() };
+      const r = this.chat.send({ conversationId: recent, text: question, source: "desktop-voice" }, null, { latency: meta.latency, voicePlan: meta.plan });
+      this.voiceConv = { id: r.conversationId, at: Date.now(), question: correctionBase(question) };
     } catch (e) {
       this.log.warn("voice chat failed", { err: errMsg(e) });
       void this.voice?.speak("Sorry, I couldn't start on that.", { target: "desktop" }).finally(() => this.voice?.endTurn());
@@ -2196,10 +2249,18 @@ export class Core {
     const v = this.voice;
     if (!v) return;
     this.spokenConfirm = { confirmId, conversationId, attempts: 0 };
+    await this.confirmPrompt(confirmId, question, 8000);
+  }
+
+  private async confirmPrompt(confirmId: string, question: string, timeoutMs: number): Promise<void> {
+    const v = this.voice;
+    if (!v) return;
+    const stream = v.createSpeech({ target: "desktop" });
     try {
-      await v.speak(question, { target: "desktop" });
+      stream.push(question);
+      await stream.end();
     } catch {}
-    if (this.spokenConfirm?.confirmId === confirmId) v.listenForReply(8000);
+    if (!stream.isCancelled?.() && this.spokenConfirm?.confirmId === confirmId) v.listenForReply(timeoutMs);
   }
 
   private onBargeIn(): void {
@@ -2835,6 +2896,14 @@ export class Core {
       return searchStatus();
     });
 
+    h.rpc("chat.prewarm", (p, c) => {
+      localOnly(c);
+      if (!this.satellite.active()) this.chat.prewarm({
+        conversationId: p?.conversationId,
+        task: p?.task && taskKinds.includes(p.task) ? p.task : undefined,
+      });
+      return { ok: true };
+    });
     h.rpc("chat.send", (p, c) => {
       this.appBrowser.userAsked();
       // A device never sends an Ask-panel turn: its fromBrowser / browserTab are dropped here, not just ignored.
@@ -2867,7 +2936,7 @@ export class Core {
     });
     h.rpc("conversations.list", (p) => this.chat.list(p.limit ?? 50, p.before, p?.pinnedOnly === true));
     h.rpc("conversations.search", (p) => this.chat.search(String(p?.query ?? "").slice(0, 200), p?.limit, p?.offset));
-    h.rpc("conversations.get", (p) => this.chat.get(String(p.id)));
+    h.rpc("conversations.get", (p) => this.chat.get(String(p.id), p.limit, p.beforeId, p.syncToken));
     h.rpc("conversations.delete", (p) => {
       this.chat.delete(String(p.id));
       this.hub.emit("conversation.deleted", { id: String(p.id) });
@@ -2994,6 +3063,17 @@ export class Core {
       localOnly(c);
       if (!this.settings.get().remoteAccess) throw new Error("Remote access is off. Turn it on in Settings to pair a phone.");
       return this.pairingInfo();
+    });
+    h.rpc("voice.diagnostics", (p, c) => {
+      localOnly(c);
+      if (!this.voice?.diagnostics) throw new Error("Voice isn't available.");
+      return this.voice.diagnostics(p?.reset === true);
+    });
+    h.rpc("voice.speaker", (p, c) => {
+      localOnly(c);
+      if (!this.voice?.speaker) throw new Error("Voice isn't available.");
+      if (p?.action === "enroll" && this.calls.active()) throw new Error("Wait until the call is over.");
+      return this.voice.speaker(p?.action);
     });
     h.rpc("voice.ptt", (p, c) => {
       localOnly(c);
@@ -3512,7 +3592,15 @@ ${truncate(message, 2000)}`, risk: "dangerous" },
     this.providersTimer.unref?.();
   }
 
-  async providerList(): Promise<ProviderInfo[]> {
+  private listingProviders?: Promise<ProviderInfo[]>;
+
+  providerList(): Promise<ProviderInfo[]> {
+    // Dashboard, popup and a reconnecting phone often ask at once. Share only
+    // concurrent checks, never a settled result after account settings change.
+    return this.listingProviders ??= this.readProviders().finally(() => { this.listingProviders = undefined; });
+  }
+
+  private async readProviders(): Promise<ProviderInfo[]> {
     const results = await Promise.allSettled([this.local.info(), this.ollama.info(), this.claude.info(), this.codex.info()]);
     const labels: [ProviderId, string][] = [
       ["local", "Local"],

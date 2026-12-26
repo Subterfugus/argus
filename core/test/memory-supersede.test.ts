@@ -149,3 +149,22 @@ test("remember: safe from the user's own words, asks after outside text, and sto
   assert.equal(memoryOrigin({ source: "system", tainted: "a routine's instructions" }), "from a routine");
   db.close();
 });
+
+test("cached lexical recall keeps the exact scores and invalidates edited and deleted text", async t => {
+  const db = new Db(":memory:");
+  t.after(() => db.close());
+  const store = new MemoryStore(db, log, null, () => "none");
+  const { item } = await store.add("Train tickets London");
+  for (let i = 0; i < 3; i++) {
+    const hits = await store.search(["London", "train tickets"]);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].id, item.id);
+    assert.equal(hits[0].score, 2 / 3);
+    assert.ok(hits[0].lastUsedAt);
+  }
+  await store.update(item.id, { text: "Paris hotel booking" });
+  assert.deepEqual(await store.search("train tickets"), []);
+  assert.equal((await store.search("Paris hotel"))[0].score, 2 / 3);
+  store.delete(item.id);
+  assert.deepEqual(await store.search("hotel"), []);
+});

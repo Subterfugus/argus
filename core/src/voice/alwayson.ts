@@ -6,6 +6,7 @@
  * This file holds the pure parts, so they can be tested without audio: the voice commands that switch the mode,
  * the "is this for Argus?" check, and the loudness check against a TV across the room.
  */
+import { wantsResume } from "./corrections.ts";
 import { isClosingWord, isRepeatRequest } from "./text.ts";
 
 /** Lower-case words with letters, punctuation stripped (apostrophes kept). */
@@ -124,6 +125,8 @@ export interface AlwaysOnContext {
   named: boolean;
   /** Something is waiting on a short answer or a control word: a reading ("next"), a spoken yes/no question. */
   allowLone: boolean;
+  /** Generated speech remains after a recent interruption. */
+  resumable?: boolean;
   /** A reply is under way (thinking or speaking): "stop", "cancel", "never mind" are taken. */
   replying?: boolean;
   /** Argus answered, or the user spoke to it, a few seconds ago: a conversation is going on. */
@@ -151,6 +154,7 @@ export function alwaysOnVerdict(text: string, ctx: AlwaysOnContext): AlwaysOnVer
   const words = plainWords(text);
   if (!words.length) return { take: false, why: "empty" };
   const joined = words.join(" ");
+  if (ctx.resumable && wantsResume(text)) return { take: true, why: "resume" };
   if (ctx.allowLone && CONTROL_ONLY.test(joined)) return { take: true, why: "control" };
   if (ctx.replying && STOP_WORDS.test(joined)) return { take: true, why: "stop" };
   if (words.every((w) => FILLER_WORDS.has(w))) return { take: false, why: "filler" };

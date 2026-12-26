@@ -11,19 +11,23 @@ import { ModelManager, MODEL_SPECS, findModelFile, modelDir, modelsRoot } from "
 import { FrontEnd, type FrontEndEvent, type KeywordParams } from "./frontend.ts";
 import { SttEngine } from "./engines.ts";
 import type { GoogleVoiceStatus } from "@jarvis/protocol";
-import { DEFAULT_VOICE, GoogleTts, GoogleVoiceError, callSentence, voiceRoster, type AllowanceWarning } from "./google.ts";
+import { DEFAULT_VOICE, resolveVoice, GoogleTts, GoogleVoiceError, callSentence, voiceRoster, type AllowanceWarning } from "./google.ts";
 import { WindowsTts, type FallbackVoice } from "./windows.ts";
-import { SpeechImpl, type SpeechHost } from "./speech.ts";
+import { ThinkingStatus } from "./thinking.ts";
+import { SpeechImpl, type SpeechHost, type SpeechStage } from "./speech.ts";
 import { FloatBuffer, FloatRing, int16ToBuffer, int16ToFloat, levelFromRms, rms } from "./audio.ts";
 import { rmrf } from "./download.ts";
-import { endsMidThought, isRepeatRequest, stripWakePhrase } from "./text.ts";
+import { isRepeatRequest, prepareChunk, stripWakePhrase } from "./text.ts";
 import { EARCON_RATE, earcon, type EarconKind } from "./earcons.ts";
 import { loadSherpa } from "./sherpa.ts";
 import { SpmEncoder } from "./spm.ts";
 import { DEFAULT_WAKE_NAME, nameInTranscript, wakeKeywords } from "./wake.ts";
 import { LEVEL_HISTORY, alwaysOnVerdict, speechLevelDb, tooQuiet } from "./alwayson.ts";
 import { inQuietHours } from "../settings.ts";
+import { AdaptiveActivity, interrupts, LIVE_TUNING, LiveTranscript, planTranscript, VoiceLatency, type VoiceTuning } from "./realtime.ts";
 import { EchoCanceller, isEchoOf } from "./aec.ts";
+import { SpeakerProfile } from "./speaker.ts";
+import { ConversationRhythm, PlaybackDucker, VoiceStats } from "./conversation.ts";
 import type { AudioOut } from "./types.ts";
 
 /** Google failures a phone call retries once (the rest, like a refused key, won't get better in a second). */
@@ -43,9 +47,6 @@ const MAX_PTT_MS = 45000;
 const PTT_TAIL_MS = 200;
 const SPEAKING_WAKE_GRACE_MS = 300;
 const THINKING_WATCHDOG_MS = 180000;
-const PARTIAL_EVERY_MS = 1200;
-/** Talking over Argus (voice.talkOver): this much speech while it speaks is checked as a possible interruption. */
-const TALK_OVER_MS = 700;
 /** What Argus said in the last this-many ms counts when checking a transcript for its own voice. */
 const ECHO_WINDOW_MS = 10_000;
 /** Second-stage wake check: audio (ending at the wake event) given to the recogniser. */
@@ -90,6 +91,18 @@ const ALWAYS_CHECK_MS = 15_000;
 
 type Reason = "wake" | "ptt" | "followup" | "always";
 
+/** Near-end speech being checked while a reply is generated or playing. */
+interface Overlap {
+  latency: VoiceLatency;
+  since: number;
+  next: number;
+  busy: boolean;
+  ended: boolean;
+  voiced: boolean;
+  tries: number;
+  stream: SpeechImpl | null;
+}
+
 interface Capture {
   reason: Reason;
   buf: FloatBuffer;
@@ -108,6 +121,18 @@ interface Capture {
   wakeOnlyChecks: number;
   lastPartialAt: number;
   partialBusy: boolean;
+  preparing?: AbortController;
+  transcript: LiveTranscript;
+  latency: VoiceLatency;
+  /** True only during an automatic endpoint. Manual release and the hard limit are irrevocable. */
+  tentative: boolean;
+  revision: number;
+  speechStart: number;
+  voicedMs: number;
+  longestPause: number;
+  predicted: boolean;
+  pttPress: number;
+  interrupted: boolean;
 }
 
 export const createVoiceService: CreateVoiceService = (deps: VoiceDeps): VoiceService => new VoiceServiceImpl(deps);
@@ -118,6 +143,22 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   /** The Google voice on this PC. Speech goes through `tts`, which is this or the main PC's voice. */
   private readonly google: GoogleTts;
   private readonly deps: VoiceDeps;
+  private readonly tuning: VoiceTuning;
+  private nextCapture = 0;
+  private stats = new VoiceStats();
+  private rhythm = new ConversationRhythm();
+  private ducker = new PlaybackDucker();
+  private attenuated: SpeechImpl | null = null;
+  private restoreGain?: NodeJS.Timeout;
+  private readonly profile: SpeakerProfile;
+  private enrollment: { audio: FloatBuffer; finish: (error?: string) => void } | null = null;
+  private tail: { text: string; voice: string; speed: number } | null = null;
+  private forgetTail?: NodeJS.Timeout;
+  private pendingResume: SpeechStream | null = null;
+  private readonly clocks = new WeakMap<SpeechImpl, VoiceLatency>();
+  private activity = new AdaptiveActivity();
+  private echoEnabled = false;
+  private ambientEnd?: NodeJS.Timeout;
   private readonly stt: SttEngine;
   private readonly models: ModelManager;
   private frontEnd: FrontEnd | null = null;
@@ -128,6 +169,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   private capture: Capture | null = null;
   private sttGen = 0;
   private thinking = false;
+  private readonly status: ThinkingStatus;
   private thinkingSince = 0;
   private afterSpeech: { timeoutMs: number; open?: boolean } | null = null;
   /** Replies waiting to play until the user has finished saying something new (the wake word while thinking). */
@@ -148,7 +190,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   private micDevice = "";
   private quietTimer: NodeJS.Timeout | null = null;
   private quietNow = false;
-  private verifying = false;
+  private verifying: object | null = null;
   private spm: { dir: string; enc: SpmEncoder | null } | null = null;
   /** The offline voice for this PC's speakers (the Windows voice), or null. */
   private readonly fallback: FallbackVoice | null;
@@ -163,12 +205,10 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   private feStartedAt = 0;
   private feTimer: NodeJS.Timeout | null = null;
   /** Removes Argus's own voice from the mic (voice.echoCancel). */
-  readonly aec = new EchoCanceller();
+  aec = new EchoCanceller();
   /** Sentences Argus finished saying on this PC's speakers, for the transcript echo check. */
   private recentSaid: { text: string; at: number }[] = [];
-  /** Speech heard while Argus speaks (voice.talkOver): since when, and whether it's being checked. */
-  private talkStart = 0;
-  private talkChecking = false;
+  private overlap: Overlap | null = null;
   /** Room speech being collected for a listener (fact-check), while one is set. */
   private ambient: { onHeard: (text: string, seconds: number) => void; buf: FloatBuffer | null } | null = null;
   /** Always-on listening, while it's on: since when, and when the user last said something Argus took. */
@@ -190,8 +230,12 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
 
   constructor(deps: VoiceDeps) {
     this.deps = deps;
+    this.profile = new SpeakerProfile(deps.dataDir);
+    this.tuning = deps.tuning ?? LIVE_TUNING;
+    this.echoEnabled = this.echoCancelOn();
     this.log = deps.log.child ? deps.log.child("voice") : deps.log;
     this.audioOut = this.tapAudioOut(deps.audioOut);
+    this.status = new ThinkingStatus(this.audioOut, this.log, deps.fallback);
     this.models = new ModelManager({ dataDir: deps.dataDir, log: this.log });
     this.stt = new SttEngine(this.log, {
       keep: () => {
@@ -212,7 +256,12 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     let rate = 24000;
     return {
       connected: () => raw.connected(),
+      duck: raw.duck ? (id, on) => {
+        raw.duck!(id, on);
+        this.aec.ref.duck(on, performance.now());
+      } : undefined,
       begin: (id, sampleRate) => {
+        this.status.beforeBegin(id);
         rate = sampleRate;
         this.aec.playBegin(sampleRate);
         raw.begin(id, sampleRate);
@@ -269,6 +318,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
 
   /** The transcript is Argus's own voice coming back through the mic (what the canceller left). */
   private ownEcho(text: string, since: number): boolean {
+    if (this.status.echo(text, since)) return true;
     const said = this.saidSince(since);
     return said.length > 0 && isEchoOf(text, said);
   }
@@ -297,6 +347,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       this.unsubPlayed = this.audioOut.onPlayed((id) => {
         const w = this.playedWaiters.get(id);
         if (w) {
+          if (this.playing?.id === id) this.clocks.get(this.playing)?.mark("played");
           this.playedWaiters.delete(id);
           w();
         }
@@ -363,8 +414,8 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       keywords: this.keywordParams(),
       onEvent: (e) => this.onFrontEnd(e),
       onExit: (why) => this.frontEndLost(fe, why),
-      minSilence: 0.4,
-      minSpeech: 0.25,
+      minSilence: this.tuning.minSilenceMs / 1000,
+      minSpeech: this.tuning.minSpeechMs / 1000,
       vadThreshold: 0.5,
     });
     this.frontEnd = fe;
@@ -625,8 +676,118 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     if (err) throw err;
   }
 
+  diagnostics(reset = false) {
+    if (reset) this.stats.reset();
+    return this.stats.report(this.profile.status().enrolled, this.rhythm.partialMs(this.tuning), this.rhythm.pauseMs());
+  }
+
+  async speaker(action: "enroll" | "forget" | "cancel"): Promise<{ enrolled: boolean }> {
+    if (action === "cancel" || action === "forget") {
+      this.enrollment?.finish("Voice setup cancelled.");
+      if (action === "forget") {
+        this.profile.forget();
+        this.rhythm = new ConversationRhythm();
+      }
+      return this.profile.status();
+    }
+    if (action !== "enroll" || this.disposed || !this.enabled() || this.cur !== "idle" || this.enrollment || this.ambient || this.verifying || this.pendingDesktop())
+      throw new Error("Turn on Voice and wait for Argus to be idle before learning your voice.");
+    // Divert only the next six seconds. No pre-roll, transcript, wake activation or disk audio.
+    this.frontEnd?.reset?.();
+    this.vadSpeech = false;
+    this.ring.clear();
+    const audio = new FloatBuffer(SR * 6);
+    await new Promise<void>((resolve, reject) => {
+      const finish = (error?: string) => {
+        clearTimeout(timer);
+        this.enrollment = null;
+        this.frontEnd?.reset?.();
+        this.aec = new EchoCanceller();
+        try {
+          if (error) throw new Error(error);
+          this.profile.enroll(audio.view());
+          this.rhythm = new ConversationRhythm();
+          resolve();
+        } catch (e) { reject(e); }
+        finally { audio.view().fill(0); }
+      };
+      const timer = setTimeout(() => finish("No microphone signal. Check the selected microphone and try again."), 8500);
+      this.enrollment = { audio, finish };
+    });
+    return this.profile.status();
+  }
+
+  private setDucked(stream: SpeechImpl | null): void {
+    if (stream === this.attenuated || !this.audioOut.duck) return;
+    const old = this.attenuated;
+    clearTimeout(this.restoreGain);
+    this.attenuated = stream;
+    if (old) {
+      this.audioOut.duck(old.id, false);
+      this.clocks.get(old)?.mark("restored");
+    }
+    if (stream) {
+      this.stats.totals.ducks++;
+      this.audioOut.duck(stream.id, true);
+      this.clocks.get(stream)?.mark("duck");
+      // Mic packets can stall without the socket closing. Restore the AEC reference too.
+      this.restoreGain = setTimeout(() => {
+        if (this.attenuated === stream) this.setDucked(null);
+      }, 650);
+      this.restoreGain.unref?.();
+    }
+  }
+
+  private clearTail(): void {
+    clearTimeout(this.forgetTail);
+    this.tail = null;
+  }
+
+  resumeReply(): boolean {
+    if (!this.tail || this.pendingResume || this.disposed || !this.enabled() || !this.canSpeakHere() || !this.audioOut.connected()) return false;
+    const { text, speed, voice } = this.tail;
+    this.thinking = false;
+    const stream = this.createSpeech({ target: "desktop", voice, speed, resumable: true });
+    this.pendingResume = stream;
+    stream.push(text);
+    void stream.end().finally(() => {
+      if (this.pendingResume === stream) this.pendingResume = null;
+      if (!this.capture && !this.thinking && !this.pendingDesktop()) this.endTurn({ open: stream.hasBegun() && !stream.isCancelled() && this.settings().voice.followUp !== false });
+    });
+    return true;
+  }
+
+  audioDisconnected(direction: "in" | "out"): void {
+    if (this.disposed) return;
+    this.status.stop();
+    this.capture?.preparing?.abort();
+    this.stats.totals.disconnected++;
+    this.verifying = null;
+    this.clearTail();
+    this.enrollment?.finish("Microphone or speakers disconnected.");
+    this.setDucked(null);
+    this.ducker = new PlaybackDucker();
+    this.overlap = null;
+    this.aec = new EchoCanceller();
+    if (direction === "out") {
+      // The new socket must not receive a tail of the old stream, even if synthesis is still running.
+      this.afterSpeech = null;
+      this.cancelAllSpeech();
+      return;
+    }
+    // Joining a fragment to the next microphone's audio could change a command.
+    this.sttGen++;
+    this.vadSpeech = false;
+    this.ring.clear();
+    this.activity = new AdaptiveActivity();
+    this.frontEnd?.reset?.();
+    if (this.ambient) this.ambient.buf = null;
+    this.endCapture("microphone disconnected");
+  }
+
   micInfo(device: string): void {
     if (device !== this.micDevice) {
+      this.enrollment?.finish("The microphone changed. Start setup again.");
       this.micDevice = device;
       this.log.info("voice: mic", { device });
     }
@@ -635,9 +796,16 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.clearTail();
+    this.setDucked(null);
+    this.enrollment?.finish("Voice service closed.");
+    this.overlap = null;
+    this.afterSpeech = null;
+    clearTimeout(this.ambientEnd);
     if (this.feTimer) clearTimeout(this.feTimer);
     this.feTimer = null;
     this.cancelAllSpeech();
+    this.capture?.preparing?.abort();
     this.capture = null;
     this.ambient = null;
     this.always = null;
@@ -658,6 +826,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     this.ambientHold?.();
     this.ambientHold = null;
     this.stt.unload("voice stopped");
+    this.status.dispose();
     try {
       this.fallback?.dispose?.();
     } catch {}
@@ -731,7 +900,13 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       // Left on at bedtime, always-on listening would hear the whole night: quiet hours switch it off, without the
       // switch-off tone (they may start at 22:00 with nobody at the PC). Every way in comes here: the clock, a
       // schedule edited to cover now, "Quiet for an hour" (applySettings), a paired PC's mirrored settings.
-      if (q && this.always) this.setAlwaysOn(false, { why: "quiet hours", quiet: true });
+      if (q) {
+        this.status.stop();
+        this.setDucked(null);
+        this.clearTail();
+        this.overlap = null;
+        if (this.always) this.setAlwaysOn(false, { why: "quiet hours", quiet: true });
+      }
     }
     this.configureFrontEnd();
   }
@@ -750,7 +925,21 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     // Through the transition, not `quietNow = …`: set here first, the clock's check would never see quiet hours start.
     this.checkQuietHours();
     this.frontEnd?.setKeywords(this.keywordParams());
+    if (this.echoEnabled !== this.echoCancelOn()) {
+      this.echoEnabled = !this.echoEnabled;
+      this.aec = new EchoCanceller();
+      this.activity = new AdaptiveActivity();
+    }
+    if (!this.enabled() || !this.talkOverOn()) {
+      this.setDucked(null);
+      this.ducker = new PlaybackDucker();
+      this.overlap = null;
+    }
     if (!this.enabled()) {
+      this.clearTail();
+      this.pendingResume?.cancel();
+      this.capture?.preparing?.abort();
+      this.enrollment?.finish("Voice turned off.");
       this.capture = null;
       this.sttGen++;
       this.thinking = false;
@@ -801,6 +990,8 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   private updateState(): void {
     if (!this.capture && this.heldForCapture.length) for (const go of this.heldForCapture.splice(0)) go();
     const next = this.derive();
+    if (next !== "thinking" || !this.statusAllowed()) this.status.stop();
+    if (next !== "thinking" && next !== "speaking") this.overlap = null;
     if (next !== this.cur) {
       const prev = this.cur;
       this.cur = next;
@@ -852,7 +1043,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       this.thinking = false;
       this.updateState();
     }
-    if (this.talkStart && this.cur === "speaking" && this.vadSpeech && !this.talkChecking && now - this.talkStart >= TALK_OVER_MS) void this.checkTalkOver();
+    if (this.overlap && now >= this.overlap.next) void this.checkTalkOver(this.overlap);
     const c = this.capture;
     if (c && !c.finalizing) {
       if (now > c.maxDeadline) {
@@ -873,12 +1064,28 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   pushAudio(pcm: Int16Array): void {
     if (this.disposed || !pcm || pcm.length === 0) return;
     if (this.cur === "off") return;
+    if (this.enrollment) {
+      const e = this.enrollment;
+      e.audio.push(int16ToFloat(pcm.subarray(0, SR * 6 - e.audio.length)));
+      if (e.audio.length >= SR * 6) e.finish();
+      return;
+    }
     if (this.echoCancelOn()) {
       pcm = this.aec.process(pcm, performance.now());
       if (!pcm.length) return;
     }
     const f = int16ToFloat(pcm);
+    this.activity.push(f, this.vadSpeech, performance.now());
     this.ring.push(f);
+    if (this.playing && this.cur === "speaking" && this.tuning.adaptive && this.audioOut.duck && this.canInterrupt()) {
+      const now = performance.now();
+      const lower = this.ducker.frame(rms(f), f.length / 16, now - this.speakingSince, now);
+      if (!lower) this.setDucked(null);
+      else if (!this.attenuated && this.activity.recent(now, 40) && !this.aec.playbackDominates()) {
+        this.setDucked(this.playing);
+        if (this.overlap) this.overlap.next = 0;
+      }
+    }
     const amb = this.ambient?.buf;
     if (amb) {
       // Not while Argus speaks or takes a command; long speech goes in pieces of about 15 s.
@@ -902,38 +1109,88 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   }
 
   private onFrontEnd(e: FrontEndEvent): void {
-    if (this.disposed) return;
+    if (this.disposed || this.enrollment) return;
     if (e.t === "vad") {
       this.vadSpeech = e.speech;
-      this.onVad(e.speech);
+      this.onVad(e.speech, this.tuning.minSilenceMs);
     } else if (e.t === "wake") {
       this.onWake(e.keyword, e.strict);
     }
   }
 
-  private onVad(speech: boolean): void {
-    this.ambientVad(speech);
+  /** An already settled VAD edge needs no additional pause. The worker reports much earlier. */
+  private onVad(speech: boolean, silenceMs = 400): void {
+    clearTimeout(this.ambientEnd);
+    if (this.ambient && !speech && silenceMs < 400) {
+      // Fact-check still wants room speech grouped into phrases, not every small pause.
+      this.ambientEnd = setTimeout(() => this.ambientVad(false), 400 - silenceMs);
+      this.ambientEnd.unref?.();
+    } else this.ambientVad(speech);
     const c = this.capture;
     if (!c) {
-      this.talkStart = speech && this.cur === "speaking" && this.talkOverOn() ? Date.now() : 0;
       if (speech && this.always) this.maybeListenAlways();
+      if (speech && !this.capture && this.canInterrupt()) {
+        const since = Date.now();
+        const latency = this.startClock();
+        latency.mark("vad");
+        this.overlap = { latency, since, next: since + this.tuning.talkOverMs, busy: false, ended: false, voiced: false, tries: 0, stream: this.playing };
+        void this.stt.prepare("talk over");
+        if (this.attenuated) void this.checkTalkOver(this.overlap);
+      } else if (!speech && this.overlap) {
+        // A short "stop" may already be over by the time recognition returns.
+        this.overlap.ended = true;
+        void this.checkTalkOver(this.overlap);
+      }
       return;
     }
-    c.speechNow = speech;
-    c.lastSpeechAt = Date.now();
+    const at = Date.now();
     if (speech) {
+      if (c.speechSeen && !c.speechNow && c.lastSpeechAt) {
+        const pause = at - c.lastSpeechAt + this.tuning.minSilenceMs - this.tuning.minSpeechMs;
+        c.longestPause = Math.max(c.longestPause, pause);
+      }
+      c.speechStart = at;
+    } else if (c.speechNow) c.voicedMs += Math.max(0, at - c.speechStart + this.tuning.minSpeechMs - silenceMs);
+    c.speechNow = speech;
+    c.lastSpeechAt = at;
+    if (speech) {
+      c.latency.mark("vad");
+      c.revision++;
       c.speechSeen = true;
+      if (c.tentative) {
+        c.preparing?.abort();
+        c.preparing = undefined;
+        // Invalidate the *snapshot*, even when another complete phrase fits inside a slow decode.
+        this.sttGen++;
+        c.latency.resume();
+        c.tentative = c.finalizing = false;
+        this.updateState();
+      }
       return;
     }
-    if (c.pttHeld || c.finalizing) return;
-    // Speech ended (VAD hangover of 0.4 s already elapsed) → endpoint.
-    this.finalize("endpoint");
+    if (c.pttPress || c.finalizing) return;
+    // Keep the conservative always-on admission rules. A short VAD release would otherwise split
+    // TV speech, and the duration filter includes Silero's old 400 ms hangover.
+    if (c.reason === "always" && silenceMs < 400) {
+      const rev = c.revision;
+      setTimeout(() => {
+        if (this.capture !== c || c.revision !== rev || c.speechNow || c.pttHeld) return;
+        c.lastSpeechAt = Date.now();
+        this.finalize("endpoint");
+      }, 400 - silenceMs).unref?.();
+      return;
+    }
+    this.finalize("endpoint", silenceMs < 400 ? this.tuning.settleMs : 0);
   }
 
   private onWake(keyword: string, strict: boolean): void {
     if (!this.wakeEnabled()) return;
     const st = this.cur;
     if (st === "listening" || st === "transcribing" || st === "off") return;
+    if (this.profile.status().enrolled && this.profile.classify(this.ring.last(SR * WAKE_VERIFY_S)) === "mismatch") {
+      this.stats.totals.filtered++;
+      return;
+    }
     const name = this.wakeName();
     if (st === "speaking") {
       const sinceStart = performance.now() - this.speakingSince;
@@ -966,7 +1223,10 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
    */
   private async verifyWake(keyword: string, strict: boolean, name: string): Promise<void> {
     if (this.verifying) return;
-    this.verifying = true;
+    const check = {};
+    this.verifying = check;
+    const origin = this.playing;
+    const gen = this.sttGen;
     const t0 = performance.now();
     const audio = this.ring.last(Math.round(WAKE_VERIFY_S * SR));
     let accept = true;
@@ -981,8 +1241,10 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       // Fail open: a broken recogniser should not make the wake word deaf.
       this.log.warn("voice: wake check failed; accepting the wake word", { err: e });
     } finally {
-      this.verifying = false;
+      if (this.verifying === check) this.verifying = null;
+      else accept = false;
     }
+    if (gen !== this.sttGen || (origin && this.playing && this.playing !== origin)) return;
     const waitMs = Math.round(performance.now() - t0);
     if (!accept) {
       // What was heard stays out of the log file at the usual level: it is whatever was said in the room.
@@ -1030,43 +1292,104 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     return s.timeline.some((t) => t.startMs <= pos + 200 && t.endMs >= pos - windowMs && test(t.text));
   }
 
-  /**
-   * voice.talkOver: someone has been talking for a moment while Argus speaks. If it's words and not Argus's own
-   * voice coming back, Argus stops and listens to them (no wake word needed), keeping what they said so far.
-   */
-  private async checkTalkOver(): Promise<void> {
-    if (this.talkChecking || !this.stt.ready()) return;
-    this.talkChecking = true;
-    const started = this.talkStart;
+  private canInterrupt(): boolean {
+    return this.talkOverOn() && this.stt.ready() && !this.disposed && !this.capture && !this.quietNow &&
+      (this.cur === "speaking" || this.cur === "thinking");
+  }
+
+  private async checkTalkOver(o: Overlap): Promise<void> {
+    if (!this.canInterrupt() || this.overlap !== o) return;
+    o.voiced ||= this.activity.recent(performance.now(), this.tuning.minSilenceMs + 160);
+    if (o.busy) return;
+    if (o.stream && this.playing !== o.stream) { this.overlap = null; return; }
+    if (!o.voiced) {
+      if (o.ended) {
+        o.latency.mark("dropped");
+        this.overlap = null;
+      }
+      return;
+    }
+    if (this.tuning.adaptive && this.playing && !this.attenuated && this.aec.playbackDominates()) {
+      // A few frames of residual echo can decode to a plausible short control. Require
+      // near-end evidence before interrupting. Keep watching in case the user joins in.
+      if (o.ended) {
+        o.latency.mark("dropped");
+        this.overlap = null;
+      } else o.next = Date.now() + 95;
+      return;
+    }
+    o.busy = true;
+    o.tries++;
+    const ended = o.ended;
     try {
-      const secs = Math.min(4, (Date.now() - started) / 1000 + 0.3);
-      const r = await this.stt.transcribe(this.ring.last(Math.round(secs * SR)));
+      const seconds = Math.min(4, (Date.now() - o.since) / 1000 + 0.35);
+      o.latency.mark("verify");
+      const audio = this.ring.last(Math.round(seconds * SR));
+      const r = await this.stt.transcribe(audio, () => this.overlap !== o);
+      if (this.overlap !== o || !this.canInterrupt() || (o.stream && this.playing !== o.stream)) return;
       const text = r.text.trim();
-      const words = text.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
-      if (this.disposed || this.cur !== "speaking" || this.talkStart !== started) return;
-      if (words < 2 || this.ownEcho(text, started)) {
-        this.log.debug("voice: talk-over ignored", { words });
-        this.talkStart = 0;
+      // Do not treat a fragment of the current sentence as a short command ("stop", "turn on").
+      const words = text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+      const fragment = words.length <= 2 && this.playing && this.recentlySaid(this.playing, (line) =>
+        (" " + (line.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []).join(" ") + " ").includes(" " + words.join(" ") + " "), 1500);
+      // Explicit wake while thinking is still a queued follow-up. Leave it to the keyword spotter.
+      if ((this.cur === "thinking" && nameInTranscript(text, this.wakeName())) ||
+          !interrupts(text) || fragment || this.ownEcho(text, o.since)) {
+        // A prefix can be one word or a backchannel. Recheck as it grows and at release.
+        if (ended) {
+          o.latency.mark("dropped");
+          this.overlap = null;
+        }
         return;
       }
-      this.log.info("voice: talked over; listening", { words });
-      this.talkStart = 0;
-      this.afterSpeech = null;
-      this.thinking = false;
-      this.cancelAllSpeech();
-      try {
-        this.deps.onBargeIn();
-      } catch (e) {
-        this.log.error("voice: onBargeIn threw", { err: e });
+      if (this.profile.classify(audio) === "mismatch") {
+        o.latency.mark("filtered");
+        this.ducker.reject();
+        this.setDucked(null);
+        this.overlap = null;
+        return;
       }
-      try {
-        this.deps.onActivate("wake");
-      } catch {}
-      this.startCapture("followup", NO_SPEECH_TIMEOUT_MS, (Date.now() - started) / 1000);
+      this.log.info("voice: talked over; listening", { ms: Date.now() - o.since });
+      o.latency.mark("verified");
+      this.overlap = null;
+      const latency = this.playing && this.clocks.get(this.playing);
+      latency?.mark("barge");
+      this.interruptReply();
+      o.latency.mark("flushed");
+      try { this.deps.onActivate("wake"); } catch {}
+      this.startCapture("followup", NO_SPEECH_TIMEOUT_MS, (Date.now() - o.since) / 1000 + 0.05, false, o.latency);
+      const c = this.capture;
+      if (!c) return;
+      c.speechSeen = true;
+      c.interrupted = true;
+      if (!c.speechNow) this.finalize("endpoint", this.tuning.settleMs);
     } catch (e) {
       this.log.debug("voice: talk-over check failed", { err: e });
+      if (ended && this.overlap === o) this.overlap = null;
     } finally {
-      this.talkChecking = false;
+      o.busy = false;
+      const retry = this.attenuated ? (o.tries >= 3 ? 118 : 55) : (o.tries >= 3 ? 430 : 160);
+      o.next = o.ended ? 0 : Date.now() + retry;
+    }
+  }
+
+  private interruptReply(): void {
+    this.overlap = null;
+    this.afterSpeech = null;
+    this.thinking = false;
+    const speech = this.playing;
+    this.cancelAllSpeech();
+    const tail = speech?.resumeText();
+    if (speech) this.clearTail();
+    if (tail && speech) {
+      this.tail = { text: tail, speed: speech.speed, voice: speech.voice };
+      this.forgetTail = setTimeout(() => this.clearTail(), 120_000);
+      this.forgetTail.unref?.();
+    }
+    try {
+      this.deps.onBargeIn();
+    } catch (e) {
+      this.log.error("voice: onBargeIn threw", { err: e });
     }
   }
 
@@ -1123,18 +1446,10 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   /** `extraPrerollS`: time spent verifying the wake word, added to the wake pre-roll. */
   private activate(reason: "wake" | "ptt", extraPrerollS = 0): void {
     const st = this.cur;
+    const interrupted = st === "speaking" || this.speechActive();
     // Barge-in only while Argus speaks. While it's still thinking the turn goes on: what's said now is a follow-up
     // (core queues it behind the reply, which waits until it's been said); "stop" or "cancel" ends the turn (core).
-    if (st === "speaking" || this.speechActive()) {
-      this.afterSpeech = null;
-      this.thinking = false;
-      this.cancelAllSpeech();
-      try {
-        this.deps.onBargeIn();
-      } catch (e) {
-        this.log.error("voice: onBargeIn threw", { err: e });
-      }
-    }
+    if (interrupted) this.interruptReply();
     if (!this.stt.ready()) {
       this.log.warn("voice: speech recognition model not loaded; cannot listen");
       this.updateState();
@@ -1149,6 +1464,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     }
     this.playEarcon("wake");
     this.startCapture(reason, NO_SPEECH_TIMEOUT_MS, extraPrerollS);
+    if (this.capture) this.capture.interrupted = interrupted;
   }
 
   /** A short tone on this PC's speakers (Settings.voice.earcons), never over speech. */
@@ -1172,25 +1488,50 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
 
   workingCue(): void {
     // Once per thinking stint: a turn with several slow tools gets one cue, not one per tool.
-    if (this.cur !== "thinking" || this.capture || this.workingCued === this.thinkingSince) return;
+    if (this.cur !== "thinking" || this.capture || this.workingCued === this.thinkingSince || this.status.replacesTone) return;
     this.workingCued = this.thinkingSince;
     this.playEarcon("working");
   }
 
-  private startCapture(reason: Reason, timeoutMs = NO_SPEECH_TIMEOUT_MS, extraPrerollS = 0, open = false): void {
+  private startClock(): VoiceLatency {
+    return new VoiceLatency(++this.nextCapture, (event) => {
+      this.stats.note(event);
+      this.log.debug("voice: latency", { ...event });
+      this.deps.onLatency?.(event);
+    });
+  }
+
+  private startCapture(reason: Reason, timeoutMs = NO_SPEECH_TIMEOUT_MS, extraPrerollS = 0, open = false, overlapClock?: VoiceLatency): void {
     if (!this.stt.ready()) {
       this.log.warn("voice: speech recognition model not loaded; cannot listen");
       this.updateState();
       return;
     }
+    this.capture?.preparing?.abort();
     this.sttGen++;
+    this.overlap = null;
+    this.enrollment?.finish("Voice setup interrupted.");
+    if (reason === "followup") void this.stt.prepare("followup");
+    if (reason !== "always" && !this.primaryTts() && this.fallback?.available()) this.fallback.warm();
+    const latency = overlapClock ?? this.startClock();
     const now = Date.now();
     const buf = new FloatBuffer(SR * 8);
     const pre = (reason === "wake" ? WAKE_PREROLL_S : reason === "ptt" ? PTT_PREROLL_S : reason === "always" ? ALWAYS_PREROLL_S : FOLLOWUP_PREROLL_S) + Math.min(MAX_EXTRA_PREROLL_S, Math.max(0, extraPrerollS));
     buf.push(this.ring.last(Math.round(pre * SR)));
     // For wake, the VAD segment in progress is the wake phrase itself: it does not count as the command.
     const speechNow = this.vadSpeech;
+    if (speechNow) latency.mark("vad");
     this.capture = {
+      latency,
+      transcript: new LiveTranscript(),
+      revision: 0,
+      predicted: false,
+      longestPause: 0,
+      voicedMs: 0,
+      speechStart: now,
+      pttPress: reason === "ptt" ? 1 : 0,
+      interrupted: false,
+      tentative: false,
       reason,
       buf,
       startedAt: now,
@@ -1214,7 +1555,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     if (reason === "wake" && !speechNow) {
       const c = this.capture;
       setImmediate(() => {
-        if (this.capture === c && !c.finalizing && !c.speechNow) this.finalize("endpoint");
+        if (this.capture === c && !c.finalizing && !c.pttPress && !c.speechNow) this.finalize("endpoint");
       });
     }
   }
@@ -1222,6 +1563,8 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   private endCapture(why: string): void {
     if (!this.capture) return;
     this.log.debug("voice: capture ended", { why });
+    this.capture.preparing?.abort();
+    this.capture.latency.mark("dropped");
     this.capture = null;
     this.sttGen++;
     this.updateState();
@@ -1231,17 +1574,35 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     const now = Date.now();
     // Always-on: the recogniser runs once per utterance, not every second of a TV programme.
     if (c.reason === "always") return;
-    if (c.partialBusy || now - c.lastPartialAt < PARTIAL_EVERY_MS || c.buf.length < SR) return;
+    if (c.partialBusy || now - c.lastPartialAt < this.rhythm.partialMs(this.tuning) || c.buf.length < 0.32 * SR) return;
+    // Skip silence, the release hangover and low-value partials queued behind a cold model load.
+    if (!this.stt.resident() || !this.activity.recent(performance.now(), 80)) return;
+    // A late partial can queue the final decode behind work we can no longer use.
+    if (this.tuning.earlyDecode && !this.activity.rising(performance.now())) return;
     c.partialBusy = true;
     c.lastPartialAt = now;
     const gen = this.sttGen;
-    const audio = c.buf.copy();
+    const { samples, offset } = c.transcript.window(c.buf.view());
+    c.latency.mark("partialStart");
     this.stt
-      .transcribe(audio)
+      .transcribe(samples, () => gen !== this.sttGen || this.capture !== c || c.finalizing)
       .then((r) => {
         if (gen !== this.sttGen || this.capture !== c || c.finalizing) return;
-        const t = stripWakePhrase(r.text, c.reason === "wake" ? 6 : 0, this.wakeName());
-        if (t) this.safeTranscript(t, false);
+        const t = offset ? r.text.trim() : stripWakePhrase(r.text, c.reason === "wake" ? 6 : 0, this.wakeName());
+        this.rhythm.decoded(r.ms);
+        const next = c.transcript.accept(t, offset);
+        if (next) {
+          c.latency.mark("partial");
+          // A single distinctive word ("inbox") can already warm the right
+          // connection. Don't spend the sole hint on a generic "please".
+          const task = c.transcript.plan?.task.kind;
+          if (!c.predicted && this.deps.onPredict && task && (task !== "other" || next.split(/\s+/).length >= 3)) {
+            c.predicted = true;
+            this.deps.onPredict(task);
+            c.latency.mark("prewarm");
+          }
+          if (!this.profile.status().enrolled || c.pttPress) this.safeTranscript(next, false);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -1257,7 +1618,33 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     }
   }
 
-  private finalize(why: "endpoint" | "ptt" | "max" | "timeout"): void {
+  /** Cache a possible local readback while listening for a correction. Only the
+   * normal, authorized tool result can choose what is actually spoken. A changed
+   * target, partial failure or changed voice is an ordinary cache miss. */
+  private async prepareLocal(c: Capture, text: string, obsolete: () => boolean): Promise<boolean> {
+    const local = this.fallback;
+    if (!this.deps.onPrepareReply || !this.tuning.earlyDecode || c.reason === "always" ||
+        this.quietNow || this.expectsShortReply() || !this.settings().voice.speakReplies ||
+        !local?.prefetch || local.remote || !this.audioOut.connected() ||
+        !/^(?:turn|switch)\b.*\b(?:light|lights|lamp)\b/i.test(text) ||
+        !/\b(?:on|off)\b/i.test(text) || (!c.pttPress && this.profile.status().enrolled)) return false;
+    try {
+      if (this.primaryTts() || !local.available()) return false;
+      const controller = c.preparing = new AbortController();
+      const reply = await this.deps.onPrepareReply(text);
+      if (obsolete() || !reply || controller.signal.aborted || !c.tentative || this.quietNow) return false;
+      const v = resolveVoice(this.defaultVoice());
+      const line = prepareChunk(reply, { british: v.accent === "gb", keepWords: true });
+      if (!line) return false;
+      local.prefetch(line, v.id, this.defaultSpeed(), controller.signal);
+      c.latency.mark("localPrepare");
+      return true;
+    } catch {
+      return false; // Optional hint only. The final turn still plans and runs normally.
+    }
+  }
+
+  private finalize(why: "endpoint" | "ptt" | "max" | "timeout", settleMs = 0): void {
     const c = this.capture;
     if (!c || c.finalizing) return;
     // Wake mode: an endpoint right after the wake phrase is usually just "Hey Argus" + pause.
@@ -1280,25 +1667,58 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       }
     }
     c.finalizing = true;
+    c.tentative = why === "endpoint";
+    c.latency.mark("endpoint");
     this.updateState();
     const gen = ++this.sttGen;
+    const obsolete = () => gen !== this.sttGen || this.capture !== c;
+    const started = performance.now();
+    // Overlap the final decode with the silence guard. A resumed voice invalidates this snapshot
+    // synchronously in onVad. The energy detector covers the gap before Silero confirms the onset.
+    const margin = this.activity.marginMs();
     this.stt
-      .transcribe(audio)
-      .then((r) => {
-        if (gen !== this.sttGen || this.capture !== c) return; // superseded (cancel / barge-in / new PTT)
+      .transcribe(audio, obsolete, () => c.latency.mark("decodeStart"))
+      .then(async (r) => {
+        if (obsolete()) return;
+        c.latency.mark("decoded");
         const text = stripWakePhrase(r.text, c.reason === "wake" ? 6 : 0, this.wakeName());
+        const plan = c.transcript.plan?.text === text ? c.transcript.plan : planTranscript(text);
+        if (settleMs) {
+          // Planning has no place on the critical path. Even a stuck device
+          // snapshot can only miss the cache, never postpone a final transcript.
+          const guard = (light: boolean) => started + this.rhythm.guard(this.tuning, plan, margin, light, c.interrupted);
+          let prepared = false;
+          if (plan.correctionMs && !plan.unfinished)
+            void this.prepareLocal(c, text, obsolete).then(ok => { prepared = ok; });
+          const deadline = guard(false);
+          const early = c.preparing ? Math.min(deadline, guard(true)) : deadline;
+          const left = early - performance.now();
+          if (left > 0) await new Promise<void>((resolve) => setTimeout(resolve, left));
+          if (obsolete()) return;
+          const remaining = deadline - performance.now();
+          if (remaining > 0 && (!prepared || c.preparing?.signal.aborted))
+            await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+          if (obsolete()) return;
+          if (this.activity.rising(performance.now()) || this.activity.recent(performance.now(), 80)) {
+            await new Promise<void>((resolve) => setTimeout(resolve, this.tuning.minSpeechMs + 32));
+            if (obsolete()) return;
+          }
+        }
+        c.tentative = false;
         this.log.info("voice: transcript", { reason: c.reason, why, sttMs: r.ms, audioMs, chars: text.length });
-        this.log.debug("voice: transcript text", { raw: r.text, text });
+        if (!this.profile.status().enrolled || c.pttPress) this.log.debug("voice: transcript text", { raw: r.text, text });
         if (!text) {
           if (c.reason === "wake" && why === "endpoint" && c.wakeOnlyChecks < 2 && Date.now() < c.maxDeadline) {
             // Only the wake phrase so far: keep listening for the command.
             c.finalizing = false;
+            c.latency.resume();
             c.wakeOnlyChecks++;
             c.speechSeen = c.speechNow;
             c.noSpeechDeadline = Date.now() + NO_SPEECH_TIMEOUT_MS;
             this.updateState();
             return;
           }
+          c.latency.mark("empty");
           this.endCapture("empty transcript");
           return;
         }
@@ -1307,6 +1727,8 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
           this.log.info("voice: heard Argus's own voice; ignored", { reason: c.reason, chars: text.length });
           if (Date.now() < c.maxDeadline && c.reason !== "always") {
             c.finalizing = false;
+            c.latency.resume();
+            c.transcript = new LiveTranscript();
             c.buf = new FloatBuffer(SR * 8);
             c.speechSeen = c.speechNow;
             c.noSpeechDeadline = Date.now() + NO_SPEECH_TIMEOUT_MS;
@@ -1320,15 +1742,22 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
           this.updateState();
           return;
         }
-        if (why === "endpoint" && c.reason !== "ptt" && c.graced < 2 && endsMidThought(text) && Date.now() + MID_THOUGHT_GRACE_MS < c.maxDeadline) {
+        if (why === "endpoint" && c.reason !== "ptt" && c.graced < 2 && plan.unfinished && Date.now() + MID_THOUGHT_GRACE_MS < c.maxDeadline) {
           // "Turn on the…": a pause to think, not the end. Listen a moment longer; new speech carries on as usual.
           c.graced++;
+          c.latency.resume();
+          const rev = c.revision;
           c.finalizing = false;
           this.log.debug("voice: transcript stops mid-thought; waiting a moment");
           setTimeout(() => {
-            if (this.capture === c && !c.finalizing && !c.speechNow && !this.disposed) this.finalize("endpoint");
+            if (this.capture === c && c.revision === rev && !c.finalizing && !c.speechNow && !c.pttHeld && !this.disposed) this.finalize("endpoint");
           }, MID_THOUGHT_GRACE_MS).unref?.();
           this.updateState();
+          return;
+        }
+        if (!c.pttPress && this.profile.classify(audio) === "mismatch") {
+          c.latency.mark("filtered");
+          this.endCapture("different speaker");
           return;
         }
         let strong = true;
@@ -1338,6 +1767,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
             // "Jarvis" too: the app's name before 1.20, still said out of habit (the word itself, no lookalikes).
             named: nameInTranscript(r.text, this.wakeName()) || /\bjarvis\b/i.test(r.text),
             allowLone: this.expectsShortReply(),
+            resumable: !!this.tail,
             replying: this.thinking || this.speechActive(),
             // A conversation is going on, and was started by something clearly meant for Argus not long ago (so a
             // TV line taken by mistake can't keep itself going with Argus answering it).
@@ -1358,8 +1788,11 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
             this.log.error("voice: onActivate threw", { err: e });
           }
         }
+        if (strong && c.reason !== "always") this.rhythm.observe(text.split(/\s+/).length, c.voicedMs, c.longestPause);
+        this.rhythm.decoded(r.ms);
         this.heardUser(text, levelDb ?? speechLevelDb(audio), strong);
         this.capture = null;
+        c.latency.mark("final");
         this.safeTranscript(text, true);
         // "Say that again": the last reply, from the voice's cache, without asking the model.
         if (this.lastSpoken && isRepeatRequest(text, this.wakeName()) && this.canSpeakHere()) {
@@ -1373,14 +1806,17 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
         // Always-on: a softer note, since it may come after every sentence (push-to-talk keeps its own).
         this.playEarcon(this.always && c.reason !== "ptt" ? "taken" : "done");
         try {
-          this.deps.onUtterance(text, { reason: c.reason, sttMs: r.ms, audioMs, ...(c.open ? { open: true } : {}) });
+          this.deps.onUtterance(text, { latency: c.latency, plan, interrupted: c.interrupted, reason: c.reason, sttMs: r.ms, audioMs, ...(c.open ? { open: true } : {}) });
         } catch (e) {
           this.log.error("voice: onUtterance threw", { err: e });
         }
       })
       .catch((e) => {
         this.log.error("voice: transcription failed", { err: e });
-        if (gen === this.sttGen && this.capture === c) this.endCapture("stt error");
+        if (gen === this.sttGen && this.capture === c) {
+          c.latency.mark("error");
+          this.endCapture("stt error");
+        }
       });
   }
 
@@ -1389,6 +1825,8 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     if (down) {
       const c = this.capture;
       if (c && !c.finalizing) {
+        c.revision++;
+        c.pttPress++;
         c.pttHeld = true;
         c.reason = c.reason === "followup" ? "followup" : "ptt";
         c.maxDeadline = Date.now() + MAX_PTT_MS;
@@ -1400,9 +1838,10 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     const c = this.capture;
     if (!c || !c.pttHeld || c.finalizing) return;
     c.pttHeld = false;
+    const press = c.pttPress;
     // Keep a short tail so the last syllable isn't clipped, then endpoint.
     setTimeout(() => {
-      if (this.capture !== c || c.finalizing) return;
+      if (this.capture !== c || c.finalizing || c.pttHeld || press !== c.pttPress) return;
       const vadOk = this.frontEnd?.vadReady;
       const dur = Date.now() - c.startedAt;
       if (vadOk && !c.speechSeen && !c.speechNow) {
@@ -1419,6 +1858,11 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
 
   cancel(): void {
     if (this.disposed) return;
+    this.enrollment?.finish("Voice setup cancelled.");
+    this.clearTail();
+    this.overlap = null;
+    this.capture?.preparing?.abort();
+    this.capture?.latency.mark("cancel");
     this.afterSpeech = null;
     this.thinking = false;
     this.cancelAllSpeech();
@@ -1427,20 +1871,25 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     this.updateState();
   }
 
-  setThinking(): void {
+  private statusAllowed(): boolean {
+    const v = this.settings().voice;
+    return !this.disposed && this.thinking && !this.playing && !this.capture && !this.enrollment && !this.ambient &&
+      !this.quietNow && v.enabled !== false && v.speakReplies !== false && v.earcons !== false &&
+      !this.expectsShortReply() && this.audioOut.connected();
+  }
+
+  setThinking(statusSignal?: AbortSignal): void {
     if (this.disposed) return;
     this.thinking = true;
     this.thinkingSince = Date.now();
-    if (this.capture && this.capture.finalizing) {
-      this.capture = null;
-      this.sttGen++;
-    }
     this.updateState();
+    this.status.arm(statusSignal, this.defaultVoice(), this.defaultSpeed(), () => this.cur === "thinking" && !this.overlap && this.statusAllowed());
   }
 
   endTurn(opts?: { followUp?: boolean; open?: boolean }): void {
     if (this.disposed) return;
     this.thinking = false;
+    if (!this.overlap?.stream) this.overlap = null;
     const after = opts?.followUp ? { timeoutMs: NO_SPEECH_TIMEOUT_MS } : opts?.open ? { timeoutMs: OPEN_WINDOW_MS, open: true } : null;
     // The user is already saying something (the wake word while this turn was thinking): leave that capture be.
     if (this.capture) {
@@ -1458,7 +1907,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   }
 
   listenForReply(timeoutMs = NO_SPEECH_TIMEOUT_MS): void {
-    if (this.disposed || !this.enabled()) return;
+    if (this.disposed || !this.enabled() || this.capture) return;
     this.thinking = false;
     if (this.speechActive() || this.pendingDesktop()) {
       this.afterSpeech = { timeoutMs };
@@ -1518,7 +1967,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       this.alwaysTimer = null;
       this.alwaysHold?.();
       this.alwaysHold = null;
-      if (this.capture?.reason === "always" && !this.capture.finalizing) this.endCapture("always-on off");
+      if (this.capture?.reason === "always") this.endCapture("always-on off");
       this.log.info("voice: always-on listening off", { why, minutes });
       if (!opts.quiet) this.playEarcon("alwaysOff");
     }
@@ -1544,6 +1993,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
 
   /** Speech started with no capture open: listen to it, unless Argus is talking (or just was) and would hear itself. */
   private maybeListenAlways(): void {
+    if (this.status.playing) return;
     const st = this.cur;
     if (st !== "idle" && st !== "thinking") return;
     if (this.speechActive() || this.verifying || !this.stt.ready()) return;
@@ -1596,11 +2046,16 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       // Always the Google voice: a robotic fallback voice on a call to someone else is worse than none.
       synth: async (raw, isCancelled, onPiece) => {
         if (this.disposed || !this.google.usable()) return null;
+        let heard = false;
+        const piece = onPiece && ((samples: Float32Array, rate: number) => {
+          if (samples.length) heard = true;
+          onPiece(samples, rate);
+        });
         try {
-          return await callSentence(this.google, raw, this.defaultVoice(), this.defaultSpeed(), isCancelled, onPiece);
+          return await callSentence(this.google, raw, this.defaultVoice(), this.defaultSpeed(), isCancelled, piece);
         } catch (e) {
           // One slow or dropped request shouldn't hang up on someone: try the sentence once more, past the hold.
-          if (!(e instanceof GoogleVoiceError) || !RETRY_ON_CALL.has(e.kind) || isCancelled() || this.disposed) throw e;
+          if (heard || !(e instanceof GoogleVoiceError) || !RETRY_ON_CALL.has(e.kind) || isCancelled() || this.disposed) throw e;
           this.deps.log.warn("call voice: retrying a sentence", { kind: e.kind });
           this.google.liftHold();
           return callSentence(this.google, raw, this.defaultVoice(), this.defaultSpeed(), isCancelled, onPiece);
@@ -1609,8 +2064,9 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     };
   }
 
-  createSpeech(opts: SpeechOptions): SpeechStream {
+  createSpeech(opts: SpeechOptions): SpeechImpl {
     const s = new SpeechImpl(this, opts);
+    if (opts.latency) this.clocks.set(s, opts.latency);
     if (s.desktop) this.streams.add(s);
     return s;
   }
@@ -1621,9 +2077,14 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
     await s.end();
   }
 
+  onSpeechStage(s: SpeechImpl, stage: SpeechStage): void {
+    this.clocks.get(s)?.mark(stage);
+  }
+
   acquirePlayback(s: SpeechImpl): Promise<void> {
+    if (s.isCancelled()) return Promise.resolve();
     // Someone is speaking to Argus (the wake word while it was thinking): the reply waits until they're done.
-    if (this.capture && !s.isCancelled()) {
+    if (this.capture) {
       const c = this.capture;
       // Always-on: a TV talking on mustn't hold the reply for long. What's been heard so far is judged now.
       if (c.reason === "always")
@@ -1643,35 +2104,41 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   }
 
   onSpeakingStart(s: SpeechImpl): void {
+    if (this.pendingResume === s) this.clearTail();
+    this.enrollment?.finish("Voice setup interrupted by playback.");
+    this.ducker = new PlaybackDucker();
     this.playing = s;
+    if (this.overlap && !this.overlap.stream) this.overlap.stream = s;
     // A reply is being spoken: the "thinking" phase is over.
     this.thinking = false;
     this.updateState();
   }
 
   onSpeakingEnd(s: SpeechImpl): void {
+    if (this.attenuated === s) this.setDucked(null);
     this.streams.delete(s);
+    if (this.overlap?.stream === s) this.overlap = null;
+    if (s.isCancelled()) this.playedWaiters.get(s.id)?.();
     if (s.spoken.length) this.lastSpoken = { chunks: [...s.spoken], voice: s.voice, speed: s.speed };
     if (s.hasBegun()) {
       const now = Date.now();
       this.lastSpokeAt = now;
-      if (s.timeline.length) this.noteTopic(s.timeline.map((t) => t.text).join(" "));
-      for (const t of s.timeline) this.recentSaid.push({ text: t.text, at: now });
+      const heard = s.isCancelled() ? s.timeline.filter(t => t.startMs <= s.positionMs()) : s.timeline;
+      if (heard.length) this.noteTopic(heard.map((t) => t.text).join(" "));
+      for (const t of heard) this.recentSaid.push({ text: t.text, at: now });
       if (this.recentSaid.length > 80) this.recentSaid.splice(0, this.recentSaid.length - 80);
       const st = this.aec.stats();
       if (this.echoCancelOn()) this.log.debug("voice: echo canceller", { erleDb: Math.round(st.erleDb * 10) / 10, delayMs: st.delayMs });
     }
     if (this.playing === s) this.playing = null;
     // Hand playback to the next queued stream.
-    while (this.playQueue.length) {
+    while (!this.playing && this.playQueue.length) {
       const n = this.playQueue.shift()!;
-      if (!n.s.isActive()) continue;
+      if (!n.s.isActive()) { n.go(); continue; }
       this.playing = n.s;
       n.go();
       break;
     }
-    // Also release queued streams that were cancelled.
-    if (!this.playing) for (const n of this.playQueue.splice(0)) n.go();
     if (!this.pendingDesktop() && this.afterSpeech && !this.capture && this.enabled()) {
       const { timeoutMs, open } = this.afterSpeech;
       this.afterSpeech = null;
@@ -1700,6 +2167,7 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
       const poll = setInterval(() => {
         if (cancelled() || this.disposed || !this.audioOut.connected()) return finish();
         if (remainingMs() > 0) return;
+        if (this.playing?.id === id) this.clocks.get(this.playing)?.mark("timeout");
         this.log.info("voice: no played report from the desktop; going on", { id });
         finish();
       }, 50);
@@ -1708,18 +2176,8 @@ class VoiceServiceImpl implements VoiceService, SpeechHost {
   }
 
   private cancelAllSpeech(): void {
-    let any = false;
-    for (const s of [...this.streams]) {
-      if (s.isActive()) {
-        any = any || s.hasBegun();
-        s.cancel();
-      }
-    }
-    if (any) {
-      try {
-        this.audioOut.stop();
-      } catch {}
-    }
+    this.status.stop();
+    for (const s of [...this.streams]) s.cancel();
   }
 }
 

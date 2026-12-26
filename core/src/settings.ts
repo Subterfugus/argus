@@ -3,7 +3,7 @@
  * Default provider is Claude Code (Opus) through the user's own `claude` login. The local model
  * (core-managed llama-server, files in `localLlm`) stays one click away; `gamingMode` moves it to the CPU.
  */
-import { ORB_COLORS, PERSONA_PRESET_IDS, SCENES, type ClaudeAccountRef, type SceneId, type DeepPartial, type NoticeSettings, type OrbColor, type ProactiveSettings, type Settings, type VaultAlwaysOk, type VaultSettings } from "@jarvis/protocol";
+import { sanitizeTaskRouting, ORB_COLORS, PERSONA_PRESET_IDS, SCENES, type ClaudeAccountRef, type SceneId, type DeepPartial, type NoticeSettings, type OrbColor, type ProactiveSettings, type Settings, type VaultAlwaysOk, type VaultSettings } from "@jarvis/protocol";
 import type { Db } from "./db.ts";
 import { deepMerge } from "./util/misc.ts";
 import { CLAUDE_MODELS, DEFAULT_FAST_MODEL } from "./providers/catalog.ts";
@@ -308,6 +308,7 @@ export function sanitizeSettings(input: unknown): Settings {
     money: { phoneIntake: s.money?.phoneIntake === true },
     vault: sanitizeVault(s.vault),
   };
+  if (s.taskRouting) out.taskRouting = sanitizeTaskRouting(s.taskRouting);
   if (s.claudeEffort === "low" || s.claudeEffort === "medium" || s.claudeEffort === "high") out.claudeEffort = s.claudeEffort;
   if (out.persona.preset !== "custom") delete out.persona.customPrompt;
   if (!out.voice.inputDevice) delete out.voice.inputDevice;

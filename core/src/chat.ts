@@ -3,6 +3,7 @@
  * (persona/context, provider run, tool execution through the ToolRunner, streaming events, sentence
  * TTS for voice/wantAudio, confirmations incl. spoken yes/no, titles, memory extraction).
  */
+import { matchTask, usesTaskRule, decideTask, allowedTaskModel, taskNames, taskKinds, type TaskKind, type TaskModel, type TaskMatch, type TaskDecision, type ProviderInfo, type TaskRouting } from "@jarvis/protocol";
 import type { Attachment, AttachmentUpload, ChatMessage, ConversationSearchHit, ConversationSummary, ProviderId, QueuedMessage, Risk, RpcMethods, ToolCallView } from "@jarvis/protocol";
 import { attachmentBlock, docKind, extractFile } from "./docs/extract.ts";
 import type { Db } from "./db.ts";
@@ -20,8 +21,10 @@ import { CALL_JUST_DO, CALL_VOICE_OK, phoneIsPc, startingTaint, turnOrigin, type
 import type { MemoryStore } from "./memory/store.ts";
 import type { MemoryExtractor } from "./memory/extract.ts";
 import { brainWhere, buildContext, buildSystemPrompt } from "./persona.ts";
-import { claimedAction, claimRecheck, cloudClaimNudge } from "./providers/claim-guard.ts";
+import { claimedAction, claimRecheck, cloudClaimNudge, NOTHING_DONE } from "./providers/claim-guard.ts";
+import type { TranscriptPlan, VoiceLatency } from "./voice/realtime.ts";
 import type { SpeechOptions, SpeechStream, VoiceService } from "./voice/types.ts";
+import { SentenceChunker } from "./voice/text.ts";
 import type { QuickPlan } from "./quick.ts";
 import type { RoutineRun } from "./routines.ts";
 import { LOCKED_HISTORY_MAX, LOCKED_HISTORY_MS, LOCKED_NOTE, LOCKED_TOOLS } from "./locked.ts";
@@ -183,6 +186,18 @@ interface ConvRow {
   deleted_at?: number | null;
 }
 
+/** A temporary task model can resume its own immediately preceding turn. Never
+ * feed that session to the chat's normal model, even if routing was disabled. */
+function sessionFor(chat: ConvRow, choice: { provider: ProviderId; model: string }): Record<string, unknown> | undefined {
+  if (!chat.session_json) return;
+  try {
+    const saved = JSON.parse(chat.session_json);
+    const owner = saved?.taskModel ?? chat;
+    if (owner.provider === choice.provider && owner.model === choice.model)
+      return saved?.taskModel ? saved.taskSession : saved;
+  } catch {}
+}
+
 /** How long a deleted chat can be brought back (conversations.restore). */
 export const TRASH_MS = 10 * 60_000;
 
@@ -220,6 +235,7 @@ const toMessage = (r: MsgRow): ChatMessage => {
 export class SpeechSession {
   private stream: SpeechStream | null = null;
   private dead = false;
+  private readonly draining = new Set<SpeechStream>();
   constructor(
     private voice: VoiceService,
     private opts: SpeechOptions,
@@ -236,10 +252,28 @@ export class SpeechSession {
   async flush() {
     const s = this.stream;
     this.stream = null;
-    if (s) await s.end();
+    if (!s) return;
+    this.draining.add(s);
+    try {
+      await s.end();
+    } finally {
+      this.draining.delete(s);
+      if (s.isCancelled?.()) this.dead = true;
+    }
+  }
+  cancelled(): boolean {
+    return this.dead;
+  }
+  /** A claim crossed deltas ("I've se" + "t a timer"). Don't let a tool confirmation
+   * or end() speak a fragment left in the old sentence buffer. Keep explicit stops final. */
+  discardDraft() {
+    if (this.stream?.isCancelled?.()) this.dead = true;
+    this.stream?.cancel();
+    this.stream = null;
   }
   cancel() {
     this.dead = true;
+    for (const s of this.draining) s.cancel();
     this.stream?.cancel();
     this.stream = null;
   }
@@ -252,6 +286,9 @@ interface TurnPayload {
 }
 
 export interface TurnOptions {
+  /** Local timing and pure speculation. Neither goes to a provider or into a persisted queue. */
+  latency?: VoiceLatency;
+  voicePlan?: TranscriptPlan;
   /** Extra lines appended to the volatile context (e.g. briefing data). Not shown in the UI. */
   extraContext?: string[];
   /** Speak the reply through the desktop speakers even though it isn't a voice turn (briefing). */
@@ -279,6 +316,9 @@ export interface TurnOptions {
   call?: { voiceYes?: boolean; onConfirm?(c: { confirmId: string; toolName: string; title: string; detail: string; risk: Risk }): void };
   /** ADDITIVE (1.18): never a quick command (chat.retry: "try again" means the model, not the same tool again). */
   noQuick?: boolean;
+  /** Explicit retry can replace an unavailable model, within the task restrictions. */
+  retryModel?: TaskModel;
+  retryTask?: TaskKind;
   /**
    * ADDITIVE (1.18): sent from a phone that is still locked (chat.send `locked`; locked.ts). Quick commands run as
    * usual; a model turn gets only LOCKED_TOOLS, no built-in web tools, no memories or notice notes, the chat's last
@@ -370,7 +410,7 @@ export interface ChatDeps {
    * ADDITIVE (1.18): a quick command ("lights off", "timer 10 minutes") answered without a model (quick.ts). The plan's
    * tool runs through the runner like a model's call (autonomy, the tool chip, activity); its reply is said instead.
    */
-  quickTurn?(text: string, info: { source: ChatMessage["source"]; client: Client | null }): Promise<QuickPlan | null>;
+  quickTurn?(text: string, info: { source: ChatMessage["source"]; client: Client | null; locked: boolean }): Promise<QuickPlan | null>;
   /** A turn that should think with another model for this turn only (browser and screen requests: Opus 5.5 high). */
   agentTurn?(userText: string, current: { provider: ProviderId; model: string }, browserAsk?: boolean): Promise<{ provider: ProviderId; model: string; effort?: "low" | "medium" | "high" } | null>;
   /**
@@ -387,6 +427,8 @@ export interface ChatDeps {
 
 export class ChatEngine {
   private active = new Map<string, ActiveTurn>();
+  // A phone may still be receiving streamed speech after message.done removed its text turn.
+  private readonly audioReplies = new Map<string, { clientId: string; speech: SpeechSession }>();
   /** Per conversation: messages sent while a reply was still streaming, oldest first. */
   private queues = new Map<string, QueuedTurn[]>();
   /** Per conversation: the outside text it has taken in since the user's last own message (TurnToolState.tainted). */
@@ -442,6 +484,7 @@ export class ChatEngine {
     if (this.removeQueued(r.conversationId, r.userMessageId)) return; // still waiting: it never runs
     const t = this.active.get(r.conversationId);
     if (t && t.assistantMessageId === r.assistantMessageId) this.cancel(r.conversationId);
+    else this.audioReplies.get(r.assistantMessageId)?.speech.cancel();
   }
 
   /** Chats whose last message (the user's, by id) never got a reply because core stopped or crashed mid-turn. */
@@ -481,6 +524,8 @@ export class ChatEngine {
     } catch (e) {
       d.log.warn?.("couldn't prepare the waiting-message table", { err: errMsg(e) });
     }
+    if (d.db.all<{ name: string }>("PRAGMA table_info(messages)")?.every(c => c.name !== "task_kind"))
+      d.db.sql.exec("ALTER TABLE messages ADD COLUMN task_kind TEXT");
     // 1.12: pinned chats and the undo trash. Columns added here when missing (not a numbered migration, so
     // nothing else that adds one collides with it); a chat left in the trash by the last run is purged now.
     try {
@@ -752,18 +797,62 @@ export class ChatEngine {
     return out;
   }
 
-  get(id: string): { conversation: ConversationSummary; messages: ChatMessage[] } {
+  // Only in-memory snapshots can be resumed. A restart, restore, edit, retry or
+  // eviction makes the next fetch authoritative again. No text or images retained.
+  private snapshots = new Map<string, { token: string; row: number }>();
+
+  get(id: string, limit?: number, beforeId?: string, syncToken?: string): RpcMethods["conversations.get"]["result"] {
     const c = this.summary(id);
     if (!c) throw new Error("Conversation not found.");
-    const msgs = this.d.db.all<MsgRow>("SELECT * FROM messages WHERE conversation_id = ? AND role IN ('user','assistant') ORDER BY created_at ASC, rowid ASC", id).map(toMessage);
-    const att = this.attachmentRows(id);
+    // Use rowid as the tiebreaker for messages saved in the same millisecond.
+    const before = typeof beforeId === "string" && beforeId ? this.d.db.get<{ created_at: number; rowid: number }>(
+      "SELECT created_at, rowid FROM messages WHERE conversation_id = ? AND id = ?", id, beforeId,
+    ) : undefined;
+    const page = limit && Number.isInteger(limit) && limit > 0 ? Math.min(limit, 256) : 0;
+    const sync = typeof syncToken === "string" && !page && !beforeId;
+    const snapshot = sync ? this.snapshots.get(id) : undefined;
+    const resume = snapshot?.token && snapshot.token === syncToken ? snapshot : undefined;
+    const params = before ? [id, before.created_at, before.rowid] : resume ? [id, resume.row] : [id];
+    const rows = this.d.db.all<MsgRow & { rowid: number }>(
+      "SELECT rowid, id, conversation_id, role, text, created_at, provider, model, source, error, tool_calls_json, model_label FROM messages " +
+      "WHERE conversation_id = ? AND role IN ('user','assistant')" + (before ? " AND (created_at, rowid) < (?, ?)" : resume ? " AND rowid > ?" : "") +
+      (page ? " ORDER BY created_at DESC, rowid DESC LIMIT ?" : " ORDER BY created_at, rowid"),
+      ...params, ...(page ? [page + 1] : []),
+    );
+    const more = !!page && rows.length > page;
+    if (more) rows.pop();
+    if (page) rows.reverse();
+    const msgs = rows.map(toMessage);
+    const att = page || before || resume ? this.pageAttachments(msgs) : this.attachmentRows(id);
     for (const m of msgs) {
       const a = att.get(m.id);
       if (a?.length) m.attachments = a.map(toAttachment);
     }
     const last = msgs[msgs.length - 1];
     if (last && last.role === "user" && this.unanswered.get(id) === last.id && !this.active.has(id) && !this.queues.get(id)?.some((q) => !q.view.held)) last.unanswered = true;
-    return { conversation: c, messages: msgs };
+    if (sync) {
+      const row = rows.reduce((high, r) => Math.max(high, r.rowid), resume?.row ?? 0);
+      const token = snapshot?.row === row ? snapshot.token : shortId("sync_");
+      this.snapshots.delete(id);
+      if (this.snapshots.size >= 128) this.snapshots.delete(this.snapshots.keys().next().value!);
+      this.snapshots.set(id, { token, row });
+      return { conversation: c, messages: msgs, syncToken: token, appended: !!resume };
+    }
+    return { conversation: c, messages: msgs, ...(more ? { more } : {}) };
+  }
+
+  private pageAttachments(messages: ChatMessage[]): Map<string, AttRow[]> {
+    const out = new Map<string, AttRow[]>();
+    for (let i = 0; i < messages.length; i += 256) {
+      const ids = messages.slice(i, i + 256).map(m => m.id);
+      const sql = "SELECT id, message_id, name, mime, bytes, kind, thumb, chars FROM attachments WHERE message_id IN (" + ids.map(() => "?").join(",") + ") ORDER BY seq";
+      for (const r of this.d.db.all<AttRow>(sql, ...ids)) {
+        const group = out.get(r.message_id) ?? [];
+        group.push(r);
+        out.set(r.message_id, group);
+      }
+    }
+    return out;
   }
 
   /** Stored attachments of a conversation (or one message), by message id, in upload order. */
@@ -799,7 +888,10 @@ export class ChatEngine {
 
   /** Rebuild the prepared files of a stored user message (retry / edit / history). */
   private storedFiles(messageId: string): PreparedFile[] {
-    const rows = this.attachmentRows("", messageId, true).get(messageId) ?? [];
+    return this.preparedFiles(this.attachmentRows("", messageId, true).get(messageId) ?? []);
+  }
+
+  private preparedFiles(rows: AttRow[]): PreparedFile[] {
     return rows.map((r) => {
       const f: PreparedFile = { id: r.id, name: r.name, mime: r.mime, bytes: Number(r.bytes), kind: r.kind };
       if (r.thumb) f.thumb = r.thumb;
@@ -858,6 +950,7 @@ export class ChatEngine {
 
   /** Delete a chat for good. */
   private purge(id: string): void {
+    this.snapshots.delete(id);
     this.d.db.run("DELETE FROM attachments WHERE conversation_id = ?", id);
     this.d.db.run("DELETE FROM messages WHERE conversation_id = ?", id);
     this.d.db.run("DELETE FROM conversations WHERE id = ?", id);
@@ -888,9 +981,9 @@ export class ChatEngine {
     return this.convRow(id)!;
   }
 
-  private insertMessage(m: ChatMessage, trace?: LocalMsg[]): void {
+  private insertMessage(m: ChatMessage, trace?: LocalMsg[], task?: TaskKind): void {
     this.d.db.run(
-      "INSERT INTO messages(id, conversation_id, role, text, created_at, provider, model, source, error, tool_calls_json, trace_json, model_label) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO messages(id, conversation_id, role, text, created_at, provider, model, source, error, tool_calls_json, trace_json, model_label, task_kind) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       m.id,
       m.conversationId,
       m.role,
@@ -903,6 +996,7 @@ export class ChatEngine {
       m.toolCalls ? JSON.stringify(m.toolCalls) : null,
       trace ? JSON.stringify(trace) : null,
       m.modelLabel ?? null,
+      task ?? null,
     );
   }
 
@@ -934,6 +1028,14 @@ export class ChatEngine {
     t.clientSpeech?.cancel();
   }
 
+  /** Drop the gone socket's speech, retaining the original text turn and resend receipt. */
+  clientAudioGone(clientId: string): void {
+    for (const entry of this.audioReplies.values()) if (entry.clientId === clientId) entry.speech.cancel();
+    for (const queue of this.queues.values()) {
+      for (const item of queue) if (item.client?.id === clientId) item.params.wantAudio = false;
+    }
+  }
+
   /** Stop speaking (voice.stop / barge-in) without necessarily aborting generation. */
   stopSpeech(): void {
     for (const t of this.active.values()) t.speech?.cancel();
@@ -956,6 +1058,7 @@ export class ChatEngine {
       this.emitQueue(id);
     }
     for (const id of [...this.active.keys()]) this.cancel(id);
+    for (const entry of this.audioReplies.values()) entry.speech.cancel();
   }
 
   // ───────────── queue ─────────────
@@ -1170,32 +1273,27 @@ export class ChatEngine {
    * ready the way runTurn would ask for it (Provider.prewarm), and the memory embedder. `conversationId` is the chat on
    * screen; none = a new chat. Nothing for a chat with a reply running. Never throws.
    */
-  prewarm(p: { conversationId?: string | null; voice?: boolean }): void {
+  prewarm(p: { conversationId?: string | null; voice?: boolean; task?: TaskKind }): void {
     try {
       this.d.memory.warm();
       const conv = p.conversationId ? this.convRow(p.conversationId) : undefined;
       if (p.conversationId && !conv) return;
       if (conv && this.active.has(conv.id)) return;
-      const r = this.resolveModel(conv);
+      const s = this.d.settings.get();
+      const rule = s.taskRouting?.enabled && p.task && !(p.task === "other" && conv?.pinned) ? s.taskRouting.rules[p.task] : undefined;
+      const r = rule?.primary ?? this.resolveModel(conv);
       const provider = this.d.providers[r.provider];
       if (!provider?.prewarm || !r.model) return;
-      const s = this.d.settings.get();
-      let session: Record<string, unknown> | undefined;
-      // A chat moving to another model starts a new native session (switchModel), so its saved one only counts on a match.
-      if (conv?.session_json && conv.provider === r.provider && conv.model === r.model) {
-        try {
-          session = JSON.parse(conv.session_json);
-        } catch {}
-      }
+      const session = conv ? sessionFor(conv, r) : undefined;
       void provider
         .prewarm({
           conversationId: conv?.id ?? "",
           model: r.model,
           system: buildSystemPrompt(s),
-          tools: this.turnTools(modelTier(r.provider, r.model)),
+          tools: rule ? this.d.registry.specs(t => t.name !== "ask_frontier") : this.turnTools(modelTier(r.provider, r.model)),
           voice: !!p.voice,
           builtinWeb: s.autonomy !== "confirm-all",
-          ...(!p.voice && s.claudeEffort ? { effort: s.claudeEffort } : {}),
+          ...(rule ? { effort: rule.effort, taskEffort: true } : !p.voice && s.claudeEffort ? { effort: s.claudeEffort } : {}),
           session,
         })
         .catch(() => {});
@@ -1258,7 +1356,9 @@ export class ChatEngine {
     this.unanswered.delete(conv.id);
     const asst: ChatMessage = { id: assistantId ?? shortId("m_"), conversationId: conv.id, role: "assistant", text: "", createdAt: Math.max(Date.now(), userMsg.createdAt + 1), provider: conv.provider, model: conv.model };
     this.d.hub.emit("message.created", asst);
-    const running = this.runTurn(conv, userMsg, asst, payload, audio, client, opts, prevDone).catch((e) => this.d.log.error("turn crashed", { err: errMsg(e) }));
+    const running = this.runTurn(conv, userMsg, asst, payload, audio, client, opts, prevDone)
+      .catch((e) => this.d.log.error("turn crashed", { err: errMsg(e) }))
+      .finally(() => this.audioReplies.delete(asst.id));
     const t = this.active.get(conv.id);
     if (t && t.assistantMessageId === asst.id) t.done = running;
     return { conversationId: conv.id, userMessageId: userMsg.id, assistantMessageId: asst.id };
@@ -1297,6 +1397,7 @@ export class ChatEngine {
 
   /** Delete every message after `m` (same conversation); emits messages.removed. Returns the ids. */
   private removeAfter(m: MsgRow): string[] {
+    this.snapshots.delete(m.conversation_id);
     const rid = this.d.db.get<{ r: number }>("SELECT rowid AS r FROM messages WHERE id = ?", m.id)!.r;
     const ids = this.d.db
       .all<{ id: string }>("SELECT id FROM messages WHERE conversation_id = ? AND (created_at > ? OR (created_at = ? AND rowid > ?)) ORDER BY created_at ASC, rowid ASC", m.conversation_id, m.created_at, m.created_at, rid)
@@ -1336,14 +1437,35 @@ export class ChatEngine {
     if (this.active.has(conv.id)) throw new Error(BUSY_ERROR);
     const last = this.d.db.get<MsgRow>("SELECT * FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC, rowid DESC LIMIT 1", conv.id);
     if (!last) throw new Error("There's no message to answer again.");
+    // Preserve restrictive Ask-panel hints even though the old answer and its tab may go away.
+    const routing = this.d.settings.get().taskRouting?.enabled;
+    const retryTask = routing ? this.previousTask(conv.id, last.id) : undefined;
+    // Reject incompatible explicit choices before deleting a good answer or
+    // changing the chat's pin. A retry with another model pins the chat.
+    if (routing && last.source !== "system" && (p.provider || p.model)) {
+      const hint = this.attachmentRows("", last.id).get(last.id)?.map(a => a.name).join(" ");
+      const match = matchTask(last.text, retryTask ? undefined : this.previousTask(conv.id), false, hint);
+      if (retryTask) match.kind = retryTask;
+      if (usesTaskRule(match, last.text, true)) {
+        const choice = this.pickModel(conv, p.provider, p.model);
+        const { provider, model } = choice;
+        if (provider !== "codex" && provider !== "claude")
+          throw new Error("Choose a Codex or Claude model to retry this task, or turn off Models by task in Settings.");
+        if (!allowedTaskModel(match.kind, { provider, model }))
+          throw new Error(/astra/i.test(model) ? "Astra is excluded for this task. Choose another model." : "Choose a valid model for this task.");
+      }
+    }
     conv = this.replaceReplies(conv, last, p.provider, p.model);
     this.d.db.run("UPDATE conversations SET updated_at = ?, settled_at = NULL WHERE id = ?", Date.now(), conv.id);
     const userMsg = toMessage(last);
     const files = this.storedFiles(last.id);
+    if (files.length) userMsg.attachments = this.attachmentRows("", last.id).get(last.id)?.map(toAttachment);
     // A briefing's reply came from data gathered for it (and its widgets): answering the bare "Briefing,
     // please." again would lose both, so gather them again.
     const briefing = userMsg.source === "system" && userMsg.text === BRIEFING_PROMPT && this.d.briefingOptions;
-    const opts: TurnOptions = briefing ? { prepare: () => this.d.briefingOptions!() } : { noQuick: true };
+    const opts: TurnOptions = briefing ? { prepare: () => this.d.briefingOptions!() } : { noQuick: true, retryTask };
+    if ((p.provider || p.model) && (conv.provider === "claude" || conv.provider === "codex"))
+      opts.retryModel = { provider: conv.provider, model: conv.model };
     return this.startTurn(conv, userMsg, this.payload(userMsg.text, files), { wantAudio: p.wantAudio }, client, opts);
   }
 
@@ -1363,22 +1485,36 @@ export class ChatEngine {
     this.d.db.run("UPDATE messages SET text = ? WHERE id = ?", text, row.id);
     this.d.db.run("UPDATE conversations SET updated_at = ?, settled_at = NULL WHERE id = ?", Date.now(), conv.id);
     const userMsg: ChatMessage = { ...toMessage(row), text };
-    if (files.length) userMsg.attachments = this.get(conv.id).messages.find((m) => m.id === row.id)?.attachments;
+    if (files.length) userMsg.attachments = this.attachmentRows("", row.id).get(row.id)?.map(toAttachment);
     this.d.hub.emit("message.updated", userMsg);
     return this.startTurn(conv, userMsg, this.payload(text, files), { wantAudio: p.wantAudio }, client, {});
   }
 
   private history(conversationId: string, excludeIds: string[], limit = 60, since = 0): HistoryTurn[] {
     const rows = this.d.db
-      .all<MsgRow>("SELECT * FROM messages WHERE conversation_id = ? AND role IN ('user','assistant') AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT ?", conversationId, since, limit)
+      .all<MsgRow>("SELECT id, role, text, trace_json FROM messages WHERE conversation_id = ? AND role IN ('user','assistant') AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT ?", conversationId, since, limit)
       .filter((r) => !excludeIds.includes(r.id))
       .reverse();
     // Attached documents stay part of the conversation: their text rides along with the user turn.
-    const withFiles = new Set(this.d.db.all<{ message_id: string }>("SELECT DISTINCT message_id FROM attachments WHERE conversation_id = ?", conversationId).map((r) => r.message_id));
+    // Only the bounded history window needs attachment text. No image bytes or thumbnails.
+    const byMessage = new Map<string, AttRow[]>();
+    if (rows.length) {
+      const params = rows.map(() => "?").join(",");
+      const files = this.d.db.all<AttRow>(
+        "SELECT id, message_id, name, mime, bytes, kind, text, chars FROM attachments WHERE message_id IN (" + params + ") ORDER BY seq",
+        ...rows.map(r => r.id),
+      );
+      for (const file of files) {
+        const group = byMessage.get(file.message_id) ?? [];
+        group.push(file);
+        byMessage.set(file.message_id, group);
+      }
+    }
     return rows.map((r) => {
       const t: HistoryTurn = { role: r.role as "user" | "assistant", text: r.text };
-      if (withFiles.has(r.id)) {
-        const files = this.storedFiles(r.id);
+      const attachments = byMessage.get(r.id);
+      if (attachments) {
+        const files = this.preparedFiles(attachments);
         const docs = files.filter((f) => f.kind !== "image");
         const imgs = files.filter((f) => f.kind === "image");
         if (!t.text) t.text = `(sent ${files.length === 1 ? "a file" : `${files.length} files`})`;
@@ -1420,10 +1556,40 @@ export class ChatEngine {
     return [...hits, ...pinned].filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true))).slice(0, 8);
   }
 
+  /** Read the last completed reply, so a retry/edit (whose old replies were removed)
+   * and a queued follow-up both see the right task, even after a restart. */
+  private previousTask(id: string, after?: string): TaskKind | undefined {
+    const key = this.d.db.get<{ task_kind: TaskKind }>(
+      "SELECT task_kind FROM messages WHERE conversation_id = ? AND role = 'assistant'" +
+      (after ? " AND rowid > (SELECT rowid FROM messages WHERE id = ?)" : "") +
+      " ORDER BY created_at DESC, rowid DESC LIMIT 1", id, ...(after ? [after] : []),
+    )?.task_kind;
+    return key && taskKinds.includes(key) ? key : undefined;
+  }
+
+  private async chooseTask(routing: TaskRouting, match: TaskMatch, override?: TaskModel): Promise<TaskDecision> {
+    const rule = routing.rules[match.kind];
+    const first = match.requested ? (/terra|astra/.test(match.requested) ? "codex" : "claude") : (override ?? rule.primary).provider;
+    const infos: ProviderInfo[] = [];
+    const check = async (id: "codex" | "claude") => {
+      const info = await this.d.providers[id]?.info().catch(() => null);
+      if (info) infos.push(info);
+    };
+    await check(first);
+    let result = decideTask(match, rule, infos, override);
+    if ("error" in result && !match.requested && !override && rule.backup && rule.backup.provider !== first) {
+      await check(rule.backup.provider);
+      result = decideTask(match, rule, infos);
+    }
+    return result;
+  }
+
   private async runTurn(conv: ConvRow, userMsg: ChatMessage, asst: ChatMessage, payload: TurnPayload, params: { wantAudio?: boolean; clientTurnId?: string }, client: Client | null, opts: TurnOptions, prevDone?: Promise<void>): Promise<void> {
     const d = this.d;
     const s = d.settings.get();
     const voice = d.voice();
+    const latency = opts.latency;
+    latency?.mark("dispatch");
     const desktopVoice = userMsg.source === "desktop-voice" || !!opts.speakDesktop;
     const isVoice = desktopVoice || userMsg.source === "phone-voice" || userMsg.source === "pc-voice" || (!!params.wantAudio && userMsg.source !== "phone-text" && userMsg.source !== "desktop-text");
     const ac = new AbortController();
@@ -1432,7 +1598,7 @@ export class ChatEngine {
       assistantMessageId: asst.id,
       ac,
       desktopVoice,
-      speech: desktopVoice && s.voice.speakReplies && voice?.canSpeakHere() ? new SpeechSession(voice, { target: "desktop" }) : null,
+      speech: desktopVoice && s.voice.speakReplies && voice?.canSpeakHere() ? new SpeechSession(voice, { target: "desktop", latency, resumable: userMsg.source === "desktop-voice" }) : null,
       clientSpeech: null,
     };
     // Gated on having a voice, not on the wake word worker (a crash of it mustn't silence the phone).
@@ -1440,6 +1606,7 @@ export class ChatEngine {
       const streamId = shortId("tts_");
       let heard = false;
       turn.clientSpeech = new SpeechSession(voice, {
+        conversational: true,
         target: (chunk) => {
           // From the message arriving to its first spoken audio going out (scripts/turn-latency.ts reads it).
           if (!heard) {
@@ -1449,9 +1616,10 @@ export class ChatEngine {
           d.hub.emitTo(client, "tts.chunk", { streamId, seq: chunk.seq, final: chunk.final, sampleRate: chunk.sampleRate, wavBase64: chunk.wav.toString("base64"), clientTurnId: checkClientTurnId(params.clientTurnId) });
         },
       });
+      this.audioReplies.set(asst.id, { clientId: client.id, speech: turn.clientSpeech });
     }
     this.active.set(conv.id, turn);
-    if (desktopVoice) voice?.setThinking();
+    if (desktopVoice) voice?.setThinking(userMsg.source === "desktop-voice" && turn.speech ? ac.signal : undefined);
     if (prevDone) {
       let wait: NodeJS.Timeout | undefined;
       await Promise.race([prevDone, new Promise((r) => (wait = setTimeout(r, 8000)))]);
@@ -1466,7 +1634,7 @@ export class ChatEngine {
     let quick: QuickPlan | null = null;
     if (!opts.routine && !opts.call && !opts.noQuick && !opts.presetCalls && !opts.extraContext && userMsg.source !== "system" && payload.text === userMsg.text && !payload.images?.length) {
       try {
-        quick = (await d.quickTurn?.(userMsg.text, { source: userMsg.source, client })) ?? null;
+        quick = (await d.quickTurn?.(userMsg.text, { source: userMsg.source, client, locked: !!opts.locked })) ?? null;
       } catch (e) {
         d.log.warn("quick command check failed", { err: errMsg(e) });
       }
@@ -1475,6 +1643,7 @@ export class ChatEngine {
     // The browser's Ask panel: which page is in front, read now (a quick command above needs none). Its title and
     // address are the site's words, so the turn starts as one that has read outside text (risky steps ask first).
     let askOutside: string | undefined;
+    let pageHint = "";
     if (opts.browserAsk && !quick) {
       let ask: ReturnType<NonNullable<ChatDeps["browserAskContext"]>> = null;
       try {
@@ -1485,19 +1654,62 @@ export class ChatEngine {
       if (ask) {
         opts = { ...opts, extraContext: [...(opts.extraContext ?? []), ask.text] };
         askOutside = ask.outside;
+        pageHint = ask.text;
       }
     }
 
     // Local model held unloaded: this one turn goes to a cloud model, or says it's paused.
     const chat = conv;
+    // Recall and checking the chosen provider are independent. Neither needs to
+    // delay the other. Quick commands and locked turns never start recall.
+    const t0 = performance.now();
+    let recallMs = 0;
+    if (!quick && !opts.locked) latency?.mark("recall");
+    const recall = quick || opts.locked ? [] : this.relevantMemories(userMsg.text || payload.text.slice(0, 500), conv.id, userMsg.id)
+      .catch(e => { d.log.warn("recall failed", { err: errMsg(e) }); return []; })
+      .finally(() => { recallMs = performance.now() - t0; latency?.mark("recalled"); });
+    let task: TaskKind | undefined;
+    let routed: TurnToolState["taskModel"];
+    let routingError: string | undefined;
+    let backup = false;
+    let turnEffort: "low" | "medium" | "high" | undefined;
+    if (s.taskRouting?.enabled && !quick && !opts.locked && !opts.call && (userMsg.source !== "system" || opts.routine)) {
+      try {
+        const hint = [pageHint, opts.browserTab?.url, ...userMsg.attachments?.map(a => a.name) ?? []].join(" ");
+        const previous = this.previousTask(conv.id);
+        // A speculative match never overrides conversation context, attachment hints or edits.
+        const match = !previous && !opts.browserAsk && !hint.trim() && opts.voicePlan?.text === userMsg.text
+          ? { ...opts.voicePlan.task }
+          : matchTask(userMsg.text, previous, opts.browserAsk, hint);
+        if (opts.retryTask) match.kind = opts.retryTask;
+        // Explicit desktop/screen work keeps its own Claude-only controller. A
+        // manually pinned chat still supplies its normal, non-task replies.
+        if (usesTaskRule(match, userMsg.text, !!conv.pinned)) {
+          task = match.kind;
+          const decision = await this.chooseTask(s.taskRouting, opts.retryModel ? { ...match, requested: undefined } : match, opts.retryModel);
+          if ("error" in decision) routingError = decision.error;
+          else {
+            routed = { ...decision.choice, effort: decision.effort };
+            backup = decision.backup;
+            turnEffort = decision.effort;
+            if (conv.provider !== routed.provider || conv.model !== routed.model)
+              conv = { ...conv, provider: routed.provider, model: routed.model, session_json: null };
+            asst.provider = conv.provider;
+            asst.model = conv.model;
+          }
+        }
+      } catch (e) {
+        d.log.warn("task routing failed", { err: errMsg(e) });
+        routingError = "I couldn't check the model for this task. Try again or check Models by task in Settings.";
+      }
+    }
     let held: Awaited<ReturnType<NonNullable<ChatDeps["heldTurn"]>>> = null;
     try {
-      if (!quick) held = (await d.heldTurn?.(conv.provider)) ?? null;
+      if (!quick && !task && !routingError) held = (await d.heldTurn?.(conv.provider)) ?? null;
     } catch {}
     if (held && "provider" in held) conv = { ...conv, provider: held.provider, model: held.model, session_json: null };
     // A browser or screen request: this one turn thinks with Opus 5.5 at high effort (agent-intent.ts).
-    let turnEffort: "low" | "medium" | "high" | undefined;
-    if (!(held && "text" in held) && !quick && !opts.locked) {
+    if (!task && !routingError && !(held && "text" in held) && !quick && !opts.locked) {
       let up: Awaited<ReturnType<NonNullable<ChatDeps["agentTurn"]>>> = null;
       try {
         up = (await d.agentTurn?.(userMsg.text, { provider: conv.provider, model: conv.model }, opts.browserAsk === true)) ?? null;
@@ -1516,8 +1728,8 @@ export class ChatEngine {
           id: conv.provider,
           info: async () => ({ id: conv.provider, label: "", available: true, models: [] }),
           runTurn: async (_input, hooks) => {
-            const r = await hooks.exec(quick.tool, quick.args);
-            const said = quick.reply(r.ok, r.result.text);
+            const r = quick.tool === null ? null : await hooks.exec(quick.tool, quick.args);
+            const said = quick.reply(r?.ok ?? true, r?.result.text ?? "");
             hooks.onDelta(said);
             return { text: said, modelLabel: "Quick command" };
           },
@@ -1532,21 +1744,20 @@ export class ChatEngine {
     const calls: ToolCallView[] = [...(opts.presetCalls ?? [])];
     for (const call of calls) d.hub.emit("tool.update", { conversationId: conv.id, messageId: asst.id, call });
     let text = "";
+    let speechHeld = false;
     let error: string | undefined;
     let trace: LocalMsg[] | undefined;
     let modelLabel: string | undefined;
-    const t0 = performance.now();
     let firstTextAt = 0;
-    let recallMs = 0;
     try {
-      // A locked phone's turn gets no memories (whoever holds the phone mustn't hear what Argus knows of the owner).
-      const memories = quick || opts.locked ? [] : await this.relevantMemories(userMsg.text || payload.text.slice(0, 500), conv.id, userMsg.id);
-      recallMs = performance.now() - t0;
+      const memories = await recall;
+      if (routingError) throw new Error(routingError);
       // Quick commands done since this chat's model last answered: a model resuming its own session hasn't seen them.
       // A model change starts fresh on both sides of the handoff, so both see them in history.
+      const session = opts.locked || quick ? undefined : sessionFor(chat, conv);
       const missed = quick || opts.locked ? undefined : this.quickSince.get(conv.id);
       if (missed) this.quickSince.delete(conv.id);
-      if (missed?.length && conv.session_json) opts = { ...opts, extraContext: [...(opts.extraContext ?? []), `Done without you since your last reply: ${missed.join("; ")}.`] };
+      if (missed?.length && session) opts = { ...opts, extraContext: [...(opts.extraContext ?? []), `Done without you since your last reply: ${missed.join("; ")}.`] };
       const system = buildSystemPrompt(s);
       const modelName = provider.modelName?.(conv.model) || undefined;
       const context = buildContext({ settings: s, voice: isVoice, devices: d.devices(), memories, modelName, brainWhere: brainWhere(conv.provider), extra: [...(opts.extraContext ?? []), ...(opts.locked ? [LOCKED_NOTE] : (d.turnNotes?.({ conversationId: conv.id, source: userMsg.source, userText: userMsg.text, ...(quick ? { quick: true } : {}) }) ?? []))] });
@@ -1559,6 +1770,7 @@ export class ChatEngine {
       else outside.delete(convId);
       if (outside.size > 500) outside.delete(outside.keys().next().value!);
       const toolState: TurnToolState = {
+        ...(routed ? { taskModel: routed } : {}),
         conversationId: conv.id,
         userText: userMsg.text,
         source: userMsg.source,
@@ -1597,24 +1809,21 @@ export class ChatEngine {
           }
           if (desktopVoice && turn.speech && voice?.ready()) {
             await turn.speech.flush().catch(() => {});
-            void d.speakConfirm(conv.id, confirmId, spokenQuestion(req.title, s.persona.honorific));
+            if (!ac.signal.aborted && !turn.speech.cancelled()) void d.speakConfirm(conv.id, confirmId, spokenQuestion(req.title, s.persona.honorific));
           } else if (desktopVoice) d.showOverlay("reply");
           const o = await outcome;
           return o === "approved" ? true : o === "timeout" ? "timeout" : false;
         },
       };
-      let session: Record<string, unknown> | undefined;
-      try {
-        // A locked turn never resumes the model's own session: that holds the whole chat.
-        session = conv.session_json && !opts.locked ? JSON.parse(conv.session_json) : undefined;
-      } catch {}
       // Stop pressed while this turn was still getting ready: it ends as stopped and never reaches the provider.
       if (ac.signal.aborted) throw new Error("Cancelled.");
       // A one-turn model change leaves the chat on its chosen model. Its old native session would skip this
       // exchange on resume. Close it before the other model runs (even two Claude models can share a live CLI),
       // so both turns use the usual bounded history. Locked turns keep their separate, restricted session.
-      if (chat.session_json && !conv.session_json && !opts.locked) this.resetSession(chat);
-      const history = opts.locked ? this.history(conv.id, [userMsg.id], LOCKED_HISTORY_MAX, Date.now() - LOCKED_HISTORY_MS) : this.history(conv.id, [userMsg.id], opts.routine ? ROUTINE_HISTORY : 60);
+      if (chat.session_json && !session && !opts.locked && !quick) this.resetSession(chat);
+      const deferHistory = provider.lazyHistory === true && !!session;
+      let prior: HistoryTurn[] | undefined;
+      const history = () => prior ??= opts.locked ? this.history(conv.id, [userMsg.id], LOCKED_HISTORY_MAX, Date.now() - LOCKED_HISTORY_MS) : this.history(conv.id, [userMsg.id], opts.routine ? ROUTINE_HISTORY : 60);
       // The provider's own tools (Claude's or Codex's web search) count as acting: no claim check then.
       let usedBuiltin = false;
       const turnInput: Parameters<Provider["runTurn"]>[0] = {
@@ -1622,10 +1831,12 @@ export class ChatEngine {
           model: conv.model,
           system,
           context,
-          history,
+          history: deferHistory ? [] : history(),
+          ...(deferHistory ? { loadHistory: history } : {}),
+          ...(routed ? { taskEffort: true } : {}),
           user: { text: payload.text, ...(payload.images?.length ? { images: payload.images } : {}) },
           // ask_frontier is for standard-tier models only (a frontier model consulting another is only cost).
-          tools: opts.locked ? d.registry.specs((t) => LOCKED_TOOLS.has(t.name)) : this.turnTools(tier),
+          tools: opts.locked ? d.registry.specs((t) => LOCKED_TOOLS.has(t.name)) : routed ? d.registry.specs(t => t.name !== "ask_frontier") : this.turnTools(tier),
           voice: isVoice,
           signal: ac.signal,
           session,
@@ -1635,21 +1846,62 @@ export class ChatEngine {
           // Voice stays on the provider's quick default; typed turns use the chosen effort.
           ...(turnEffort ? { effort: turnEffort } : !isVoice && s.claudeEffort ? { effort: s.claudeEffort } : {}),
         };
+      const offered = turnInput.tools.map(t => t.name);
+      const guarded = !quick && conv.provider !== "local" && offered.length > 0;
+      // A satellite speaks message.delta itself. Its stream cannot retract a partial
+      // word, so batch up to the same safe opening the remote speaker would wait for.
+      const paired = guarded && userMsg.source === "pc-voice" ? new SentenceChunker({ conversational: true }) : null;
+      const guardSpeech = guarded && (paired || turn.speech || turn.clientSpeech);
+      const emitDelta = (delta: string) => d.hub.emit("message.delta", { conversationId: conv.id, messageId: asst.id, delta });
+      let pairedSent = 0;
+      const sendPaired = (answer: string) => {
+        if (!paired) return;
+        const delta = answer.startsWith(text.slice(0, pairedSent)) ? answer.slice(pairedSent) : answer;
+        if (delta) emitDelta(delta);
+        pairedSent = answer.length;
+      };
+      const speak = (words: string) => {
+        turn.speech?.push(words);
+        turn.clientSpeech?.push(words);
+      };
       const turnHooks: Parameters<Provider["runTurn"]>[1] = {
           onDelta: (delta) => {
+            if (ac.signal.aborted) return;
+            if (delta) latency?.mark("delta");
             if (!firstTextAt) firstTextAt = Date.now();
             text += delta;
-            d.hub.emit("message.delta", { conversationId: conv.id, messageId: asst.id, delta });
-            turn.speech?.push(delta);
-            turn.clientSpeech?.push(delta);
+            if (!paired) emitDelta(delta);
+            if (speechHeld) return;
+            // Check before a clause can leave for either speaker. Include prior words for
+            // claims spanning deltas, without rescanning the whole reply for every token.
+            if (guardSpeech && !calls.length && !usedBuiltin &&
+                claimedAction(text.slice(-delta.length - 512), userMsg.text, offered)) {
+              speechHeld = true;
+              turn.speech?.discardDraft();
+              turn.clientSpeech?.discardDraft();
+              return;
+            }
+            if (paired) {
+              if (calls.length || usedBuiltin) sendPaired(text);
+              else if (paired.push(delta).length) {
+                // A delta can contain a whole sentence plus the start of another
+                // ("You're welcome. I've se"). Keep that unfinished sentence here.
+                const tail = paired.pendingText();
+                const head = text.slice(0, text.length - tail.length);
+                sendPaired(text.endsWith(tail) && /[.!?…]$/.test(head) ? text.slice(0, text.length - tail.trimStart().length) : text);
+              }
+            }
+            speak(delta);
           },
           exec: (name, args, callId) => {
+            if (ac.signal.aborted) return Promise.reject(new Error("Cancelled."));
+            if (!speechHeld) sendPaired(text);
             turn.speech?.commit();
             turn.clientSpeech?.commit();
             const run = d.runner.exec(toolState, name, args, callId);
             // A slow tool on a spoken turn: a soft "on it" sound after 3 s, so the silence isn't mistaken for nothing.
             if (desktopVoice && voice?.workingCue) {
-              const cue = setTimeout(() => voice.workingCue?.(), WORKING_CUE_MS);
+              const cue = setTimeout(() => { if (!ac.signal.aborted) voice.workingCue?.(); }, WORKING_CUE_MS);
               void run.finally(() => clearTimeout(cue)).catch(() => {});
             }
             return run;
@@ -1660,33 +1912,51 @@ export class ChatEngine {
             toolState.readOutside ??= what;
           },
         };
+      if (!quick) latency?.mark("model");
       const out = await provider.runTurn(turnInput, turnHooks);
+      if (!quick) latency?.mark("modelDone");
+      if (ac.signal.aborted) throw new Error("Cancelled.");
       text = out.text || text;
       trace = out.trace;
       // Claim guard on cloud turns (the local provider holds its reply back and has its own): a reply that says it
       // did something with no tool call behind it gets one quiet second look in the same session.
-      const claim = conv.provider !== "local" && !calls.length && !usedBuiltin && !ac.signal.aborted && text.trim() ? claimedAction(text, userMsg.text, turnInput.tools.map((t) => t.name)) : null;
+      const claim = conv.provider !== "local" && !calls.length && !usedBuiltin && !ac.signal.aborted && text.trim() ? claimedAction(text, userMsg.text, offered) : null;
       if (claim) {
+        if (guardSpeech) speechHeld = true; // Includes a provider returning final text without streaming it.
         d.log.info("cloud reply claimed an action without a tool call; checking once", { model: conv.model, tool: claim, reply: truncate(text, 120) });
         let again = "";
         const before = calls.length;
         const out2 = await provider
           .runTurn(
-            { ...turnInput, history: [...history, { role: "user", text: payload.text }, { role: "assistant", text }], user: { text: cloudClaimNudge(claim) }, ...(out.session ? { session: out.session } : {}) },
+            { ...turnInput, loadHistory: undefined, history: [...history(), { role: "user", text: payload.text }, { role: "assistant", text }], user: { text: cloudClaimNudge(claim) }, ...(out.session ? { session: out.session } : {}) },
             { ...turnHooks, onDelta: (delta) => void (again += delta) },
           )
           .catch((e) => (d.log.warn("claim check failed", { err: errMsg(e) }), null));
+        if (ac.signal.aborted) throw new Error("Cancelled.");
         again = (out2?.text || again).trim();
         if (out2?.session) out.session = out2.session;
-        const fixed = claimRecheck(text, again, calls.length > before, !!claimedAction(again, userMsg.text, turnInput.tools.map((t) => t.name)));
-        if (fixed.spoken) {
-          turn.speech?.push(`\n${fixed.spoken}`);
-          turn.clientSpeech?.push(`\n${fixed.spoken}`);
-        }
+        const stillClaims = !!claimedAction(again, userMsg.text, offered);
+        const fixed = claimRecheck(text, again, calls.length > before, stillClaims);
+        // A failed recheck does not verify the claim. A paired PC also needs a delta
+        // here: without one it reads the original message.done text as a fallback.
+        const acted = calls.slice(before).some(c => c.status === "done");
+        const answer = !acted && (!out2 || !again || stillClaims) ? NOTHING_DONE : fixed.spoken ?? fixed.text;
+        sendPaired(answer);
+        if (speechHeld) speak(answer);
+        else if (fixed.spoken) speak(`\n${fixed.spoken}`);
         text = fixed.text;
+      } else {
+        sendPaired(text);
+        if (speechHeld) speak(text); // A qualifier or actual tool resolved the claim.
       }
+      speechHeld = false;
+      // No further text can extend a decimal, abbreviation or URL. Start the last
+      // complete phrase while the session and final message are persisted.
+      turn.speech?.commit();
+      turn.clientSpeech?.commit();
       modelLabel = out.modelLabel ?? (held && "provider" in held ? provider.modelName?.(conv.model) : undefined);
       // A locked turn isn't in the model's saved session either: the next turn hears of it the same way.
+      if (routed && task) modelLabel = [modelLabel ?? modelName ?? conv.model, taskNames[task], routed.effort + " effort", ...(backup ? ["backup"] : [])].join(" · ");
       if (quick || opts.locked) {
         const list = this.quickSince.get(conv.id) ?? [];
         list.push(`"${truncate(userMsg.text, 80)}" → "${truncate(text, 80)}"`);
@@ -1694,9 +1964,15 @@ export class ChatEngine {
         if (this.quickSince.size > 200) this.quickSince.delete(this.quickSince.keys().next().value!);
       }
       // Only while the chat is still on this model (conversations.setModel may have moved it meanwhile).
-      if (out.session && !opts.locked) d.db.run("UPDATE conversations SET session_json = ? WHERE id = ? AND provider = ? AND model = ?", JSON.stringify(out.session), conv.id, conv.provider, conv.model);
+      if (out.session && !opts.locked) {
+        const temporary = routed && (conv.provider !== chat.provider || conv.model !== chat.model);
+        const value = temporary ? { taskModel: { provider: conv.provider, model: conv.model }, taskSession: out.session } : out.session;
+        const owner = temporary ? chat : conv;
+        d.db.run("UPDATE conversations SET session_json = ? WHERE id = ? AND provider = ? AND model = ?", JSON.stringify(value), conv.id, owner.provider, owner.model);
+      }
       d.log.info("turn done", {
         provider: conv.provider,
+        ...(task ? { task, backup, effort: turnEffort } : {}),
         model: quick ? `quick:${quick.kind}` : conv.model,
         voice: isVoice,
         ttftMs: out.stats?.ttftMs ? Math.round(out.stats.ttftMs) : undefined,
@@ -1711,6 +1987,9 @@ export class ChatEngine {
         source: userMsg.source,
       });
     } catch (e) {
+      // The satellite speaks message.done if there were no deltas. If generation failed
+      // mid-claim, use the usual failure or cancellation response on that path as well.
+      if (speechHeld && userMsg.source === "pc-voice") text = "";
       if (!ac.signal.aborted) {
         error = errMsg(e);
         d.log.warn("turn failed", { provider: conv.provider, model: conv.model, err: error });
@@ -1723,7 +2002,8 @@ export class ChatEngine {
       if (this.stoppedReplies.size > 64) this.stoppedReplies.delete(this.stoppedReplies.values().next().value!);
     }
     // The raw error is in the log ("turn failed"); the reply and the message's error line get the plain sentence.
-    if (error) error = friendlyTurnError(conv.provider, error);
+    if (error) error = routingError ?? friendlyTurnError(conv.provider, error);
+    if (routingError) modelLabel = "Choose a model";
     if (!text.trim() && !aborted) {
       const fallback = error ?? "I'm afraid I have nothing to add.";
       text = fallback;
@@ -1752,7 +2032,7 @@ export class ChatEngine {
     }
     let saved = false;
     try {
-      this.insertMessage(final, trace);
+      this.insertMessage(final, trace, task);
       saved = true;
       d.db.run("UPDATE conversations SET updated_at = ? WHERE id = ?", Date.now(), conv.id);
     } catch (e) {
@@ -1780,14 +2060,15 @@ export class ChatEngine {
     const followUp = listenOn && /\?\s*$/.test(stripMarkdown(final.text));
     const open = listenOn && !followUp && !error && !!turn.speech && userMsg.source === "desktop-voice" && s.voice.followUp !== false;
     await Promise.all([turn.speech?.flush().catch(() => {}), turn.clientSpeech?.flush().catch(() => {})]);
-    if (desktopVoice && !aborted && this.activeVoiceTurn() === undefined) voice?.endTurn({ followUp, open });
+    if (desktopVoice && !ac.signal.aborted && this.activeVoiceTurn() === undefined)
+      voice?.endTurn(turn.speech?.cancelled() ? {} : { followUp, open });
     // The next waiting message (after the spoken reply, so replies never talk over each other).
     this.drain(conv.id);
 
     if (!aborted && !error) {
-      if (!conv.titled) void this.autoTitle(conv.id);
+      if (!conv.titled) void this.autoTitle(conv.id, !!quick);
       // Not after a locked phone's turn: whoever holds the phone could plant (or replace) the owner's memories.
-      if (userMsg.source !== "system" && !quick && !opts.locked) d.extractor.schedule(conv.id);
+      if (userMsg.source !== "system" && !quick && !opts.locked && !routingError) d.extractor.schedule(conv.id);
       // Nor the proactive hook: it learns habits from the ask and can post "shall I make that a routine?" into this
       // chat, which a locked phone's sheet would show to whoever holds it.
       if (!opts.locked) try {
@@ -1798,12 +2079,13 @@ export class ChatEngine {
     }
   }
 
-  private async autoTitle(conversationId: string): Promise<void> {
-    const rows = this.d.db.all<MsgRow>("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 4", conversationId);
+  private async autoTitle(conversationId: string, quick: boolean): Promise<void> {
+    const rows = this.d.db.all<MsgRow>("SELECT id, role, text FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 4", conversationId);
     const first = rows.find((r) => r.role === "user");
     if (!first) return;
     let title = "";
-    try {
+    // A quick answer also skips the background title model. Use the first-message title below.
+    if (!quick) try {
       const excerpt = rows.map((r) => `${r.role}: ${truncate(r.text, 300)}`).join("\n");
       title = await this.d.fastComplete(
         "You name chat conversations. Reply with ONLY a 2-5 word title in Title Case. No quotes, no emoji, no trailing punctuation.",
@@ -1813,7 +2095,7 @@ export class ChatEngine {
       title = title.split("\n")[0].replace(/^["'“”‘’\s#*]+|["'“”‘’\s.!*]+$/g, "").replace(/^title:\s*/i, "").slice(0, 60);
     } catch {}
     if (!title || title.split(/\s+/).length > 9) {
-      const names = first.text.trim() ? "" : this.storedFiles(first.id).map((f) => f.name).join(", ");
+      const names = first.text.trim() ? "" : this.d.db.all<{ name: string }>("SELECT name FROM attachments WHERE message_id = ? ORDER BY seq", first.id).map(f => f.name).join(", ");
       title = truncate((first.text.trim() || names || "New conversation").replace(/\s+/g, " "), 48);
     }
     const cur = this.convRow(conversationId);

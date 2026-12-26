@@ -1,5 +1,5 @@
 /**
- * The built-in browser's page in the main window (the rail's Browser, Ctrl+K "Open the browser", the tray): the tab
+ * The built-in browser's page in the main window (the top bar’s Browser, Ctrl+K "Open the browser", the tray): the tab
  * strip, the address row, the strip that says when Argus is working (Take over / Hand back), the Ask panel, and under
  * them the page area, where Rust puts the tab shown: a native webview of its own (src-tauri/src/browser.rs).
  *

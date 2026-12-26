@@ -57,18 +57,16 @@ for (const size of [
     const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 2 });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => m.type() === "error" && !/WebSocket|ERR_CONNECTION_REFUSED/.test(m.text()) && errors.push(m.text()));
-    const pinned = size.name === "min";
-    if (pinned) await page.addInitScript(() => localStorage.setItem("jarvis.navigation.pinned", "1"));
     await page.goto(`${APP}/?view=browser&port=${PORT}${c.q}`);
     await page.waitForSelector(".bw__bar", { timeout: 20_000 });
     await page.waitForTimeout(400);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (over > 1) fail(`${c.name}-${size.name}: the toolbar scrolls sideways by ${over}px`);
     if (c.name === "working" && !(await page.getByRole("button", { name: "Take over" }).isVisible())) fail("no Take over while Argus works");
-    const dot = page.locator(pinned ? ".rail .rail__dot" : ".sections__dot");
+    const dot = page.locator(".topbar__pages .topbar__dot");
     if (c.name === "working" && !(await dot.isVisible())) fail("missing browser activity indicator");
     if (c.name === "tabs" && await dot.count()) fail("unexpected browser activity indicator");
-    if (pinned && !(await page.locator('.rail [aria-current="page"][aria-label^="Browser"]').isVisible())) fail(`${c.name}: Browser should be selected`);
+    if (!(await page.locator('.topbar__pages [aria-current="page"]').filter({ hasText: "Browser" }).isVisible())) fail(`${c.name}: Browser should be selected`);
     if (c.name === "held" && !(await page.getByRole("button", { name: "Hand back" }).isVisible())) fail("no Hand back after Take over");
     if (c.name === "blank" && !(await page.evaluate(() => document.activeElement?.tagName === "INPUT"))) fail("a blank tab should put the keyboard in the address bar");
     if (c.name === "working" && size.name === "wide") {

@@ -59,7 +59,7 @@ The page says what's still missing. Calls also need the free VB-CABLE audio driv
 
 ### Argus's browser
 
-Open it from **Sections → Browser** (in the Eclipse look, **Browser** at the top; or [Settings → Browser](settings:browser)), then sign in to the sites you'd like Argus to be able to read and work in. See [Argus's browser](guide:browser).
+Open **Browser** along the top or from [Settings → Browser](settings:browser), then sign in to the sites you'd like Argus to be able to read and work in. See [Argus's browser](guide:browser).
 
 ### Saved logins
 

@@ -22,6 +22,7 @@
  *   live ones are missing or unreadable.
  */
 import fs from "node:fs";
+import { fileWork } from "./file-work.ts";
 import path from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { BackupInfo, BackupRestoreResult } from "@jarvis/protocol";
@@ -643,15 +644,16 @@ export class BackupService {
     const t0 = performance.now();
     try {
       await backup(this.db.sql, part, { rate: 200 });
+      // Keep an in-progress check out of the list of restorable backups.
+      const bad = await fileWork({ kind: "check", file: part }, () => quickCheck(part));
+      if (bad) {
+        this.log.error("new backup failed its check; kept the older ones", { name, problem: bad });
+        throw new Error("The new backup failed SQLite's check (" + bad + "). The database itself may be damaged. No older backup was removed.");
+      }
       fs.renameSync(part, path.join(this.dir, name));
     } catch (e) {
       fs.rmSync(part, { force: true });
       throw new Error(`The backup failed: ${errMsg(e).slice(0, 160)}`);
-    }
-    const bad = quickCheck(path.join(this.dir, name));
-    if (bad) {
-      this.log.error("new backup failed its check; kept the older ones", { name, problem: bad });
-      rejectCopy(this.dir, name, bad);
     }
     copySideFiles(this.dataDir, filesDir(this.dir, name));
     // The selected copy's side files are needed until applyPendingRestore has read them.

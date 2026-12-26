@@ -15,6 +15,8 @@ process.on("warning", (w) => {
   process.stderr.write(`${JSON.stringify({ ts: new Date().toISOString(), level: "warn", scope: "node", msg: w.message })}\n`);
 });
 
+import { isMainThread } from "node:worker_threads";
+import "./file-work.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { closeLogging, createLogger, initLogging, type LogLevel } from "./util/log.ts";
@@ -194,4 +196,4 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+if (isMainThread) void main();

@@ -10,12 +10,12 @@ It has its own sign-ins, kept apart from Brave, Chrome or Edge. Those are left a
 
 ## Opening it
 
-- **Sections → Browser** at the top left. If you pinned the navigation rail, Browser is just below Conversations. In the Eclipse look, click **Browser** along the top.
+- Click **Browser** along the top of the main window.
 - Ctrl+K, then “Open the browser”.
 - The tray icon's menu: **Open the browser** (it opens the main window on that page).
 - [Settings → Browser](settings:browser) has **Open**.
 
-Argus doesn't need the page open to work. When you ask for something on the web, it works in its tabs out of sight: nothing pops up, and the page you're on stays where it is. While it works, a small dot appears on **Sections**, on the pinned **Browser** icon, or by the word **Browser** in the Eclipse look. Open the page whenever you like to watch. Closing or minimising the main window doesn't stop a job or close the tabs; they're there when you come back.
+Argus doesn't need the page open to work. When you ask for something on the web, it works in its tabs out of sight: nothing pops up, and the page you're on stays where it is. While it works, a small dot appears beside **Browser**. Open the page whenever you like to watch. Closing or minimising the main window doesn't stop a job or close the tabs; they're there when you come back.
 
 ## Using it yourself
 
@@ -64,7 +64,7 @@ Sign in to sites there yourself, once, as you would in any browser. From then on
 
 Argus works in one tab at a time: a tab it opens, or the one you're on if you point it there (“on this page…”, or anything typed in the Ask panel). It never navigates one of your tabs away without being asked, and closes only tabs it opened. A tab Argus is working in shows a blue dot where its icon would be.
 
-Requests about the browser are answered by Claude Opus for that turn, whatever model the chat normally uses.
+By default, Claude Opus answers browser requests. With [Models by task](guide:models#models-by-task) on, you can choose different models for reading a page and comparing several sites. Email and homework keep their own rules in the browser.
 
 Website requests always go to this browser, never to [using your screen](guide:screen).
 
@@ -118,7 +118,7 @@ Research jobs can read in this browser too, in hidden tabs of their own, with ti
 
 Before 1.19 Argus worked in a Chrome window of its own, and that's still there. Switch off **Use the built-in browser** in [Settings → Browser](settings:browser), and Argus uses Argus's Chrome again: open it from [Settings → Argus's Chrome](settings:chrome), where **Add shortcuts** puts it on the desktop and Start menu. Always open that Chrome one of these ways; a window on its profile started any other way is invisible to Argus, and it will ask you to close it and reopen it properly.
 
-The built-in browser only runs while the Argus app is running (it can be in the tray, with no window open). On a PC connected to your main PC there's no browser of its own: Argus browses on the main PC, so open the browser there, and what you ask from the other PC is done in it. That PC's rail, Ctrl+K and tray don't offer the browser.
+The built-in browser only runs while the Argus app is running (it can be in the tray, with no window open). On a PC connected to your main PC there's no browser of its own: Argus browses on the main PC, so open the browser there, and what you ask from the other PC is done in it. That PC's top bar, Ctrl+K and tray don't offer the browser.
 
 ## One thing to know
 

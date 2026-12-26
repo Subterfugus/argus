@@ -1,39 +1,53 @@
 import { useEffect } from "react";
 import type { OrbColor, SceneId } from "@jarvis/protocol";
-import { useJarvis } from "@/lib/store";
+import { patchSettings, useJarvis } from "@/lib/store";
+import { setThemedEclipse, useThemedEclipse } from "@/looks/look";
+import { orbPalette, useOrbColor } from "@/orb/palettes";
 
-export interface Scene {
-  id: SceneId;
+interface Theme {
   name: string;
-  /** Sphere colour that belongs with this scene; picking the scene sets it (the user can change it after). */
-  orb: OrbColor;
-  /** Preview card: base colour and a backdrop gradient (the real palette lives in scenes.css). */
-  swatch: { bg: string; glow: string; accent: string };
+  orb: OrbColor | null;
+  scene?: SceneId;
 }
 
-export const SCENE_LIST: Scene[] = [
-  { id: "void", name: "Void", orb: "ice", swatch: { bg: "#06080c", glow: "rgba(143,211,255,.16)", accent: "#8fd3ff" } },
-  { id: "sakura", name: "Sakura Night", orb: "rose", swatch: { bg: "#120a0e", glow: "rgba(255,143,187,.16)", accent: "#ff8fbb" } },
-  { id: "aurora", name: "Aurora", orb: "aurora", swatch: { bg: "#050b0b", glow: "rgba(124,242,200,.14)", accent: "#7cf2c8" } },
-  { id: "frost", name: "Frost", orb: "silver", swatch: { bg: "#080c13", glow: "rgba(169,216,255,.14)", accent: "#a9d8ff" } },
-  { id: "embers", name: "Embers", orb: "ember", swatch: { bg: "#100a07", glow: "rgba(255,164,99,.16)", accent: "#ffa463" } },
-  { id: "deepspace", name: "Deep Space", orb: "violet", swatch: { bg: "#08060f", glow: "rgba(180,157,255,.16)", accent: "#b49dff" } },
+// Every colour has one Eclipse preview. Crimson has no matching popup backdrop.
+const choices: Theme[] = [
+  { name: "Original Eclipse", orb: null },
+  { name: "Void", orb: "ice", scene: "void" },
+  { name: "Sakura Night", orb: "rose", scene: "sakura" },
+  { name: "Aurora", orb: "aurora", scene: "aurora" },
+  { name: "Frost", orb: "silver", scene: "frost" },
+  { name: "Embers", orb: "ember", scene: "embers" },
+  { name: "Deep Space", orb: "violet", scene: "deepspace" },
+  { name: "Crimson", orb: "crimson" },
 ];
 
-export function sceneOf(id: SceneId | undefined): Scene {
-  return SCENE_LIST.find((s) => s.id === id) ?? SCENE_LIST[0]!;
+export const ECLIPSE_THEMES = choices.map((choice) => {
+  const palette = choice.orb && orbPalette(choice.orb);
+  const colour = palette ? `rgb(${palette.accent.map((v) => Math.round(v * 255)).join(", ")})` : "#dad7f8";
+  return { ...choice, colour, keyword: palette?.name ?? "original" };
+});
+
+export function useEclipseTheme() {
+  const themed = useThemedEclipse();
+  const orb = useOrbColor();
+  return themed ? orb : null;
 }
 
-export function useSceneId(): SceneId {
-  return useJarvis((s) => s.settings?.appearance?.scene ?? "void");
+export function chooseTheme({ orb, scene }: Theme) {
+  // Restoring the original lighting leaves the phone and popup preferences intact.
+  setThemedEclipse(orb !== null);
+  if (!orb) return;
+  const saved = useJarvis.getState().settings?.appearance;
+  if (saved?.orb !== orb || (scene && saved.scene !== scene)) {
+    void patchSettings({ appearance: scene ? { scene, orb } : { orb } });
+  }
 }
 
-/** Puts the scene on <html data-scene>, which swaps the palette tokens in scenes.css. `fixed`: a look that has no themes. */
-export function useSceneAttr(fixed?: SceneId): Scene {
-  const chosen = useSceneId();
-  const id = fixed ?? chosen;
+/** The popup follows the shared scene. Eclipse keeps a fixed backdrop behind its own lighting. */
+export function useSceneAttr(fixed?: SceneId): void {
+  const id = useJarvis((s) => fixed ?? s.settings?.appearance?.scene ?? "void");
   useEffect(() => {
     document.documentElement.dataset.scene = id;
   }, [id]);
-  return sceneOf(id);
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Plus, Square } from "lucide-react";
-import { Orb } from "@/orb/Orb";
 import { ConfirmCard, Markdown, QueuedList, ToolChips, Visuals, widgetsFollowText } from "@/components/chat";
 import { useCoreDown, useCoreProblem } from "@/components/shell";
 import { IconButton, Spinner, cx } from "@/components/ui";
@@ -11,13 +10,12 @@ import { sendDraft } from "@/lib/sendDraft";
 import { continueTarget } from "@/lib/continue";
 import { toggleAlwaysOn, useLongPress } from "@/lib/alwayson";
 import { useNav } from "./Dashboard";
-import { useLook } from "@/looks/look";
 
-/** Fixed drawing size so the GL canvas stays alive when the window or reply resizes. */
+/** Initial estimate until the Home layout is measured. */
 const CORE = 720;
 /** Home's unsent text lives with the Conversations drafts (store.drafts), so it survives a page switch. */
 const HOME_DRAFT = "home";
-/** The smallest the sphere gets while a reply needs the room. */
+/** The smallest the eclipse gets while a reply needs the room. */
 const MIN_CORE_WITH_REPLY = 120;
 /** A reply short enough for Eclipse to set large, like a title: one plain paragraph. */
 const isBrief = (text: string) => text.length <= 190 && !/[\n`#*|[\]]/.test(text);
@@ -29,7 +27,7 @@ function holdPtt(down: boolean) {
 }
 
 /**
- * Home opens on Current and the prompt. The status slot stays empty until there is
+ * Home opens on the eclipse and the prompt. The status slot stays empty until there is
  * something to say, so starting to listen never moves the button under the pointer.
  */
 export function HomeView() {
@@ -62,7 +60,6 @@ export function HomeView() {
   const [captionH, setCaptionH] = useState(0);
 
   const name = settings?.persona.name || "Argus";
-  const eclipse = useLook() === "eclipse";
   const conv = conversationId ? conversations.find((c) => c.id === conversationId) : undefined;
   const exchange = useMemo(() => lastExchange(messages), [messages]);
   const isStreaming = exchange.replies.some((m) => streaming[m.id]);
@@ -108,7 +105,7 @@ export function HomeView() {
     return () => ro.disconnect();
   }, []);
   const hasCaption = showExchange || confirms.length > 0;
-  // The reply's natural height (its content, unclipped), so the sphere makes room for it instead of squeezing it.
+  // The reply's natural height (its content, unclipped), so the eclipse makes room for it instead of squeezing it.
   useLayoutEffect(() => {
     const el = captionRef.current;
     if (!el) return setCaptionH(0);
@@ -118,18 +115,12 @@ export function HomeView() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [hasCaption]);
-  // The dot field fills 72% of its canvas. Leave room for the dots that drift
-  // outside the sphere, without expanding the clickable area over the reply.
   const below = hasCaption ? captionH + 22 : 0;
-  // In Eclipse the button is the disc of the scene behind the page: smaller, higher up, with air for its light.
-  const coreTop = !eclipse ? 0 : hasCaption ? 26 : Math.max(26, Math.round(room.height * 0.19 - 64));
-  const coreSize = Math.round(
-    eclipse
-      ? Math.min(room.width * 0.22, room.height * 0.306, Math.max(MIN_CORE_WITH_REPLY, room.available - below - coreTop))
-      : Math.min(room.width * 0.79, room.height * 0.624, Math.max(MIN_CORE_WITH_REPLY, room.available - below)),
-  );
+  // The button sits over the disc, with room for its light.
+  const coreTop = hasCaption ? 26 : Math.max(26, Math.round(room.height * 0.19 - 64));
+  const coreSize = Math.round(Math.min(room.width * 0.22, room.height * 0.306, Math.max(MIN_CORE_WITH_REPLY, room.available - below - coreTop)));
   const only = exchange.replies.length === 1 ? exchange.replies[0]! : undefined;
-  const brief = eclipse && !confirms.length && !!only && isBrief(only.text) && !only.toolCalls?.some((c) => c.visual);
+  const brief = !confirms.length && !!only && isBrief(only.text) && !only.toolCalls?.some((c) => c.visual);
 
   const send = async () => {
     // While a reply is running in this exchange, core queues the message and sends it when the reply ends.
@@ -171,18 +162,7 @@ export function HomeView() {
     if (!canHoldPtt) releasePtt();
   }, [canHoldPtt, releasePtt]);
 
-  useEffect(() => {
-    if (eclipse) return; // its own scene asks for the levels, on every page
-    const sync = () => void native.setLevelStream(!document.hidden);
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      document.removeEventListener("visibilitychange", sync);
-      void native.setLevelStream(false);
-    };
-  }, [eclipse]);
-
-  /** The sphere is the main control: talk, stop talking, or interrupt. */
+  /** The eclipse is the main control: talk, stop talking, or interrupt. */
   const orbAction = !(conn === "connected")
     ? null
     : busy
@@ -199,7 +179,7 @@ export function HomeView() {
                 ),
             };
 
-  /** Holding the sphere switches always-on listening (a ring draws round while it's held); a click stays a click. */
+  /** Holding the eclipse switches always-on listening (a ring draws round while it's held); a click stays a click. */
   const hold = useLongPress(() => void toggleAlwaysOn(), conn === "connected" && settings?.voice.enabled !== false);
 
   const openConversation = (id: string) => {
@@ -273,7 +253,7 @@ export function HomeView() {
         <button
           type="button"
           className={cx("home__core", hold.holding && "is-holding")}
-          style={{ width: coreSize, height: coreSize, ...(eclipse ? { marginTop: coreTop } : {}) }}
+          style={{ width: coreSize, height: coreSize, marginTop: coreTop }}
           aria-label={orbAction?.label ?? `${name} is offline`}
           aria-description={always ? "Hold to stop always listening" : "Hold to keep listening without the wake word"}
           aria-keyshortcuts="Shift+Enter"
@@ -281,11 +261,6 @@ export function HomeView() {
           {...hold.handlers}
           onClick={hold.click(() => orbAction?.run())}
         >
-          {!eclipse && (
-            <span className="home__core-inner" style={{ transform: `scale(${(coreSize * 1.3) / CORE})` }}>
-              <Orb current size={CORE} state={orbState} alwaysOn={always} warm={confirms.length > 0} className="home__orb" label={`${name}: ${always && orbState === "idle" ? "always listening" : orbState}`} />
-            </span>
-          )}
           {(always || hold.holding) && (
             <svg className="home__ring" viewBox="0 0 100 100" aria-hidden="true">
               <circle cx="50" cy="50" r="49.5" pathLength="360" transform="rotate(-90 50 50)" />

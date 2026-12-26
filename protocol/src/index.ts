@@ -12,6 +12,8 @@
  * Change rules: additive changes only; bump PROTOCOL_VERSION on breaking change.
  */
 
+export * from "./task-routing.ts";
+
 export const PROTOCOL_VERSION = 1;
 
 export const PORTS = {
@@ -38,6 +40,21 @@ export type ProviderId = "local" | "ollama" | "claude" | "codex";
 export type AutonomyMode = "auto" | "full" | "confirm-risky" | "confirm-all";
 /** Resolved per-model tier. frontier → full autonomy when mode is "auto". */
 export type AutonomyTier = "frontier" | "standard";
+
+/** In-memory diagnostics for this desktop only. No words, identifiers, samples or speaker features. */
+export interface VoiceDiagnostics {
+  enrolled: boolean;
+  turns: number;
+  interruptions: number;
+  ducks: number;
+  errors: number;
+  empty: number;
+  disconnected: number;
+  filtered: number;
+  partialMs: number;
+  pauseMs: number;
+  intervals: { label: string; n: number; median: number; p95: number }[];
+}
 
 export type VoiceState =
   | "off"        // voice disabled / no mic
@@ -1151,6 +1168,8 @@ export interface PersonaSettings {
 }
 
 export interface Settings {
+  /** Optional owner-configured per-task choices, stored on the main PC. */
+  taskRouting?: import("./task-routing.ts").TaskRouting;
   persona: PersonaSettings;
   provider: ProviderId;      // default provider for new conversations
   model: string;             // default model
@@ -2094,6 +2113,7 @@ export type ClientMsg = HelloMsg | PairMsg | RpcMsg | ToolResultMsg;
  */
 export interface RpcMethods {
   /** Send a user message. Result returns immediately; progress arrives as events. */
+  "chat.prewarm": { params: { conversationId?: string; task?: import("./task-routing.ts").TaskKind }; result: { ok: true } };
   "chat.send": {
     params: {
       conversationId?: string;   // omit → new conversation
@@ -2176,7 +2196,13 @@ export interface RpcMethods {
   /** ADDITIVE (1.7): full-text search over what was said in chats and their titles (every word must match;
    *  the last may be a prefix). Best first: relevance, then recency. Older cores reply "unknown method". */
   "conversations.search": { params: { query: string; limit?: number; offset?: number }; result: ConversationSearchHit[] };
-  "conversations.get": { params: { id: string }; result: { conversation: ConversationSummary; messages: ChatMessage[] } };
+  /** Optional newest page, in display order. Fetch its prefix with beforeId = first message id. */
+  "conversations.get": {
+    /** syncToken "" requests a full snapshot with a cursor. Reuse it only with that exact snapshot. */
+    params: { id: string; limit?: number; beforeId?: string; syncToken?: string };
+    /** Only appended=true permits adding to a previous snapshot. Otherwise replace it. */
+    result: { conversation: ConversationSummary; messages: ChatMessage[]; more?: boolean; syncToken?: string; appended?: boolean };
+  };
   /** Since 1.12 the chat goes to a short-lived trash (gone from every list at once, purged after 10 minutes or at the
    *  next start) so conversations.restore can undo it. */
   "conversations.delete": { params: { id: string }; result: { ok: true } };
@@ -2265,6 +2291,8 @@ export interface RpcMethods {
   "pairing.create": { params: {}; result: PairingInfo };
 
   "voice.ptt": { params: { down: boolean }; result: { ok: true } };   // desktop push-to-talk
+  "voice.diagnostics": { params: { reset?: boolean }; result: VoiceDiagnostics };
+  "voice.speaker": { params: { action: "enroll" | "forget" | "cancel" }; result: { enrolled: boolean } };
   "voice.stop": { params: {}; result: { ok: true } };                  // stop speaking / cancel listening
   /** ADDITIVE: start listening as if the wake word was heard; ends when the user stops talking. */
   "voice.listen": { params: {}; result: { ok: true } };
@@ -2789,7 +2817,7 @@ export interface GvSetupStatus {
 }
 
 /** Optional nested objects (announce, briefing…) are partial too, so a patch can name one key inside them. */
-export type DeepPartial<T> = { [K in keyof T]?: NonNullable<T[K]> extends object ? DeepPartial<NonNullable<T[K]>> : T[K] };
+export type DeepPartial<T> = { [K in keyof T]?: NonNullable<T[K]> extends object ? DeepPartial<NonNullable<T[K]>> | Extract<T[K], null> : T[K] };
 
 // ───────────────────────────── Core → Client ─────────────────────────────
 
@@ -2962,6 +2990,7 @@ export type CoreMsg = WelcomeMsg | PairedMsg | RpcResultMsg | ToolInvokeMsg | Ev
 // ws://127.0.0.1:7717/audio/out?token=…  core → Tauri. Text frame {"t":"begin","id","sampleRate"} then binary
 //                                         PCM s16le mono frames, then {"t":"end","id"}. Tauri plays them
 //                                         gaplessly. Text frame {"t":"stop"} = flush & stop immediately (barge-in).
+//                                         {"t":"duck","id","on":true|false} temporarily lowers queued playback until restored or played.
 //                                         Tauri → core text {"t":"played","id"} when playback of id finished.
 //                                         core → Tauri text {"t":"overlay","reason":"wake"|"ptt"|"notify"|"reply"}
 //                                         = show the overlay window (works even when webviews are hidden).

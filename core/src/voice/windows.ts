@@ -15,6 +15,7 @@ import { PsWorker, type PsCallOptions } from "../util/psworker.ts";
 import type { SpeechEngine } from "./types.ts";
 import { int16ToFloat } from "./audio.ts";
 import { CACHE_BYTES, Lru, resolveVoice } from "./google.ts";
+import { SentenceRequests } from "./requests.ts";
 
 const SAMPLE_RATE = 24000;
 const CACHE_ENTRIES = 64;
@@ -125,7 +126,7 @@ export class WindowsTts implements FallbackVoice {
   /** A sentence has been rendered (PowerShell and System.Speech are loaded). */
   private ran = false;
   private readonly cache = new Lru<Float32Array>(CACHE_ENTRIES, (s) => s.byteLength, CACHE_BYTES);
-  private readonly inflight = new Map<string, Promise<Float32Array>>();
+  private readonly inflight = new SentenceRequests();
 
   constructor(log: Logger, opts: { ps?: PsRunner; platform?: NodeJS.Platform } = {}) {
     this.log = log;
@@ -187,29 +188,21 @@ export class WindowsTts implements FallbackVoice {
     this.ps.dispose?.();
   }
 
-  prefetch(text: string, voiceId: string, speed: number): void {
-    if (!text.trim() || !this.available()) return;
-    void this.render(text, voiceId, speed).catch(() => {});
+  prefetch(text: string, voiceId: string, speed: number, signal?: AbortSignal): void {
+    if (signal?.aborted || !text.trim() || !this.available()) return;
+    void this.render(text, voiceId, speed, signal).catch(() => {});
   }
 
-  async synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void) {
-    if (isCancelled()) return null;
+  async synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void, signal?: AbortSignal) {
+    if (signal?.aborted || isCancelled()) return null;
     const t0 = performance.now();
-    const p = this.render(text, voiceId, speed);
-    // A cancel doesn't wait for Windows; the audio still lands in the cache.
-    const samples = await new Promise<Float32Array | undefined>((resolve, reject) => {
-      const poll = setInterval(() => isCancelled() && (clearInterval(poll), resolve(undefined)), 25);
-      p.then(
-        (x) => (clearInterval(poll), resolve(x)),
-        (e) => (clearInterval(poll), reject(e)),
-      );
-    });
-    if (!samples || isCancelled()) return null;
+    const samples = await this.render(text, voiceId, speed, signal, isCancelled);
+    if (!samples || signal?.aborted || isCancelled()) return null;
     onPiece?.(samples);
     return { samples, sampleRate: SAMPLE_RATE, ms: performance.now() - t0 };
   }
 
-  private async render(text: string, voiceId: string, speed: number): Promise<Float32Array> {
+  private async render(text: string, voiceId: string, speed: number, signal?: AbortSignal, isCancelled?: () => boolean): Promise<Float32Array | null> {
     const voices = await this.loadVoices();
     const w = pickWindowsVoice(voices, voiceId);
     if (!w) throw new Error("Windows has no speech voices installed.");
@@ -217,22 +210,16 @@ export class WindowsTts implements FallbackVoice {
     const k = `${w.name}|${rate}|${text}`;
     const hit = this.cache.get(k);
     if (hit) return hit;
-    const running = this.inflight.get(k);
-    if (running) return running;
-    const first = !this.ran;
-    const p = this.ps
-      .run(synthScript(text, w.name, rate), { timeoutMs: first ? FIRST_TIMEOUT_MS : TIMEOUT_MS })
-      .then((out) => {
-        const pcm = pcmFromBase64(out.trim());
-        if (!pcm.length) throw new Error("The Windows voice gave no audio.");
-        const f = int16ToFloat(pcm);
-        this.cache.set(k, f);
-        this.ran = true;
-        return f;
-      })
-      .finally(() => this.inflight.delete(k));
-    this.inflight.set(k, p);
-    return p;
+    return this.inflight.run(k, async (shared) => {
+      const out = await this.ps.run(synthScript(text, w.name, rate), { timeoutMs: this.ran ? TIMEOUT_MS : FIRST_TIMEOUT_MS, signal: shared });
+      shared.throwIfAborted();
+      const pcm = pcmFromBase64(out.trim());
+      if (!pcm.length) throw new Error("The Windows voice gave no audio.");
+      const f = int16ToFloat(pcm);
+      this.cache.set(k, f);
+      this.ran = true;
+      return f;
+    }, signal, isCancelled);
   }
 }
 

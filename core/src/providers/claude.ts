@@ -61,7 +61,8 @@ export const EFFORT_SWITCH_MS = 5_000;
 export const isHaiku = (model: string): boolean => /haiku/i.test(model);
 
 /** Effort for a session: the turn's own, else low for voice and medium for text. */
-export function claudeEffort(input: Pick<TurnInput, "effort" | "voice">): "low" | "medium" | "high" {
+export function claudeEffort(input: Pick<TurnInput, "effort" | "voice" | "taskEffort">): "low" | "medium" | "high" {
+  if (input.taskEffort && input.effort) return input.effort;
   const env = process.env.JARVIS_CLAUDE_EFFORT;
   if (env === "low" || env === "medium" || env === "high") return env;
   return input.effort ?? (input.voice ? "low" : "medium");
@@ -104,8 +105,8 @@ export function accountTakes(account: Pick<ClaudeAccountRef, "models">, model: s
 }
 
 /** A turn on `account`: the account's own effort for typed turns, else the turn's. */
-export function accountEffort<T extends Pick<TurnInput, "effort" | "voice">>(input: T, account: Pick<ClaudeAccountRef, "effort"> | undefined): T {
-  return account?.effort && !input.voice ? { ...input, effort: account.effort } : input;
+export function accountEffort<T extends Pick<TurnInput, "effort" | "voice" | "taskEffort">>(input: T, account: Pick<ClaudeAccountRef, "effort"> | undefined): T {
+  return account?.effort && !input.voice && !input.taskEffort ? { ...input, effort: account.effort } : input;
 }
 const MCP_NAME = "jarvis";
 
@@ -264,6 +265,7 @@ interface Session {
 }
 
 export class ClaudeProvider implements Provider {
+  readonly lazyHistory = true;
   readonly id = "claude" as const;
   private sessions = new Map<string, Session>();
   /** A CLI started ahead of the next turn (prewarm), not yet given to a conversation. */
@@ -880,7 +882,7 @@ export class ClaudeProvider implements Provider {
       input = { ...input, session: rest };
     }
     // A brand-new native session knows nothing of this conversation: seed it with the transcript.
-    const seed = !s && typeof input.session?.claudeSessionId !== "string" ? historyTranscript(input.history) : "";
+    const seed = !s && typeof input.session?.claudeSessionId !== "string" ? historyTranscript(input.loadHistory?.() ?? input.history) : "";
     throwIfCancelled(input.signal); // an already-aborted signal never fires the listener below
     if (!s) {
       // The CLI started ahead of this turn (prewarm), when it was started for exactly this: same prompt, tools,

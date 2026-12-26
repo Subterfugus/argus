@@ -21,6 +21,7 @@ import type { Db } from "../db.ts";
 import type { Hub, Client, EvName } from "../server.ts";
 import type { SettingsStore } from "../settings.ts";
 import type { ToolRegistry, ToolRunner, TurnToolState } from "../tools/runner.ts";
+import { correctionBase, reviseQuestion } from "../voice/corrections.ts";
 import type { BorrowedVoice, VoiceService } from "../voice/types.ts";
 import type { Logger } from "../util/log.ts";
 import { errMsg, stripMarkdown } from "../util/misc.ts";
@@ -284,6 +285,7 @@ export interface SatelliteDeps {
 }
 
 interface VoiceTurn {
+  status?: AbortController;
   conversationId?: string;
   messageId?: string;
   speech: SpeechSession | null;
@@ -306,7 +308,7 @@ export class Satellite {
   private vt: VoiceTurn | null = null;
   /** The turn before `vt`, still being answered when the user said more (it is spoken first, then vt's reply). */
   private vtBehind: VoiceTurn | null = null;
-  private voiceConv: { id: string; at: number } | null = null;
+  private voiceConv: { id: string; at: number; question?: string } | null = null;
   private pairing = false;
   private updater: SatelliteUpdater;
   private updateTimer: NodeJS.Timeout | null = null;
@@ -389,6 +391,7 @@ export class Satellite {
     this.autoTimer = null;
     this.link?.stop();
     this.link = null;
+    this.voiceConv = null;
     this.mainVoice.linkDown(this.unreachableText());
     this.endVoiceTurn();
   }
@@ -786,9 +789,15 @@ export class Satellite {
   // ───────────── voice: local STT, the main PC's brain, speech played here ─────────────
 
   /** A complete local utterance (wake word / push-to-talk): ask the main PC, speak the reply here. */
+  reviseVoiceQuestion(text: string): string {
+    const previous = this.voiceConv;
+    return previous && Date.now() - previous.at < 90_000 ? reviseQuestion(previous.question, text) : text;
+  }
+
   async voiceUtterance(text: string): Promise<void> {
     const v = this.d.voice();
     const prev = this.vt;
+    prev?.status?.abort();
     if (prev?.messageId) {
       // Said while the last request was still being answered: the main PC queues this one behind it, and both
       // replies are spoken here in turn (the wake word no longer stops a turn that's thinking).
@@ -798,16 +807,17 @@ export class Satellite {
     } else this.endVoiceTurn();
     const s = this.d.settings.get();
     // canSpeakHere: with the main PC out of reach its voice can't speak, but the Windows one can.
-    const vt: VoiceTurn = { speech: s.voice.speakReplies && v?.canSpeakHere() ? new SpeechSession(v, { target: "desktop" }) : null, text: "", early: new Map() };
+    const vt: VoiceTurn = { speech: s.voice.speakReplies && v?.canSpeakHere() ? new SpeechSession(v, { target: "desktop", resumable: true }) : null, text: "", early: new Map() };
     this.vt = vt;
-    v?.setThinking();
+    if (vt.speech) vt.status = new AbortController();
+    v?.setThinking(vt.status?.signal);
     const recent = this.voiceConv && Date.now() - this.voiceConv.at < 5 * 60_000 ? this.voiceConv.id : undefined;
     try {
       const r = await this.call<{ conversationId: string; assistantMessageId: string }>("chat.send", { conversationId: recent, text, source: "pc-voice" });
       if (this.vt !== vt) return;
       vt.conversationId = r.conversationId;
       vt.messageId = r.assistantMessageId;
-      this.voiceConv = { id: r.conversationId, at: Date.now() };
+      this.voiceConv = { id: r.conversationId, at: Date.now(), question: correctionBase(text) };
       this.noteOurs(r.conversationId);
       const early = vt.early.get(r.assistantMessageId);
       vt.early.clear();
@@ -815,6 +825,7 @@ export class Satellite {
     } catch (e) {
       if (this.vt !== vt) return;
       this.vt = null;
+      vt.status?.abort();
       // The conversation may be gone on the main PC: start fresh next time.
       if (/not found/i.test(errMsg(e))) this.voiceConv = null;
       this.d.log.warn("satellite voice turn failed", { err: errMsg(e) });
@@ -858,16 +869,19 @@ export class Satellite {
     const v = this.d.voice();
     // Speak anything the deltas didn't carry (e.g. a fallback error line).
     if (!vt.text.trim() && m.text.trim() && m.text !== "(stopped)") vt.speech?.push(m.text);
+    if (m.error || m.text === "(stopped)") vt.status?.abort();
     const followUp = !m.error && /\?\s*$/.test(stripMarkdown(m.text));
     // As on the main PC: after a spoken answer the mic stays open a few seconds (this PC's Settings.voice.followUp).
     const open = !followUp && !m.error && !!vt.speech && m.text !== "(stopped)" && this.d.settings.get().voice.followUp !== false;
-    void (vt.speech?.flush() ?? Promise.resolve()).catch(() => {}).then(() => v?.endTurn({ followUp, open }));
+    void (vt.speech?.flush() ?? Promise.resolve()).catch(() => {}).then(() => v?.endTurn(vt.speech?.cancelled() ? {} : { followUp, open }));
   }
 
   private async voiceConfirm(c: ConfirmRequest): Promise<void> {
     const vt = this.vt;
     if (!vt) return;
+    vt.status?.abort();
     await vt.speech?.flush().catch(() => {});
+    if (vt !== this.vt || vt.speech?.cancelled()) return;
     const s = this.d.settings.get();
     await this.d.speakConfirm(c.conversationId, c.confirmId, spokenQuestion(c.title, s.persona.honorific));
   }
@@ -894,6 +908,7 @@ export class Satellite {
     b?.speech?.cancel();
     const vt = this.vt;
     if (!vt && !b) return false;
+    vt?.status?.abort();
     vt?.speech?.cancel();
     this.vt = null;
     // The earlier turn first (cancelling it starts the queued one on the main PC), then the newer one.
@@ -905,6 +920,7 @@ export class Satellite {
 
   /** Esc / voice.stop: stop speaking here (the main PC may still finish the text). */
   stopSpeech(): void {
+    this.vt?.status?.abort();
     this.vtBehind?.speech?.cancel();
     this.vt?.speech?.cancel();
   }
@@ -916,6 +932,7 @@ export class Satellite {
     const vt = this.vt;
     if (!vt) return;
     this.vt = null;
+    vt.status?.abort();
     vt.speech?.cancel();
     this.d.voice()?.endTurn({ followUp: false });
   }

@@ -1,0 +1,79 @@
+.task-models {
+  container-type: inline-size;
+  padding: 4px 14px 14px;
+  font-size: 13px;
+}
+.task-models__row {
+  display: grid;
+  grid-template-columns: 1.02fr 1.27fr .75fr 1.27fr;
+  gap: 10px;
+  align-items: end;
+  padding: 10px;
+  border-radius: var(--r);
+}
+.task-models__row.is-match, .task-models__result {
+  background: var(--accent-dim);
+}
+.task-models__row > div {
+  align-self: center;
+  font-weight: 550;
+}
+.task-models__row label, .task-models__row .select, .task-models__row select {
+  min-width: 0;
+  width: 100%;
+}
+.task-models__row select {
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+.task-models__row label > span, .task-models small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-dim);
+  margin: 3px 0;
+}
+.task-models__bar, .task-models__choices, .task-models__offline, .task-models__result strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.task-models__bar {
+  padding: 8px 12px;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.task-models__test {
+  background: var(--surface);
+  border: 1px solid var(--line-control);
+  padding: 15px;
+  border-radius: var(--r);
+}
+.task-models p, .task-models__offline {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  margin: 5px 0 0;
+}
+.task-models .task-models__note { padding: 6px 10px; color: var(--text); }
+.task-models__choices { margin: 12px 0; }
+.task-models__choices [aria-pressed=true] { border-color: var(--accent); }
+.task-models__result {
+  border-radius: var(--r);
+  padding: 12px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.task-models__result strong { color: var(--accent); }
+.task-models__offline input { accent-color: var(--accent); }
+@container (max-width: 610px) {
+  .task-models__row { grid-template-columns: 1fr minmax(85px,.7fr) 1fr; gap: 5px; }
+  .task-models__row > div { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+}
+@container (max-width: 440px) {
+  .task-models__row { grid-template-columns: minmax(0,1fr) 90px; }
+  .task-models__row > label:last-child { grid-column: 1 / -1; }
+}

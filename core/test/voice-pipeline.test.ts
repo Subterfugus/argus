@@ -417,9 +417,16 @@ test("wake word worker: a crash clears ready and is reported; a stop isn't", asy
     return w;
   };
   const exits: string[] = [];
-  const fe = new FrontEnd({ log: quiet, cacheDir: tempDir("jv-fe-"), models: { vad: "vad.onnx", kws: null }, keywords: { sensitivity: 0.5, bareName: false }, onEvent: () => {}, onExit: (w) => exits.push(w), spawn });
+  const events: string[] = [];
+  const fe = new FrontEnd({ log: quiet, cacheDir: tempDir("jv-fe-"), models: { vad: "vad.onnx", kws: null }, keywords: { sensitivity: 0.5, bareName: false }, onEvent: e => events.push(e.t), onExit: (w) => exits.push(w), spawn });
   assert.deepEqual(await fe.start(), { vad: true, kws: true });
   assert.equal(fe.vadReady, true);
+  // A reset can overtake events posted by the old microphone.
+  fe.reset();
+  workers[0].emit("message", { t: "wake", epoch: 0 });
+  workers[0].emit("message", { t: "vad", epoch: 0 });
+  workers[0].emit("message", { t: "vad", epoch: 1 });
+  assert.deepEqual(events, ["ready", "vad"]);
   workers[0].emit("exit", 134);
   assert.equal(fe.vadReady, false);
   assert.equal(fe.kwsReady, false);

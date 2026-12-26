@@ -178,13 +178,22 @@ export class EchoReference {
   private micTotal = 0;
   private offset = -Infinity;
   private lastMicAt = 0;
+  private gains: { at: number; from: number; target: number; length: number }[] = [];
   private rs: StreamResampler | null = null;
-  /** Gain from the reference's full scale to what the mic hears (unknown; the filter learns it). */
 
   /** A mic frame of `n` samples arrived at `nowMs` (performance.now() / Date.now() — one clock). */
   onMic(n: number, nowMs: number): void {
     this.micTotal += n;
     const o = this.micTotal - (nowMs * SR) / 1000;
+    // After a suspended mic (e.g. a call), wall time has advanced without samples.
+    // Slow drift correction alone would misalign playback for minutes or hours.
+    if (nowMs - this.lastMicAt > 500 && this.offset - o > SR / 2) {
+      this.offset = o;
+      this.gains = [];
+      this.runStart = this.writeEnd = this.micTotal - n;
+      this.ring.fill(0);
+      if (this.rs) this.rs = new StreamResampler(this.rs.from, SR);
+    }
     // Earliest arrival = least latency. Let it sink slowly (≈1.5 ms/s) to follow clock drift.
     const decayed = this.offset - (nowMs - this.lastMicAt > 0 ? ((nowMs - this.lastMicAt) * SR) / 1000 / 600 : 0);
     this.offset = Number.isFinite(this.offset) ? Math.max(o, decayed) : o;
@@ -193,6 +202,22 @@ export class EchoReference {
 
   micTotalSamples(): number {
     return this.micTotal;
+  }
+
+  /** The native device changes the gain of samples already queued. Keep the unscaled PCM so
+   * delayed filters and delay estimation can still read the exact pre-duck history. */
+  duck(on: boolean, nowMs: number): void {
+    const at = this.micAt(nowMs);
+    this.gains.push({ at, from: this.gainAt(at), target: on ? 0.16 : 1, length: SR * (on ? 0.012 : 0.065) });
+    if (this.gains.length > 128) this.gains.shift();
+  }
+
+  private gainAt(index: number): number {
+    for (let i = this.gains.length - 1; i >= 0; i--) {
+      const g = this.gains[i];
+      if (index >= g.at) return g.from + (g.target - g.from) * Math.min(1, (index - g.at) / g.length);
+    }
+    return 1;
   }
 
   /** The mic sample index being captured at `nowMs` (by the smoothed clock). */
@@ -221,7 +246,9 @@ export class EchoReference {
     }
     // Never schedule further ahead than the ring can hold.
     if (start + f.length - this.micTotal > REF_CAPACITY - SR) return;
-    for (let i = this.writeEnd; i < start; i++) this.ring[i % REF_CAPACITY] = 0;
+    // Bound the work on the first syllable after a long idle period.
+    if (start - this.writeEnd >= REF_CAPACITY) this.ring.fill(0);
+    else for (let i = this.writeEnd; i < start; i++) this.ring[i % REF_CAPACITY] = 0;
     for (let i = 0; i < f.length; i++) this.ring[(start + i) % REF_CAPACITY] = f[i]!;
     this.writeEnd = start + f.length;
   }
@@ -237,9 +264,12 @@ export class EchoReference {
 
   /** The reference from absolute index `from`, `n` samples (zeros where nothing played). */
   read(from: number, n: number, out: Float64Array = new Float64Array(n)): Float64Array {
+    const last = this.gains.at(-1);
+    const scaled = last && (last.target !== 1 || from < last.at + last.length);
     for (let i = 0; i < n; i++) {
       const idx = from + i;
       out[i] = idx < 0 || idx >= this.writeEnd || idx < this.writeEnd - REF_CAPACITY + SR ? 0 : this.ring[idx % REF_CAPACITY]!;
+      if (scaled) out[i] *= this.gainAt(idx);
     }
     return out;
   }
@@ -484,6 +514,30 @@ export class EchoCanceller {
     const f = new Float32Array(out.length);
     for (let i = 0; i < out.length; i++) f[i] = out[i]! / 32768;
     return f;
+  }
+
+  /** Only at an attempted gain change. Test 40 ms of the raw mic against plausible playback
+   * delays. A loud, highly correlated onset is still the speakers while MDF converges. */
+  playbackDominates(): boolean {
+    const offset = this.suppress ? this.N : 0;
+    const n = 640, end = this.inIdx - offset;
+    if (this.micHistLen < n + offset || !this.active) return false;
+    const mic = this.micHist.subarray(this.micHistLen - offset - n, this.micHistLen - offset);
+    const ref = this.ref.read(end - n - this.maxLag, n + this.maxLag);
+    let power = 0;
+    for (let i = 0; i < n; i += 5) power += mic[i] ** 2;
+    // Silence on the physical mic while the residual spikes is a filter artefact.
+    if (power < 0.008) return true;
+    for (let j = this.maxLag; j >= 0; j -= 2) {
+      let dot = 0, refPower = 0;
+      for (let i = 0; i < n; i += 5) {
+        const v = ref[i + j];
+        dot += mic[i] * v;
+        refPower += v * v;
+      }
+      if (refPower > 0.001 && dot * dot > 0.63 * power * refPower) return true;
+    }
+    return false;
   }
 
   private pushMicHist(d: Float64Array): void {

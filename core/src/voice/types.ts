@@ -6,11 +6,12 @@
  *   wake/ptt → "listening" (VAD endpointing) → "transcribing" (STT) → deps.onUtterance(text)
  *   core then calls voice.setThinking(); the reply is spoken via createSpeech(...) → "speaking"
  *   when speech playback finishes (Tauri sends {"t":"played"}) → back to "idle".
- * Barge-in: wake word or PTT while "speaking"/"thinking" → stopSpeaking() + start listening,
- *   and deps.onBargeIn() so core can cancel the in-flight turn if it wants.
+ * Barge-in: verified talk-over while thinking/speaking, or wake word/PTT during playback,
+ *   flushes speakers and calls deps.onBargeIn(). Explicit activation while thinking queues a turn.
  */
-import type { GoogleVoiceStatus, Settings, VoiceState } from "@jarvis/protocol";
+import type { GoogleVoiceStatus, Settings, VoiceDiagnostics, VoiceState } from "@jarvis/protocol";
 import type { Logger } from "../util/log.ts";
+import type { LatencyEvent, TranscriptPlan, VoiceLatency, VoiceTuning } from "./realtime.ts";
 import type { FallbackVoice } from "./windows.ts";
 
 /** Implemented by the server: the /audio/out socket(s) to Tauri. All methods are no-ops if not connected. */
@@ -23,6 +24,8 @@ export interface AudioOut {
   end(id: string): void;
   /** Flush & stop playback immediately (barge-in). */
   stop(): void;
+  /** Temporary gain change on the desktop playback queue, including PCM already sent. */
+  duck?(id: string, on: boolean): void;
   /** Called when Tauri reports {"t":"played","id"}. Returns an unsubscribe fn. */
   onPlayed(cb: (id: string) => void): () => void;
 }
@@ -34,9 +37,9 @@ export interface SpeechEngine {
    * One sentence in a voice. onPiece receives the audio as it arrives (float, at sampleRate());
    * the result is the whole sentence. Null when cancelled.
    */
-  synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void): Promise<{ samples: Float32Array; sampleRate: number; ms: number } | null>;
+  synth(text: string, voiceId: string, speed: number, isCancelled: () => boolean, onPiece?: (samples: Float32Array) => void, signal?: AbortSignal): Promise<{ samples: Float32Array; sampleRate: number; ms: number } | null>;
   /** Start on a sentence that is coming up (text already prepared), so synth() finds it ready. */
-  prefetch?(text: string, voiceId: string, speed: number): void;
+  prefetch?(text: string, voiceId: string, speed: number, signal?: AbortSignal): void;
   /**
    * Another PC speaks the sentence. It prepares the text and trims the silence around the audio itself,
    * so it is given each sentence as written and what comes back is played as it is.
@@ -50,7 +53,24 @@ export interface BorrowedVoice extends SpeechEngine {
   available(): boolean;
 }
 
+export interface UtteranceMeta {
+  reason: "wake" | "ptt" | "followup" | "always";
+  sttMs: number;
+  audioMs: number;
+  open?: boolean;
+  latency?: VoiceLatency;
+  plan?: TranscriptPlan;
+  interrupted?: boolean;
+}
+
 export interface VoiceDeps {
+  /** In-process replay and timing hooks. Neither the audio nor transcripts are part of timing reports. */
+  tuning?: VoiceTuning;
+  onLatency?(event: LatencyEvent): void;
+  /** Pure planning only, e.g. an exact light name. The result can warm a local cache, never start an action. */
+  onPrepareReply?(text: string): string | undefined | Promise<string | undefined>;
+  /** Warm an existing connection or local resource. Never send words or start a model turn. */
+  onPredict?(task: TranscriptPlan["task"]["kind"]): void;
   /** Models live in <dataDir>/models. */
   dataDir: string;
   log: Logger;
@@ -73,7 +93,7 @@ export interface VoiceDeps {
   /** A complete user utterance. Core routes it to chat or to a pending spoken confirmation. */
   /** `open`: heard in the listening window after a reply that wasn't a question (a closing "thanks" may end it). */
   /** `reason` "always": heard in always-on listening, without the wake word, and judged to be meant for Argus. */
-  onUtterance(text: string, meta: { reason: "wake" | "ptt" | "followup" | "always"; sttMs: number; audioMs: number; open?: boolean }): void;
+  onUtterance(text: string, meta: UtteranceMeta): void;
   /** User interrupted (barge-in) while Argus was thinking/speaking. */
   onBargeIn(): void;
   /** ADDITIVE (1.14): always-on listening was switched on or off (by the user, auto-off, or voice being turned off). */
@@ -126,6 +146,9 @@ export interface WavChunk {
 }
 
 export interface SpeechOptions {
+  latency?: VoiceLatency;
+  resumable?: boolean;
+  conversational?: boolean;
   voice?: string; // default settings.persona.voice
   speed?: number; // default settings.persona.speechRate
   /** "desktop" → /audio/out to Tauri (drives voice state "speaking");
@@ -137,6 +160,7 @@ export interface SpeechOptions {
 
 export interface SpeechStream {
   id: string;
+  isCancelled?(): boolean;
   /** Append streamed reply text; it is sentence-chunked, markdown-stripped and synthesized in order. */
   push(textDelta: string): void;
   /** Speak up to here now (a tool is about to run): a sentence that ends the text so far isn't held back. */
@@ -168,12 +192,16 @@ export interface VoiceService {
   installModels(onProgress: (s: VoiceModelStatus[]) => void): Promise<void>;
   /** Mic PCM frames from /audio/in. */
   pushAudio(pcm: Int16Array): void;
+  audioDisconnected?(direction: "in" | "out"): void;
+  diagnostics?(reset?: boolean): VoiceDiagnostics;
+  speaker?(action: "enroll" | "forget" | "cancel"): Promise<{ enrolled: boolean }>;
+  resumeReply?(): boolean;
   micInfo(device: string): void;
   ptt(down: boolean): void;
   /** Esc in overlay / voice.stop: stop speaking and cancel any capture. */
   cancel(): void;
   /** Core is working on the reply (state → thinking). */
-  setThinking(): void;
+  setThinking(statusSignal?: AbortSignal): void;
   /** Core finished the turn without (more) speech; return to idle (or follow-up listening if requested). */
   /**
    * `followUp`: the reply asked something, listen for the answer. `open`: the reply didn't, but keep the mic open a

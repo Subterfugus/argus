@@ -295,14 +295,30 @@ export class Db {
     }
   }
 
+  // The same small set of reads and writes runs on every turn. Keep the cache
+  // per connection and bounded, even for generated IN lists and one-off SQL.
+  private statements = new Map<string, ReturnType<DatabaseSync["prepare"]>>();
+  private statement(q: string) {
+    if (q.length > 4096) return this.sql.prepare(q);
+    let stmt = this.statements.get(q);
+    if (!stmt) {
+      stmt = this.sql.prepare(q);
+      if (this.statements.size >= 192) this.statements.delete(this.statements.keys().next().value!);
+      this.statements.set(q, stmt);
+    }
+    return stmt;
+  }
+
   all<T = Row>(q: string, ...params: SQLInputValue[]): T[] {
-    return this.sql.prepare(q).all(...params) as T[];
+    return this.statement(q).all(...params) as T[];
   }
   get<T = Row>(q: string, ...params: SQLInputValue[]): T | undefined {
-    return this.sql.prepare(q).get(...params) as T | undefined;
+    return this.statement(q).get(...params) as T | undefined;
   }
   run(q: string, ...params: SQLInputValue[]): { changes: number } {
-    const r = this.sql.prepare(q).run(...params);
+    // SQLite can retain the last bound blob until the next execution.
+    const stmt = params.some(v => ArrayBuffer.isView(v)) ? this.sql.prepare(q) : this.statement(q);
+    const r = stmt.run(...params);
     return { changes: Number(r.changes) };
   }
 
@@ -321,11 +337,11 @@ export class Db {
   }
 
   getMeta(key: string): string | undefined {
-    const r = this.sql.prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
+    const r = this.statement("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
     return r?.value;
   }
   setMeta(key: string, value: string): void {
-    this.sql.prepare("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+    this.statement("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
   }
 
   close(): void {

@@ -1,6 +1,6 @@
 {
   "name": "@jarvis/core",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "private": true,
   "type": "module",
   "description": "Argus core sidecar: brain, providers, tools, memory, voice pipeline, servers.",
@@ -15,6 +15,8 @@
     "voice-test": "node --experimental-transform-types --no-warnings scripts/voice-roundtrip.ts",
     "voice-eval-tts": "node --experimental-transform-types --no-warnings scripts/voice-eval-tts.ts",
     "voice-eval-wake": "node --experimental-transform-types --no-warnings scripts/voice-eval-wake.ts",
+    "voice-replay": "node --experimental-transform-types --no-warnings scripts/voice-replay.ts",
+    "voice-acoustic": "node --experimental-transform-types --no-warnings scripts/voice-acoustic.ts",
     "smoke": "node --experimental-transform-types --no-warnings scripts/provider-smoke.ts",
     "llm-lifecycle": "node --experimental-transform-types --no-warnings scripts/llm-lifecycle.ts",
     "call-eval": "node --experimental-transform-types --no-warnings scripts/call-routing-eval.ts",

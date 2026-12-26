@@ -578,6 +578,8 @@ const providers = [
     available: false,
     detail: "Run `codex login` to connect",
     models: [
+      { id: "gpt-6.1-terra", label: "GPT-6.1 Terra", tier: "frontier" },
+      { id: "gpt-6.3-astra", label: "GPT-6.3 Astra", tier: "frontier" },
       { id: "gpt-6.2-sol", label: "GPT-6.2 sol", tier: "frontier" },
       { id: "gpt-6.2-terra", label: "GPT-6.2 terra", tier: "frontier" },
     ],
@@ -944,6 +946,7 @@ const t3 = EMPTY
     ];
 
 let voiceState = settings.voice.enabled ? "idle" : "off";
+let enrolled = false;
 /** Always-on listening: voice.alwaysOn, /mock/alwayson?on=1|0. */
 let alwaysOn = false;
 /** How often voice.alwaysOn switched it, for the shot script's long-press check (/mock/alwayson reports it). */
@@ -1732,7 +1735,10 @@ async function handleRpc(ws, method, params) {
       const c = conversations.get(params.id);
       if (!c) throw new Error("Conversation not found");
       await sleep(180);
-      return { conversation: pub(c.summary), messages: c.messages };
+      const end = params.beforeId ? c.messages.findIndex(m => m.id === params.beforeId) : -1;
+      const rows = end >= 0 ? c.messages.slice(0, end) : c.messages;
+      const more = !!params.limit && rows.length > params.limit;
+      return { conversation: pub(c.summary), messages: more ? rows.slice(-params.limit) : rows, more };
 
     }
     case "conversations.delete": {
@@ -1793,6 +1799,8 @@ async function handleRpc(ws, method, params) {
       r?.(params.approved);
       return { ok: true };
     }
+    case "chat.prewarm":
+      return { ok: true };
     case "settings.get":
       return settings;
     case "settings.set":
@@ -1837,7 +1845,7 @@ async function handleRpc(ws, method, params) {
       mockBrave = !!params.key;
       return { engine: mockBrave ? "brave" : "duckduckgo", braveKey: mockBrave, claude: mockClaudeSearch };
     case "providers.list":
-      return providers;
+      return providers.map(p => p.id === "codex" || p.id === "claude" ? { ...p, available: setup[p.id] } : p);
     case "memory.list": {
       const q = params?.query?.toLowerCase();
       return q ? memories.filter((m) => m.text.toLowerCase().includes(q)) : memories;
@@ -1887,6 +1895,11 @@ async function handleRpc(ws, method, params) {
     case "voice.stop":
       if (!pinnedVoice) setVoice("idle");
       return { ok: true };
+    case "voice.diagnostics":
+      return { enrolled, turns: 0, interruptions: 0, ducks: 0, errors: 0, empty: 0, disconnected: 0, filtered: 0, partialMs: 396, pauseMs: 0, intervals: [] };
+    case "voice.speaker":
+      if (params.action !== "cancel") enrolled = params.action === "enroll";
+      return { enrolled };
     case "voice.alwaysOn":
       if (typeof params?.on === "boolean") {
         if (!settings.voice.enabled) throw new Error("Voice is turned off in Settings → Voice.");

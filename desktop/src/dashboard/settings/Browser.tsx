@@ -1,20 +1,12 @@
+import { openJarvisBrowser } from "@/lib/openers";
 import { useState } from "react";
 import type { DeepPartial, Settings } from "@jarvis/protocol";
 import { Button, Switch } from "@/components/ui";
-import { patchSettings, toast, useJarvis } from "@/lib/store";
-import { openBrowserWindow, useBrowsesElsewhere } from "@/lib/appBrowser";
+import { patchSettings, useJarvis } from "@/lib/store";
+import { useBrowsesElsewhere } from "@/lib/appBrowser";
 import { Group, Row } from "./Settings";
 
 // ───────────────────────── The built-in browser (1.19) ─────────────────────────
-
-/** Open Argus's browser (the rail, the palette, this page). */
-export async function openJarvisBrowser(): Promise<void> {
-  try {
-    await openBrowserWindow();
-  } catch (e) {
-    toast({ title: "Couldn't open the browser", body: e instanceof Error ? e.message : String(e), level: "error" }, 10_000);
-  }
-}
 
 export function BrowserSection() {
   const conn = useJarvis((x) => x.conn);

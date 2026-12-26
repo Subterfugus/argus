@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, BadgeCheck, Check, CheckCheck, ChevronRight, ClipboardCopy, Clock, Cpu, MessageSquare, PanelLeft, Paperclip, Pencil, Pin, PinOff, Plus, RotateCcw, Search, Sparkles, Square, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { ChatMessage, ConversationSearchHit, ConversationSummary } from "@jarvis/protocol";
@@ -9,7 +9,7 @@ import { effectiveChoice, modelLabel } from "@/lib/models";
 import { Button, Empty, IconButton, MenuButton, Skeleton, Spinner, cx, type MenuItem } from "@/components/ui";
 import { dayBucket, greeting, relativeTime } from "@/lib/format";
 import { isTauri, native } from "@/lib/native";
-import { NEW_CHAT_DRAFT, loadConversation, loadMoreConversations, rpc, rpcSafe, sendingCount, setDraftText, toast, useJarvis, watchConversation } from "@/lib/store";
+import { NEW_CHAT_DRAFT, completeConversation, loadConversation, loadMoreConversations, rpc, rpcSafe, sendingCount, setDraftText, toast, useJarvis, warmChat, watchConversation } from "@/lib/store";
 import { Snippet, useChatSearch } from "@/components/ChatSearch";
 import { sendDraft } from "@/lib/sendDraft";
 import { useNav } from "./Dashboard";
@@ -596,6 +596,18 @@ async function setChatModel(id: string, v: ModelChoice | null) {
   else if (before) patch(before);
 }
 
+// Keep every message mounted for selection, find and scroll anchoring. A delta
+// changes only the block containing the streaming reply.
+const BLOCK = 40;
+const MessageBlock = memo(function MessageBlock({ rows, streaming, actionsFor }: {
+  rows: ChatMessage[];
+  streaming: Record<string, true>;
+  actionsFor: (m: ChatMessage) => MessageActions | undefined;
+}) {
+  return rows.map(m => <MessageView key={m.id} msg={m} streaming={!!streaming[m.id]} actions={actionsFor(m)} />);
+}, (a, b) => a.streaming === b.streaming && a.actionsFor === b.actionsFor &&
+  a.rows.length === b.rows.length && a.rows.every((m, i) => m === b.rows[i]));
+
 function Thread({
   id,
   focus,
@@ -625,10 +637,12 @@ function Thread({
   const [loadError, setLoadError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const previousScroll = useRef(0);
   const queuedCount = useJarvis((s) => (id ? (s.queued[id]?.length ?? 0) : 0));
 
   // On screen: fetched again after a reconnect (store.resyncConversations).
   useEffect(() => (id ? watchConversation(id) : undefined), [id]);
+  useEffect(() => { if (conn === "connected") warmChat(id); }, [id, conn]);
 
   const reload = useCallback(() => {
     if (!id) return;
@@ -638,7 +652,16 @@ function Thread({
       .catch((e) => setLoadError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, [id]);
-  const hasCache = useJarvis((s) => !!id && !!s.historyLoaded[id]);
+  const loaded = useJarvis(s => id ? s.historyLoaded[id] : undefined);
+  const hasCache = !!loaded;
+  const [paging, setPaging] = useState(false);
+  const earlier = useCallback(() => {
+    if (!id || paging || typeof loaded !== "string") return;
+    setPaging(true);
+    void loadConversation(id, false, "page")
+      .catch(() => toast({ title: "Couldn't load earlier messages", level: "error" }))
+      .finally(() => setPaging(false));
+  }, [id, loaded, paging]);
   useEffect(() => {
     if (!id || hasCache || conn !== "connected") return;
     reload();
@@ -660,11 +683,37 @@ function Thread({
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages, confirms.length, queuedCount, listOpen]);
 
+  // Chromium can anchor the "Load earlier" button (or nothing at scrollTop 0)
+  // instead of the first message. Preserve that message's position across a
+  // prepend, including any movement while the request was in flight.
+  const firstRow = useRef<{ chat: string; message: string; offset: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const prior = firstRow.current;
+    firstRow.current = null;
+    if (!el || !id || !loaded) return;
+    if (prior?.chat === id && prior.message !== loaded) {
+      const row = el.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(prior.message)}"]`);
+      if (row) {
+        const top = stick.current ? el.scrollHeight : previousScroll.current + row.offsetTop - prior.offset;
+        el.scrollTo({ top, behavior: "instant" });
+        previousScroll.current = el.scrollTop;
+      }
+    }
+    if (typeof loaded === "string") {
+      const first = el.querySelector<HTMLElement>("[data-msg-id]");
+      if (first?.dataset.msgId) firstRow.current = { chat: id, message: first.dataset.msgId, offset: first.offsetTop };
+    }
+  }, [id, loaded]);
+
   // Opened from a search result: bring the matching message into view and flash it.
   useEffect(() => {
     if (!focus || !hasCache) return;
     const el = scrollRef.current?.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(focus.messageId)}"]`);
-    if (!el) return;
+    if (!el) {
+      if (id && typeof loaded === "string") void completeConversation(id, "jump").catch(() => toast({ title: "Couldn't find this message", level: "error" }));
+      return;
+    }
     stick.current = false;
     el.scrollIntoView({ block: "center" });
     el.classList.remove("is-found");
@@ -675,12 +724,11 @@ function Thread({
       clearTimeout(t);
       el.classList.remove("is-found");
     };
-  }, [focus, hasCache]);
+  }, [focus, hasCache, loaded === true, id]);
 
   const isStreaming = messages?.some((m) => streaming[m.id]) ?? false;
   const visible = messages?.filter((m) => m.role === "user" || m.role === "assistant") ?? [];
-  const lastAssistant = [...visible].reverse().find((m) => m.role === "assistant");
-  const lastIsReply = visible.length > 0 && visible[visible.length - 1]?.role === "assistant";
+  const lastReply = visible.at(-1)?.role === "assistant" ? visible.at(-1)?.id : undefined;
   const pending = confirms.length > 0;
 
   const retry = useCallback(() => {
@@ -712,12 +760,12 @@ function Thread({
     },
     [id],
   );
-  const actionsFor = (m: (typeof visible)[number]): MessageActions | undefined => {
+  const actionsFor = useCallback((m: ChatMessage): MessageActions | undefined => {
     if (isStreaming || pending || conn !== "connected") return undefined;
-    if (m.role === "assistant") return m.id === lastAssistant?.id && lastIsReply ? { onRetry: retry, onRetryWith: retryWith } : undefined;
+    if (m.role === "assistant") return m.id === lastReply ? { onRetry: retry, onRetryWith: retryWith } : undefined;
     // A message a shutdown or crash left without a reply can be answered now (core marks it).
     return { onEdit: (text) => edit(m.id, text), ...(m.unanswered ? { onRetry: retry } : {}) };
-  };
+  }, [isStreaming, pending, conn, lastReply, retry, retryWith, edit]);
 
   return (
     <section className="thread" aria-label={conv?.title ?? "New chat"}>
@@ -731,7 +779,7 @@ function Thread({
         />
         <h2 className="thread__title" title={conv?.title || undefined}>{conv?.title ?? "New chat"}</h2>
         <ModelPicker value={choice} onChange={pick} onUseDefault={() => pick(null)} followsDefault={followsDefault} defaultValue={defaultChoice} disabled={conn !== "connected"} />
-        {id && visible.length > 0 && <CopyChatButton title={conv?.title} messages={visible} />}
+        {id && visible.length > 0 && <CopyChatButton id={id} title={conv?.title} />}
         {!listOpen && id && <IconButton icon={<Plus size={17} />} label="New chat" title="New chat (Ctrl+N)" onClick={onNewChat} />}
       </header>
       <div
@@ -740,9 +788,15 @@ function Thread({
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const up = el.scrollTop < previousScroll.current;
+          previousScroll.current = el.scrollTop;
+          if (up && !stick.current && el.scrollTop < 420 && conn === "connected") earlier();
         }}
       >
         <div className="thread__inner">
+          {typeof loaded === "string" && <div>
+            <Button size="sm" variant="ghost" loading={paging} onClick={earlier} disabled={conn !== "connected"}>Load earlier messages</Button>
+          </div>}
           {!id ? (
             <NewChatHero
               onPick={(t) => {
@@ -764,7 +818,9 @@ function Thread({
           ) : loadError ? (
             <Empty title="This chat didn't load" body={loadError} action={<Button onClick={reload}>Try again</Button>} />
           ) : (
-            visible.map((m) => <MessageView key={m.id} msg={m} streaming={!!streaming[m.id]} actions={actionsFor(m)} />)
+            Array.from({ length: Math.ceil(visible.length / BLOCK) }, (_, i) => (
+              <MessageBlock key={visible[i * BLOCK]!.id} rows={visible.slice(i * BLOCK, (i + 1) * BLOCK)} streaming={streaming} actionsFor={actionsFor} />
+            ))
           )}
           {confirms.map((c) => (
             <ConfirmCard key={c.confirmId} req={c} autoFocus={false} />
@@ -792,7 +848,7 @@ function chatMarkdown(title: string | undefined, messages: ChatMessage[], name: 
   return `${parts.join("\n\n")}\n`;
 }
 
-function CopyChatButton({ title, messages }: { title?: string; messages: ChatMessage[] }) {
+function CopyChatButton({ id, title }: { id: string; title?: string }) {
   const name = useJarvis((s) => s.settings?.persona.name || "Argus");
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -807,7 +863,7 @@ function CopyChatButton({ title, messages }: { title?: string; messages: ChatMes
       label={copied ? "Copied" : "Copy chat as Markdown"}
       icon={copied ? <Check size={14} /> : <ClipboardCopy size={14} />}
       onClick={() =>
-        void navigator.clipboard.writeText(chatMarkdown(title, messages, name)).then(
+        void completeConversation(id, "copy").then(messages => navigator.clipboard.writeText(chatMarkdown(title, messages, name))).then(
           () => setCopied(true),
           (e) => toast({ title: "Couldn't copy the chat", body: e instanceof Error ? e.message : String(e), level: "error" }),
         )

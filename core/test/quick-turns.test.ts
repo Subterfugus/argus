@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import type { ChatMessage, LightDevice, LightsStatus } from "@jarvis/protocol";
+import { VoiceLatency, type VoiceStage } from "../src/voice/realtime.ts";
 import { Core } from "../src/core.ts";
 import { historyTranscript, type TurnInput } from "../src/providers/types.ts";
 import { lightsTools, type LightsProvider, type LightsSetParams } from "../src/lights/index.ts";
@@ -94,6 +95,139 @@ async function until(f: () => boolean, ms = 4000) {
     await new Promise((r) => setTimeout(r, 2));
   }
 }
+
+test("voice questions use the local clock or safe calculator without asking a provider", async () => {
+  const t = makeCore();
+  try {
+    let titles = 0;
+    (t.core.chat as unknown as { d: { fastComplete: unknown } }).d.fastComplete = async () => { titles++; return "Model title"; };
+    const stages: VoiceStage[] = [];
+    for (const [text, expected, tool] of [
+      ["What time is it?", /^It's (?:\d{1,2}(?::\d\d)? [ap]m|midnight|noon)\.$/, false],
+      ["What's today's date?", /^It's \d+ [a-z]+ \d{4}\.$/i, false],
+      ["What day is it?", /^It's [A-Z][a-z]+day\.$/, false],
+      ["What's twenty five times 4?", /^100\.$/, true],
+      ["Convert 90 minutes to hours.", /^1\.5 h\.$/, true],
+    ] as const) {
+      const latency = new VoiceLatency(1, event => stages.push(event.stage));
+      const r = t.core.chat.send({ text, source: "desktop-voice" }, null, { latency });
+      await t.core.chat.turnDone(r.conversationId);
+      const reply = t.done.at(-1)!;
+      assert.equal(reply.modelLabel, "Quick command");
+      assert.match(reply.text, expected);
+      assert.deepEqual(reply.toolCalls?.map(c => [c.name, c.status]) ?? [], tool ? [["calculate", "done"]] : []);
+    }
+    assert.equal(titles, 0);
+    assert.ok(!stages.includes("model") && !stages.includes("modelDone"));
+    assert.equal(t.modelTurns(), 0);
+    assert.equal(t.lights.calls.length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test("named lamps and groceries use their normal tools without an answer or title model", async () => {
+  const t = makeCore();
+  try {
+    let titles = 0;
+    (t.core.chat as unknown as { d: { fastComplete: unknown } }).d.fastComplete = async () => { titles++; return "Model title"; };
+    const shopping = t.core.lists.add("Shopping", ["coffee"]).list;
+    for (const [text, tool] of [
+      ["Turn off the desk lamp.", "lights_set"],
+      ["Add apples to my list.", "list"],
+      ["Add apples to my shopping list.", "list"],
+    ]) {
+      const r = t.core.chat.send({ text, source: "desktop-voice" }, null);
+      await t.core.chat.turnDone(r.conversationId);
+      const reply = t.done.at(-1)!;
+      assert.equal(reply.modelLabel, "Quick command", text);
+      assert.deepEqual(reply.toolCalls?.map(c => [c.name, c.status]), [[tool, "done"]]);
+      assert.equal(t.core.chat.summary(r.conversationId)?.title, text);
+    }
+    assert.equal(titles, 0);
+    assert.equal(t.modelTurns(), 0);
+    assert.deepEqual(t.lights.calls, [{ id: "b", on: false }]);
+    assert.equal(t.done[0].text, "Desk lamp off.");
+    assert.match(t.done[1].text, /^Added apples\. Shopping now has 2 open\.$/);
+    assert.equal(t.done[1].toolCalls?.[0].visual?.kind, "checklist");
+    assert.match(t.done[2].text, /already on it/i);
+    assert.deepEqual(t.core.lists.all().map(l => l.id), [shopping.id]);
+    assert.deepEqual(t.core.lists.get(shopping.id).items.map(i => i.text), ["coffee", "apples"]);
+  } finally {
+    await t.close();
+  }
+});
+
+test("a shopping list deleted between shortcut planning and execution stays deleted", async () => {
+  const t = makeCore();
+  try {
+    const shopping = t.core.lists.add("Shopping", ["coffee"]).list;
+    const d = (t.core.chat as unknown as { d: import("../src/chat.ts").ChatDeps }).d;
+    const plan = d.quickTurn!;
+    d.quickTurn = async (text, info) => {
+      const candidate = await plan(text, info);
+      t.core.lists.removeList(shopping.id);
+      return candidate;
+    };
+    const r = t.core.chat.send({ text: "Add milk to my shopping list.", source: "desktop-voice" }, null);
+    await t.core.chat.turnDone(r.conversationId);
+    assert.deepEqual(t.core.lists.all(), []);
+    assert.match(t.done[0].text, /deleted/i);
+    assert.equal(t.modelTurns(), 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test("ignored devices, ambiguous lists, locked phones and confirm-all never run the new shortcuts", async () => {
+  const t = makeCore();
+  try {
+    (t.core.chat as unknown as { d: { fastComplete: unknown } }).d.fastComplete = async () => "Mock title";
+    const send = async (text: string, locked = false) => {
+      const r = t.core.chat.send({ text, source: locked ? "phone-voice" : "desktop-voice", locked }, null);
+      await t.core.chat.turnDone(r.conversationId);
+      assert.equal(t.done.at(-1)?.text, "model answer", text);
+    };
+    await send("Add apples to my list.");
+    assert.deepEqual(t.core.lists.all(), []);
+    t.core.lists.add("Shopping", ["coffee"]);
+    await send("Add milk to my shopping list.", true);
+    await send("Turn off the desk lamp.", true);
+    t.core.lists.add("Packing", ["tent"]);
+    await send("Add apples to my list.");
+    await send("Add milk if needed to my shopping list.");
+    await t.core.ignoredLights.set("b", true);
+    await send("Turn off the desk lamp.");
+    await t.core.ignoredLights.set("b", false);
+    t.core.settings.patch({ autonomy: "confirm-all" });
+    await send("Turn off the desk lamp.");
+    await send("Add apples to my shopping list.");
+    assert.deepEqual(t.lights.calls, []);
+    assert.deepEqual(t.core.lists.get("Shopping").items.map(i => i.text), ["coffee"]);
+  } finally {
+    await t.close();
+  }
+});
+
+test("locked phones, text chat and confirm-all keep their existing question handling", async () => {
+  const t = makeCore();
+  try {
+    const text = "What is 2 plus 3?";
+    for (const params of [{ text, source: "phone-voice", locked: true }, { text, source: "desktop-text" }] as const) {
+      const r = t.core.chat.send(params, null);
+      await t.core.chat.turnDone(r.conversationId);
+      assert.equal(t.done.at(-1)?.text, "model answer");
+    }
+    assert.ok(!t.inputs[0].tools.some(tool => tool.name === "calculate"));
+    t.core.settings.patch({ autonomy: "confirm-all" });
+    const r = t.core.chat.send({ text, source: "desktop-voice" }, null);
+    await t.core.chat.turnDone(r.conversationId);
+    assert.equal(t.modelTurns(), 3);
+    assert.equal(t.done.at(-1)?.text, "model answer");
+  } finally {
+    await t.close();
+  }
+});
 
 test("'turn the lights off' from the PC: no model, every light off, a short reply saved with its tool chip", async () => {
   const t = makeCore();
@@ -326,6 +460,47 @@ test("quick commands are still told to the chat's own session after a turn that 
       assert.equal(input.session, undefined);
       assert.match(historyTranscript(input.history), /User: lights off\nAssistant: Lights off\./);
       assert.doesNotMatch(input.context, /Done without you/);
+    }
+  } finally {
+    await t.close();
+  }
+});
+
+test("interrupted date corrections keep one chat, and local resume bypasses the provider", async () => {
+  const t = makeCore();
+  try {
+    const c = t.core as unknown as {
+      onUtterance(text: string, meta: import("../src/voice/types.ts").UtteranceMeta): void;
+      voiceConv: { id: string };
+      voice: unknown;
+    };
+    const timing = { sttMs: 42, audioMs: 890 };
+    c.onUtterance("What's the weather today?", { reason: "ptt", ...timing });
+    const id = c.voiceConv.id;
+    await t.core.chat.turnDone(id);
+    c.onUtterance("Actually make that tomorrow.", { reason: "followup", interrupted: true, ...timing });
+    await t.core.chat.turnDone(id);
+    assert.equal(c.voiceConv.id, id);
+    assert.equal(t.modelTurns(), 2);
+    assert.equal(t.inputs[1].user.text, "What's the weather tomorrow?");
+    let resumes = 0;
+    c.voice = { resumeReply: () => ++resumes > 0 };
+    c.onUtterance("Carry on.", { reason: "followup", ...timing });
+    assert.equal(resumes, 1);
+    assert.equal(t.modelTurns(), 2);
+  } finally {
+    await t.close();
+  }
+});
+
+test("speaker setup and diagnostics are restricted to the local desktop", async () => {
+  const t = makeCore();
+  try {
+    const { handlers } = t.core.hub as unknown as { handlers: Map<string, (p: unknown, c: unknown) => unknown> };
+    for (const rpc of ["voice.diagnostics", "voice.speaker"]) {
+      for (const auth of ["phone", "pc"]) {
+        assert.throws(() => handlers.get(rpc)!({ action: "enroll" }, { auth }), /Only the desktop app/);
+      }
     }
   } finally {
     await t.close();

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui";
 import { native } from "@/lib/native";
 import { levels, useJarvis } from "@/lib/store";
+import { orbPalette, useOrbColor } from "@/orb/palettes";
 import type { ViewId } from "@/dashboard/Dashboard";
 import type { Bead, EclipseScene, Pose } from "./scene";
 import { Beat, beadAt, blend, clamp, fly, limbX, Pace, placeOf, poseFor, QUALITY_STEPS, smooth, stateWeights, VoiceTrail, type Place, type Spot } from "./motion";
@@ -25,12 +26,13 @@ const LIVELY = new Set(["listening", "transcribing", "speaking"]);
 /** The browser preview can ask for the simple version, or for one step of quality (screenshots). */
 const preview = new URLSearchParams(location.search);
 
-export default function Stage({ view }: { view: ViewId }) {
+export default function Stage({ view, themed }: { view: ViewId; themed: boolean }) {
   const conn = useJarvis((s) => s.conn);
   const voice = useJarvis((s) => s.voiceState);
   const ptt = useJarvis((s) => s.pttDown);
   const alwaysOn = useJarvis((s) => s.alwaysOn);
   const warm = useJarvis((s) => s.confirms.length > 0);
+  const accent = orbPalette(useOrbColor()).accent;
   const state = conn !== "connected" ? "disconnected" : ptt && voice === "idle" ? "listening" : voice;
   const [flat, setFlat] = useState(preview.get("ecl") === "flat");
   const [attempt, setAttempt] = useState(0);
@@ -38,10 +40,10 @@ export default function Stage({ view }: { view: ViewId }) {
   const kick = useRef(() => {});
   const again = useRef(0), wait = useRef(AGAIN);
   useEffect(() => () => clearTimeout(again.current), []);
-  const inputs = useRef({ view, state, alwaysOn, warm });
-  inputs.current = { view, state, alwaysOn, warm };
+  const inputs = useRef({ view, state, alwaysOn, warm, accent, themed });
+  inputs.current = { view, state, alwaysOn, warm, accent, themed };
 
-  useEffect(() => kick.current(), [view, state, alwaysOn, warm]);
+  useEffect(() => kick.current(), [view, state, alwaysOn, warm, accent, themed]);
 
   // The voice's level comes from the desktop app only while someone asks for it.
   const hearing = LIVELY.has(state) || view === "home" || alwaysOn;
@@ -67,20 +69,29 @@ export default function Stage({ view }: { view: ViewId }) {
     let W = root.clientWidth, H = root.clientHeight;
     let clock = 0, last = performance.now(), asked = 0, raf = 0, timer = 0, running = false;
     let x = 0, y = 0, tx = 0, ty = 0, level = 0, power = 0.3, glow = 0, show = 0, settled = true;
-    let w = stateWeights(inputs.current.state, false);
+    const w = stateWeights(inputs.current.state, false);
+    const light: [number, number, number] = [...inputs.current.accent];
+    let theme = Number(inputs.current.themed);
     let place = (root.dataset.place = placeOf(inputs.current.view, W)) as Place;
     let pose: Pose | null = null, from: Pose | null = null, progress = 1;
     let rows: HTMLElement[] = [], rowsAt = -1e9, hot: Element | null = null, shown = 0;
     const lift = new WeakMap<Element, number>(), limbs = new WeakMap<Element, number>();
     let vars = "";
 
+    // The same anchors are queried on every frame. Keep the live element
+    // until React replaces it, but always read its actual animated bounds.
+    let anchor: Element | null = null;
+    const bounds = (selector: string) => {
+      if (!anchor?.isConnected || !anchor.matches(selector)) anchor = document.querySelector(selector);
+      return anchor?.getBoundingClientRect();
+    };
     const measure = (): Spot => {
       const spot: Spot = {};
       if (place === "home") {
-        const b = document.querySelector(".home__core")?.getBoundingClientRect();
+        const b = bounds(".home__core");
         if (b?.width) spot.core = { x: b.left + b.width / 2, y: b.top + b.height / 2, size: b.width };
       } else if (place === "chat") {
-        spot.threadRight = document.querySelector(".chat .thread")?.getBoundingClientRect().right;
+        spot.threadRight = bounds(".chat .thread")?.right;
       } else if (place === "strip" && (inputs.current.view === "settings" || inputs.current.view === "guide")) {
         spot.stripX = W * 0.79;
       } else if (place === "calendar") {
@@ -169,6 +180,7 @@ export default function Stage({ view }: { view: ViewId }) {
       const to = placeOf(v, W);
       if (to !== place) {
         place = root.dataset.place = to;
+        anchor = null;
         rowsAt = -1e9;
         shown = 0;
         if (pose && !still) [from, progress] = [pose, 0];
@@ -188,7 +200,7 @@ export default function Stage({ view }: { view: ViewId }) {
       hear(now, st, attentive, still ? 0 : dt);
       trail.push(level, dt);
       const goalW = stateWeights(st, attentive), kw = ease(5.5);
-      w = w.map((a, i) => a + (goalW[i]! - a) * kw) as typeof w;
+      for (let i = 0; i < w.length; i++) w[i] = w[i]! + (goalW[i]! - w[i]!) * kw;
       power += ((st === "disconnected" ? 0 : st === "off" ? 0.55 : 1) - power) * ease(2.5);
       if (scene) show = still ? 1 : Math.min(1, show + dt / ARRIVE);
       glow += ((wm ? 1 : 0) - glow) * ease(3.5);
@@ -197,7 +209,11 @@ export default function Stage({ view }: { view: ViewId }) {
       const give = place === "home" ? 1 : 0.45;
 
       if (scene) {
-        scene.draw({ t: clock, drift: clock * 0.42, w, level, voice: trail.at, power, show: smooth(show), warm: glow, pose, beads: beads(pose, now, dt), bead: 7.75 - clock * 1.15, x: x * give, y: y * give });
+        const fade = ease(8);
+        const target = Number(inputs.current.themed);
+        theme = Math.abs(target - theme) < 0.001 ? target : theme + (target - theme) * fade;
+        for (const c of [0, 1, 2] as const) light[c] += (inputs.current.accent[c] - light[c]) * fade;
+        scene.draw({ t: clock, drift: clock * 0.42, w, level, voice: trail.at, power, show: smooth(show), warm: glow, theme, accent: light, pose, beads: beads(pose, now, dt), bead: 7.75 - clock * 1.15, x: x * give, y: y * give });
         if (canvas && !canvas.classList.contains("is-up")) canvas.classList.add("is-up");
       } else {
         beads(pose, now, dt); // the lines beside Activity's rows still meet the edge

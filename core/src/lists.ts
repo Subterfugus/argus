@@ -602,7 +602,8 @@ export function listTool(store: ListStore): ToolDef {
     },
     risk: "safe",
     label: (a) => {
-      const n = a.list?.trim() || DEFAULT_LIST;
+      const ref = a.list?.trim() || DEFAULT_LIST;
+      const n = LIST_ID.test(ref) ? store.find(ref)?.name ?? "the list" : ref;
       const its = [...splitItems(a.items), ...splitItems(a.item)];
       const what = its.length ? its.slice(0, 3).join(", ") + (its.length > 3 ? "…" : "") : "";
       switch (a.action) {

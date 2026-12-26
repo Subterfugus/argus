@@ -27,11 +27,14 @@ const turnIds = new TurnIds();
 export function Overlay() {
   useOrbCssVars();
   useSceneAttr();
+  const [visible, setVisible] = useState(!isTauri);
   const conn = useJarvis((s) => s.conn);
   const voiceState = useJarvis((s) => s.voiceState);
   const transcript = useJarvis((s) => s.transcript);
   const liveId = useJarvis((s) => s.liveConversationId);
-  const messages = useJarvis((s) => (liveId ? s.messages[liveId] : undefined));
+  // Continue reducing events while hidden, but only format markdown for the
+  // popup when it is shown. The first visible render reads the current store.
+  const messages = useJarvis((s) => (visible && liveId ? s.messages[liveId] : undefined));
   const streaming = useJarvis((s) => s.streaming);
   const confirms = useJarvis((s) => s.confirms);
   const settings = useJarvis((s) => s.settings);
@@ -44,7 +47,6 @@ export function Overlay() {
   const hold = useLongPress(() => void toggleAlwaysOn(), conn === "connected" && settings?.voice.enabled !== false);
 
   const [text, setText] = useState("");
-  const [visible, setVisible] = useState(!isTauri);
   const [sending, setSending] = useState(false);
   const [fresh, setFresh] = useState(false); // user asked for a new conversation
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -191,7 +193,7 @@ export function Overlay() {
   // ── auto-size the native window to the panel ──
   useLayoutEffect(() => {
     const el = panelRef.current;
-    if (!el) return;
+    if (!visible || !el) return;
     let last = 0;
     const ro = new ResizeObserver(() => {
       const h = Math.ceil(el.getBoundingClientRect().height) + PANEL_MARGIN * 2;
@@ -202,7 +204,7 @@ export function Overlay() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [visible]);
 
   // ── keyboard ──
   const escape = useEffectEvent((source: "native" | "dom") => {

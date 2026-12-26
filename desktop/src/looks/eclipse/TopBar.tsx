@@ -8,8 +8,8 @@ import { useBrowser } from "@/browser/state";
 import { cx } from "@/components/ui";
 import { ModelLoad, hasLocalModel, loadLine, useLlmStatus } from "@/components/ModelLoad";
 import { openShortcuts } from "@/components/Shortcuts";
-import { NAV, type ViewId } from "@/dashboard/Dashboard";
-import { openJarvisBrowser } from "@/dashboard/settings/Browser";
+import { NAV, preloadView, type ViewId } from "@/dashboard/Dashboard";
+import { openJarvisBrowser } from "@/lib/openers";
 import { useBrowsesElsewhere } from "@/lib/appBrowser";
 import { useJarvis } from "@/lib/store";
 import { describe } from "@/orb/Orb";
@@ -30,7 +30,7 @@ export function TopBar({ view, go }: { view: ViewId; go: (v: ViewId) => void }) 
         {pages.map(({ id, label, title }) => {
           const busy = id === "browser" && working;
           return (
-            <button key={id} aria-current={here(id)} aria-label={busy ? title : undefined} title={title} onClick={() => (id === "browser" ? void openJarvisBrowser() : go(id))}>
+            <button key={id} onPointerEnter={() => preloadView(id)} onFocus={() => preloadView(id)} aria-current={here(id)} aria-label={busy ? title : undefined} title={title} onClick={() => (id === "browser" ? void openJarvisBrowser() : go(id))}>
               {label}
               {busy && <i className="topbar__dot" />}
             </button>
@@ -54,7 +54,7 @@ export function TopBar({ view, go }: { view: ViewId; go: (v: ViewId) => void }) 
   );
 }
 
-/** What Classic shows beside its open Sections menu on Home: the local model in memory, and unloading it. */
+/** Show the local model in memory and let the user unload it. */
 function LocalModel() {
   const [status] = useLlmStatus();
   const [open, setOpen] = useState(false);

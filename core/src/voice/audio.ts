@@ -106,12 +106,14 @@ export function trimSilence(x: Float32Array, sr: number, o: TrimOptions = {}): F
 export interface StreamTrimOptions extends TrimOptions {
   /** Audio held back while more may arrive, so the sentence's trailing silence can be cut (ms, default 400). */
   holdMs?: number;
+  /** Deliver audible PCM immediately, holding only the undecided quiet tail. */
+  streamVoiced?: boolean;
 }
 
 /**
  * trimSilence for audio that arrives in pieces: push() returns what is ready to play (leading silence
- * dropped), end() the rest with the trailing silence cut. The last holdMs are always held back,
- * since only the end of the stream says whether they are trailing silence.
+ * dropped), end() the rest with the trailing silence cut. Holds up to holdMs while waiting to see
+ * whether silence between pieces is a pause or the end of the sentence.
  */
 export class StreamTrimmer {
   private held = new Float32Array(0);
@@ -121,12 +123,14 @@ export class StreamTrimmer {
   private readonly lead: number;
   private readonly trail: number;
   private readonly hold: number;
+  private readonly streamVoiced: boolean;
   constructor(sr: number, o: StreamTrimOptions = {}) {
     this.win = Math.max(1, Math.round(sr / 200));
     this.thr = o.threshold ?? 0.002;
     this.lead = Math.round(((o.leadMs ?? 20) * sr) / 1000);
     this.trail = Math.round(((o.trailMs ?? 40) * sr) / 1000);
     this.hold = Math.round(((o.holdMs ?? 400) * sr) / 1000);
+    this.streamVoiced = o.streamVoiced ?? false;
   }
 
   /** True once any sound has arrived. */
@@ -151,20 +155,24 @@ export class StreamTrimmer {
       this.held = m.slice(Math.max(0, a - this.lead));
       this.started = true;
     }
-    if (this.held.length <= this.hold) return new Float32Array(0);
-    const cut = this.held.length - this.hold;
-    const out = this.held.slice(0, cut);
+    const cut = Math.max(this.held.length - this.hold, this.streamVoiced ? this.lastSound(this.held) : 0);
+    if (!cut) return new Float32Array(0);
+    const out = this.held.subarray(0, cut);
     this.held = this.held.slice(cut);
     return out;
+  }
+
+  private lastSound(h: Float32Array): number {
+    let b = h.length;
+    while (b > 0 && rms(h, Math.max(0, b - this.win), b) <= this.thr) b = Math.max(0, b - this.win);
+    return b;
   }
 
   end(): Float32Array {
     const h = this.held;
     this.held = new Float32Array(0);
     if (!this.started) return h.subarray(0, 0);
-    let b = h.length;
-    while (b > 0 && rms(h, Math.max(0, b - this.win), b) <= this.thr) b -= this.win;
-    return h.subarray(0, Math.min(h.length, Math.max(0, b) + this.trail));
+    return h.subarray(0, this.lastSound(h) + this.trail);
   }
 }
 

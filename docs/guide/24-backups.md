@@ -31,7 +31,7 @@ If Argus's engine stops responding while the app is open, the app restarts it by
 
 - Check the microphone in [Settings → Microphone & speakers](settings:audio); the page shows a live level.
 - Check that the wake word is on in [Settings → Voice](settings:voice/Wake%20word).
-- Clicking the sphere always works, wake word or not.
+- Click the eclipse on Home or the sphere in the popup to talk without the wake word.
 
 ### It answers in a different voice, or not out loud
 

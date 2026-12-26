@@ -4,6 +4,8 @@
  * as text. Everything is bounded: unzipped parts are capped (zip bombs) and output is truncated.
  */
 import path from "node:path";
+import { isMainThread } from "node:worker_threads";
+import { fileWork } from "../file-work.ts";
 import { unzipSync } from "fflate";
 
 export type DocKind = "image" | "document" | "text";
@@ -268,8 +270,14 @@ export interface Extracted {
 
 /** Text of a document or text file. Throws a readable Error when it can't be read. */
 export async function extractFile(name: string, mime: string, buf: Buffer): Promise<Extracted> {
-  const ext = path.extname(name).toLowerCase();
   const kind = docKind(name, mime);
+  if (isMainThread && kind === "document" && (buf.length >= 128 * 1024 || /\.pdf$/i.test(name) || mime === "application/pdf"))
+    return fileWork({ kind: "document", name, mime, bytes: buf }, () => extractInline(name, mime, buf, kind));
+  return extractInline(name, mime, buf, kind);
+}
+
+async function extractInline(name: string, mime: string, buf: Buffer, kind: DocKind | "binary"): Promise<Extracted> {
+  const ext = path.extname(name).toLowerCase();
   if (kind === "image") return { kind, text: "" };
   if (kind === "document") {
     const m = (mime || "").toLowerCase();
